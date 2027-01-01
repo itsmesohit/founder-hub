@@ -44,6 +44,15 @@ with TemporaryDirectory(dir='.') as folder:
  for p in root.rglob('*'):
   if p.is_symlink():raise ValueError('Unexpected symbolic link')
   if p.is_file():actual.add(p.relative_to(root))
+ # Newer 7-Zip versions also extract the generated NSIS uninstaller.
+ # Verify that executable against a separate build, never against itself.
+ uninstall=Path('Uninstall.exe')
+ if uninstall in actual:
+  reference=Path('release/reference/Uninstall.exe')
+  if not reference.is_file() or reference.is_symlink():
+   raise ValueError('Missing independently rebuilt NSIS uninstaller')
+  wanted[uninstall]=reference
+  print('Checking generated Uninstall.exe against a separate NSIS build')
  if actual!=set(wanted):
   for name,items in [('Unexpected',actual-set(wanted)),('Missing',set(wanted)-actual)]:
    for item in sorted(items)[:20]:print(name,repr(str(item)))

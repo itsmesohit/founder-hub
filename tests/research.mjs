@@ -161,3 +161,26 @@ test('A crash at the last page checkpoint cannot attach a seven-site draft to te
  assert.match(status,/10 of 10/);assert.equal(calls,1)
  assert.equal(saved.draft,'Full draft [1] [10]')
 })
+
+test('Ten-site review separates syndicated passages, changed figures and missing evidence',async()=>{
+ const {build}=await import('../src/node_modules/esbuild/lib/main.js')
+ const out=await build({entryPoints:['src/lib/research.ts'],platform:'node',bundle:true,format:'cjs',write:false})
+ const mod={}
+ new Function('module',out.outputFiles[0].text)(mod)
+ const rows=origins.map((url,i)=>({id:i+1,url,target:new URL(url).hostname,method:'HTTPS',failure:'',claim:'Site '+String.fromCharCode(65+i)+' daily games'}))
+ rows[0].claim=rows[1].claim='A shared release note about the next puzzle.'
+ rows[2].claim='Daily pack contains 12 puzzles'
+ rows[3].claim='Daily pack contains 16 puzzles'
+ const prior=structuredClone(rows)
+ rows[9].claim='';rows[9].failure='timeout'
+ const partial=mod.exports.sourceReview(rows,prior)
+ assert.equal(partial.length,9)
+ assert.deepEqual(partial[0].duplicates,[2])
+ assert.deepEqual(partial[2].possibleConflicts,[4])
+ rows[9].failure='';rows[9].claim='New daily puzzle release'
+ const restored=mod.exports.sourceReview(rows,prior)
+ assert.equal(restored.length,10)
+ assert.equal(restored[9].change,'Changed passage')
+ assert.equal(restored[9].prior,prior[9].claim)
+ assert.equal(restored[1].change,'Unchanged')
+})

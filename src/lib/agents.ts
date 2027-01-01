@@ -13,7 +13,7 @@ export const examples:Record<Action,any>={
  github:{target:'tests',inputs:{}},aws:{target:'staging',inputs:{image_digest:''}},
  read:{file:'brief.txt'},write:{file:'report.txt',text:''},app:{name:'calendar',input:{}}
 }
-export type Skill={version?:number,origin?:string,license?:string,checksum?:string,jobs?:string[],name:string,body:string,enabled:boolean}
+export type Skill={previous?:Omit<Skill,'previous'>,version?:number,origin?:string,license?:string,checksum?:string,jobs?:string[],name:string,body:string,enabled:boolean}
 export type Profile={dataClass?:'local'|'provider',inputTypes?:string[],jobLimit?:number,entries?:Entry[],skills?:Skill[],name:string,parent:string,instructions:string,memory:string,history:string[],format:typeof formats[number],endpoint:string,model:string,secret:string,tools:Action[]}
 export type Run={toolAuto?:boolean,diagnostic?:boolean,automatic?:boolean,id:string,task:string,agent:string,device:boolean,action:Action,params:any,created:string,started:string,analyse:boolean}
 export type Chat={id:string,at:number,channel:'Telegram'|'Slack'|'WhatsApp',recipient:string,thread:string,text:string,task?:string,reply?:string,status?:'Reserved'|'Sent'|'Uncertain'}

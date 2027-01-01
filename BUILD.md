@@ -23,3 +23,5 @@ Use the release instructions in README.md. Do not use development builds for liv
 ## Installer evidence
 
 Preserve earlier evidence under separate versioned archival folders. Stage the finished installer in a clean release directory. Run node buildtools/manifest.mjs then node buildtools/receipt.mjs release before packaging the delivery. A conflicting report stops generation. Run node --test tests/provenance.mjs for contradictory QA, mixed verification and changed payload. Publisher and pilot checks remain separate.
+
+For 7-Zip builds exposing Uninstall.exe, run makensis -V2 -DREFERENCE_BUILD setup.nsi first and extract only Uninstall.exe to release/reference from release/reference-setup.exe. Build the candidate separately with makensis -V2 setup.nsi. verify.py compares the two generated uninstallers as well as every other payload. Do not distribute the reference build.

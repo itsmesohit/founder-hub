@@ -34,3 +34,19 @@ export function checkArtifact(input:unknown,plan:Plan,old?:Artifact){
  v.reads>plan.cap||old&&(!old.done.every(n=>v.done.includes(n))||!old.rows.every((r,i)=>r.url===v.rows[i]?.url&&(!r.claim||JSON.stringify(v.rows[i])===JSON.stringify(r)))))throw Error('Research scope mismatch')
  return v
 }
+
+// Compare only inspected text. Matching numeric templates are review hints,
+// never a decision that either source is right.
+export function sourceReview(rows:Artifact['rows'],previous:Artifact['rows']=[]){
+ const pages=rows.filter(r=>r.method!=='Snippet'&&!r.failure&&r.claim.trim())
+ const normalize=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim()
+ const template=(s:string)=>s.replace(/\b\d+(?:[.,]\d+)?\b/g,'#')
+ return pages.map(row=>{
+  const text=normalize(row.claim),pattern=template(text)
+  const same=pages.filter(other=>other.id!==row.id&&normalize(other.claim)===text)
+  const conflicts=pages.filter(other=>pattern.includes('#')&&normalize(other.claim)!==text&&template(normalize(other.claim))===pattern)
+  const prior=previous.find(x=>x.url===row.url&&x.claim&&!x.failure&&x.method!=='Snippet')
+  return {row,duplicates:same.map(r=>r.id),possibleConflicts:conflicts.map(r=>r.id),
+   change:!prior?'New source':normalize(prior.claim)===text?'Unchanged':'Changed passage',prior:prior?.claim}
+ })
+}

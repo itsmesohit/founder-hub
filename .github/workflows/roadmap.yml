@@ -61,6 +61,8 @@ jobs:
           ln -s /usr/lib/7zip deb/usr/lib/7zip
           npm --prefix worker ci --ignore-scripts --no-audit --no-fund --os=win32 --cpu=x64
           node buildtools/pack.mjs
+          makensis -V2 -DREFERENCE_BUILD setup.nsi
+          /usr/lib/7zip/7z x -orelease/reference release/reference-setup.exe Uninstall.exe
           makensis -V2 setup.nsi
           node buildtools/manifest.mjs
           node buildtools/receipt.mjs release

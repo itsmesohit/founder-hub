@@ -1,6 +1,7 @@
 import {dailyReport,documentation,findRelated,graph,feedbackSummary,observationText} from '@/lib/intelligence'
 import React,{useState} from 'react'
 import {agents,canDraft,studio} from '@/lib/agents'
+import {sourceReview} from '@/lib/research'
 import {pulse} from '@/lib/insights'
 import type {Business} from '@/lib/model'
 type Props={items:Business[],query:string,open:(c:Business,id:string)=>void,send:(c:Business,op:string,payload:any)=>Promise<void>}
@@ -131,8 +132,18 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     <button className="secondary" disabled={busy} onClick={()=>run('pauseJobs',{paused:!s.paused},s.paused?'Company resumed':'Company claims paused')}>{s.paused?'Resume company':'Pause company'}</button>
     {m.unknown&&<p>Unknown outcome · {m.unknown}. Check activity before retrying.</p>}
     {(()=>{const rows=c.tasks.find(t=>t.id===m.source)?.research?.artifact.rows||[]
-     return <details open={m.phase==='decision'}><summary>{rows.filter(r=>r.claim).length} of {m.research?.target} sites inspected</summary>
-      {rows.map(r=><p key={r.id}>[{r.id}] {r.url} · {r.method} · {r.claim||r.failure}</p>)}
+     const prior=goals.slice(goals.indexOf(m)+1).find(x=>x.typed&&x.receipt&&x.issue==='Completed'&&JSON.stringify(x.research)===JSON.stringify(m.research))
+     const review=sourceReview(rows,c.tasks.find(t=>t.id===prior?.source)?.research?.artifact.rows)
+     return <details open={m.phase==='decision'}><summary>{review.length} of {m.research?.target} sites inspected</summary>
+      <p>Traffic and demand are unknown. Repeated text may be syndicated. Compare flagged figures before relying on them.</p>
+      {review.map(({row:r,duplicates,possibleConflicts,change,prior:old})=><details key={r.id}>
+       <summary>[{r.id}] {r.target} · {change}{duplicates.length?' · Repeated text':''}{possibleConflicts.length?' · Check figures':''}</summary>
+       <p>{r.url} · {r.method} · {r.at}</p><blockquote>{r.claim}</blockquote>
+       {change==='Changed passage'&&<p>Prior passage · {old}</p>}
+       {!!duplicates.length&&<p>Same text as sources {duplicates.join(', ')}</p>}
+       {!!possibleConflicts.length&&<p>Similar text with different figures in sources {possibleConflicts.join(', ')}</p>}
+      </details>)}
+      {rows.filter(r=>!r.claim).map(r=><p key={r.id}>[{r.id}] {r.url} · {r.failure}</p>)}
       <strong>Analyst response</strong><div className="pre">{c.tasks.find(t=>t.id===m.steps[0]?.id)?.evidence}</div>
       <strong>Independent review</strong><div className="pre">{c.tasks.find(t=>t.id===m.review)?.evidence}</div>
       {m.receipt&&<small>Coverage receipt · {m.receipt}</small>}

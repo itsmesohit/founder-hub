@@ -3,7 +3,11 @@ Unicode true
 !include "x64.nsh"
 !include "LogicLib.nsh"
 Name "Founder Hub Local"
-OutFile "release/Founder-Hub-Local-Setup.exe"
+!ifdef REFERENCE_BUILD
+ OutFile "release/reference-setup.exe"
+!else
+ OutFile "release/Founder-Hub-Local-Setup.exe"
+!endif
 InstallDir "$LOCALAPPDATA\Programs\Founder Hub Local"
 RequestExecutionLevel user
 SetCompressor /SOLID zlib

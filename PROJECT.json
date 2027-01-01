@@ -235,6 +235,7 @@
         "worker/Dockerfile.blood",
         "worker/Dockerfile.checks",
         "worker/check-engineering.mjs",
+        "buildtools/round-trip.mjs",
         "src/lib/research.ts",
         "worker/report.mjs",
         "worker/public-page.mjs",

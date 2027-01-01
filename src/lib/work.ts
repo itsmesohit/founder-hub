@@ -325,7 +325,17 @@ export function apply(c:Business,op:string,p:any,a:Actor){
     const prior=old?.skills?.find(s=>s.name===x.name)
     const checksum=createHash('sha256').update(JSON.stringify([x.name,x.body,x.origin,x.license,x.jobs])).digest('hex')
     const changed=prior?prior.checksum?prior.checksum!==checksum:prior.body!==x.body:false
-    return {...x,checksum,version:(prior?.version||1)+Number(changed),enabled:x.enabled&&!changed&&(!x.origin.startsWith('OpenHuman ')||!!prior?.checksum&&prior.checksum===checksum)}
+    // Only the saved role supplies revision history. Never retain a nested
+    // history, executable grant or enabled bit from a submitted manifest.
+    let previous=prior?.previous
+    if(prior&&changed){
+     const {previous:discard,...snapshot}=prior
+     previous={...snapshot,enabled:false}
+     log('Archived skill revision '+(prior.version||1)+' · '+input.name)
+    }
+    const imported=x.origin!=='Founder'
+    return {...x,checksum,version:(prior?.version||1)+Number(changed),previous,
+      enabled:x.enabled&&!changed&&(!imported||prior?.checksum===checksum)}
    })
    const next:Profile={...input,...preferences,skills,entries,history:p.forget?[]:old?.history||[]}
    if(old)Object.assign(old,next);else s.profiles.push(next)

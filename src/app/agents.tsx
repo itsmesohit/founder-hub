@@ -219,6 +219,11 @@ function SkillEditor({initial,company,role}:{initial:import('@/lib/agents').Skil
  {entries.map((a,i)=><div className="plan" key={i}>
  <div className="line"><label className="tick"><input type="checkbox" checked={a.enabled} onChange={e=>patch(i,{enabled:e.target.checked})}/>Enabled</label><button type="button" className="text" onClick={()=>set(entries.filter((_,n)=>n!==i))}>Remove</button></div>
  <small>Version {a.version||1} · {a.origin||'Founder'} · {a.license||'Private'} · {a.checksum?.slice(0,12)||'Save to fingerprint'}</small>
+ {a.previous&&<details><summary>Previous version {a.previous.version||1} · {a.previous.origin||'Founder'}</summary>
+  <pre className="pre">{a.previous.body}</pre>
+  <button type="button" className="secondary" onClick={()=>patch(i,{...a.previous,enabled:false})}>Restore as disabled draft</button>
+  <small>Save, review the restored instructions, then enable separately.</small>
+ </details>}
  <small>Changes disable this skill until reviewed after saving. Allowed work</small>
  <div className="line">{['model','research','code','review','computer'].map(x=><label key={x} className="tick"><input type="checkbox" checked={!a.jobs||a.jobs.includes(x)} onChange={e=>patch(i,{jobs:e.target.checked?[...(a.jobs||[]),x]:(a.jobs||['model','research','code','review','computer']).filter(k=>k!==x)})}/>{x}</label>)}</div>
  <input aria-label="Skill name"  placeholder="Skill name, e.g. release checklist" value={a.name} required maxLength={70} onChange={e=>patch(i,{name:e.target.value})}/>

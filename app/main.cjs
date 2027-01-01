@@ -734,7 +734,7 @@ async function command(op,p={}){
   if(op==='modelLab'){
    const model=p.model
    ensure(typeof model==='string'&&/^[a-zA-Z0-9_./:-]{1,150}$/.test(model)&&account.state().left>=10,'Check model ID and remaining allowance.')
-   if(!await confirm('Run up to ten APIClaw requests?',model+' · Ten synthetic tasks including a blue square and a test PDF. Uses your shared plan. Check current fees before continuing. No automatic model change.','Run benchmark'))return
+   if(!await confirm('Run up to ten APIClaw requests?',model+' · Ten synthetic tasks including CSV evidence, a blue square and a test PDF. Uses your shared plan. Check current fees before continuing. No automatic model change.','Run benchmark'))return
    available();idleAll()
    const abort=new AbortController()
    active.set('!test',{abort});busy.add('!test')

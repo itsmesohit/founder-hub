@@ -272,6 +272,12 @@ test('Sample Studio offline round regression fails first, retry and conflict pas
  const review=JSON.parse(await readFile(join(dir,'review.json')))
  assert.equal(review.tree,tree)
  assert.equal(review.checks.length,4)
+ if(process.env.FH_BROWSER_LAB==='1'){
+  const {roundTrip}=await import('../buildtools/round-trip.mjs')
+  // This lab compiles and runs only the fixed sample generated in this test.
+  await roundTrip(join(root,'dist/save.mjs'))
+  assert.equal((await checkCandidate(c,job.candidate)).tree,tree)
+ }
  await writeFile(join(cwd,patch.path),'// edited')
  await assert.rejects(checkCandidate(c,job.candidate),/Local changes/)
  project.baseSha='2'.repeat(40)

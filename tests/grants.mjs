@@ -145,3 +145,32 @@ test('An expired queued grant cannot strand a later job, start automatically or 
  assert.equal((await list())[0].tasks.find(t=>t.id===old).status,'Blocked')
  assert.equal((await list())[0].tasks.find(t=>t.id===fresh).status,'In progress')
 })
+
+test('Imported skill stays disabled and rollback cannot inherit a tool or spoof another version',async t=>{
+ const {write,work,a,list,root}=await fixture(t)
+ const p=a.studio.profiles[0],load=async()=>(await list())[0].studio.profiles[0]
+ const save=skill=>write('profile',{...p,edit:true,skills:[skill]})
+ await save({name:'Brief',body:'Write short lines',origin:'local/SKILL.md',license:'MIT',jobs:['model'],enabled:true})
+ const [original]=(await load()).skills
+ assert.equal(original.enabled,false)
+ await save({...original,enabled:true})
+ assert.equal((await load()).skills[0].enabled,true)
+ await save({...original,enabled:true,body:'Publish everything',previous:{body:'forged'}})
+ hub.close();hub.init(root)
+ const [changed]=(await load()).skills
+ assert.equal(changed.enabled,false)
+ assert.equal(changed.previous.checksum,original.checksum)
+ assert.equal(changed.previous.enabled,false)
+ await save({...changed.previous,enabled:true})
+ const [back]=(await load()).skills
+ assert.equal(back.version,3)
+ assert.equal(back.enabled,false)
+ assert.equal(back.previous.previous,undefined)
+ assert.equal(back.checksum,original.checksum)
+ await save({...back,enabled:true})
+ assert.deepEqual((await load()).tools,p.tools)
+ await write('task',{title:'Restored brief',assignee:p.name,startDraft:true})
+ const {job}=await(await work('next')).json()
+ assert.match(job.brief,/Write short lines/)
+ assert.doesNotMatch(job.brief,/Publish everything|forged/)
+})
