@@ -33,7 +33,7 @@ const trayFlag=path.join(base,'tray-login')
 const feedFlag=path.join(base,'review-enabled')
 const feedFile=path.join(base,'review-snapshot.json')
 const continuity=require('./continuity.cjs')
-let nextSweep=0
+let quitRequested=false,nextSweep=0
 async function heartbeat(){
  if(exiting)return
  try{if(await hub.releaseExpired())host?.changed()}catch{stopWarning='Check expired assignments and refresh before starting workers.'}
@@ -86,11 +86,12 @@ app.commandLine.appendSwitch('disable-background-networking')
 if(!app.requestSingleInstanceLock())app.quit()
 else{
  app.on('before-quit',e=>{
+  quitRequested=true
   endDrafts()
   for(const s of devices.values()){s.watch=false;s.stopping=true}
   if(busy.size||host?.importing()||maintenance?.busy()){
    e.preventDefault();focus(win)
-   dialog.showMessageBox(win,{type:'info',message:'Finishing the current operation',detail:'New jobs are paused. Quit when the operation finishes.'})
+   dialog.showMessageBox(win,{type:'info',message:'Finishing the current operation',detail:'Automatic work is held until restart. Quit again when the current operation finishes.'})
   }else exiting=true
  })
  app.whenReady().then(async()=>{
@@ -547,9 +548,9 @@ async function autoTurn(){
    if(phase)await hub.progress(id,j.run,phase)
    continue
   }
-  if(exiting||locked||gate.stopped||!canShare()||host.importing()||hub.automaticPaused())return launched
+  if(quitRequested||exiting||locked||gate.stopped||!canShare()||host.importing()||hub.automaticPaused())return launched
   await hub.progress(id,j.run,'connecting')
-  if(exiting||gate.stopped||locked||hub.automaticPaused())return launched
+  if(quitRequested||exiting||gate.stopped||locked||hub.automaticPaused())return launched
   lastAuto=id;launched=true
   void start(id,'--once',{auto:j}).then(()=>cooldown.delete(j.run)).catch(async()=>{
    if(!exiting&&(await hub.automaticQueue()).some(x=>x.run===j.run)){
@@ -562,12 +563,12 @@ async function autoTurn(){
  return launched
 }
 async function pump(){
- if(locked||maintenance?.busy()||gate.stopped||!canShare()||tick||exiting)return
+ if(quitRequested||locked||maintenance?.busy()||gate.stopped||!canShare()||tick||exiting)return
  tick=true
  try{if(await autoTurn())return}
  catch{autoNext=Date.now()+15000}
  finally{tick=false}
- if(busy.size)return
+ if(quitRequested||busy.size)return
  if(draftSession){
   tick=true
   try{await runDraftTurn(draftSession)}finally{tick=false}

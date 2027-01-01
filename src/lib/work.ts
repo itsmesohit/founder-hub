@@ -58,10 +58,18 @@ export function apply(c:Business,op:string,p:any,a:Actor){
    s.runs.push(run);t.queued={device:true,time:run.created};t.updated=run.created
    log('Assigned automatic draft · '+run.agent,t.id)
  }
+ const notify=(t:ReturnType<typeof task>)=>{
+  const s=c.studio
+  if(!s?.channels?.length||t.diagnostic||t.internalCycle&&t.status!=='Blocked'||!['Blocked','In review'].includes(t.status))return
+  const notices=s.channels.map(channel=>({id:uid(),channel,task:t.id,forUpdate:t.updated,at:now(),status:'Pending' as const}))
+  s.alerts=[...notices,...(s.alerts||[]).filter(n=>currentNotice(c,n)&&n.task!==t.id)]
+  requireIt(s.alerts.length<=1000,'Resolve outstanding decisions first')
+ }
  const transition=(input:unknown)=>{
    const data=update.parse(input),t=find(data.id)
    if(a.device){if(data.evidence)data.evidence=removePrivate(c,data.evidence);if(data.reason)data.reason=removePrivate(c,data.reason)}
    const job=runFor(c,t)
+   requireIt(!t.internalCycle||a.device,'Stop the managed goal before changing an internal assignment',409)
    if(t.diagnostic)requireIt(job?.diagnostic&&a.device||founder&&!job&&((data.status==='Cancelled'&&active(t))||(data.status==='Done'&&t.status==='In review')),'Start a separate agent check')
    if(t.candidate?.pullTask)requireIt(!runFor(c,find(t.candidate.pullTask)),'Finish or stop the draft PR job first',409)
    if(job){
@@ -123,12 +131,7 @@ export function apply(c:Business,op:string,p:any,a:Actor){
    if(data.status==='In review'){t.evidence=data.evidence!;t.author=who}
    if(data.status==='To do'&&t.evidence){log('Returned for revision · '+t.title,t.id);t.evidence='';t.author=''}
    t.updated=now();t.by=who;log(t.status+' · '+t.title,t.id)
-   if(!t.diagnostic&&(!t.internalCycle||data.status==='Blocked')&&['Blocked','In review'].includes(data.status)&&c.studio?.channels?.length){
-    const s=c.studio
-    const notices=s.channels!.map(channel=>({id:uid(),channel,task:t.id,forUpdate:t.updated,at:now(),status:'Pending' as const}))
-    s.alerts=[...notices,...(s.alerts||[]).filter(n=>currentNotice(c,n))]
-    requireIt(s.alerts.length<=1000,'Resolve outstanding decisions first')
-   }
+   notify(t)
    return t.id
  }
  switch(op){
@@ -140,7 +143,7 @@ export function apply(c:Business,op:string,p:any,a:Actor){
  }
  case 'mission':case 'acceptCycle':case 'stopMission':case 'advanceMission':{
   admin();c.studio??=studio(c)
-  return mission(c,op,p,{add,search:(t,plan)=>{apply(c,'queue',{id:t.id,action:'research',params:plan,toolAuto:true,analyse:false},a)},accept:id=>{transition({id,status:"Done"})},queue:queueDraft,cancel:id=>{apply(c,'cancelJob',{id},a)},log})
+  return mission(c,op,p,{add,notify,search:(t,plan)=>{apply(c,'queue',{id:t.id,action:'research',params:plan,toolAuto:true,analyse:false},a)},accept:id=>{transition({id,status:"Done"})},queue:queueDraft,cancel:id=>{apply(c,'cancelJob',{id},a)},log})
  }
  case 'fileReceipt':{
    const t=find(p.id),r=runFor(c,t)

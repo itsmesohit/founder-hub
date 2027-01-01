@@ -47,3 +47,5 @@ app/portfolio.js
 app/portfolio.css
 *.png
 !app/logo.png
+
+.ui-*/

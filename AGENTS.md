@@ -4,9 +4,19 @@ Public development edition. See README.md for the public test suite and build st
 
 This is the Windows 11 x64 edition for a single founder. Read PROJECT.json at this root to find a feature's entry point, related files, tests, hazards and recovery steps. The dashboard embeds the same map. Start with the symptom and reproduce it under a fresh test profile. Only access the business and resources the founder authorized.
 
+## Operations and parallel work
+
+Start at src/lib/missions.ts for stalled plans, dependencies, follow-up and review. Check src/lib/grants.ts, src/local.ts and app/main.cjs for scope and dispatch. A role change, source edit, expiry or stop must prevent new model access. Keep task creation and the grant in one transaction. Never interpret model text as authorization. Internal completion does not write to approved role history or authorize code, spending, mail or deployment.
+
+For concurrency inspect app/capacity.cjs, automaticLane, inspectQueued and the run-specific IPC checks. Keep manual starts exclusive. Reserve capacity after every asynchronous readiness check and release in finally. A receipt can recover unverified text only. Its contents cannot create a code candidate. Never store prompts or personal records in event logs.
+
+For mobile input inspect buildtools/private-review.mjs, the review-notes branch in app/main.cjs and receiveFeedback in src/local.ts. Do not add a renderer endpoint for accepting authenticated note envelopes. Test changed revisions, replay, wrong company and stale sessions. Local contacts convey no device privileges.
+
+Run tests/autonomy.mjs and tests/portal.mjs, then the full packaged suite. The crash driver checks release fuses, two goal cycles, three overlapping workers, isolation, mid-request power loss, receipt recovery and post-commit acknowledgment loss. Use only disposable non-root profiles. Reference the exact FOUNDER_DESKTOP_CRASH_TEST flag in README.md.
+
 ## Consolidated Windows source
 
-The dashboard and worker match the 2.10.1 installer source. For D01, D03 and D04 start at buildtools/windows/README.md. Use buildtools/windows/Source for the optional native routine helper. The dashboard does not install it. The review directory preserves the original installer evidence, which predates the separate helper build. PROGRESS.md records the newer build status.
+The current build is 3.0.0. The original 2.10.1 acceptance history is kept separately. For D01, D03 and D04 start at buildtools/windows/README.md. Use buildtools/windows/Source for the optional native routine helper. The dashboard does not install it. The review directory preserves the original installer evidence, which predates the separate helper build. PROGRESS.md records the newer build status.
 
 ## Where changes belong
 
@@ -32,7 +42,7 @@ Use pendingRun in src/lib/agents.ts for both scope selection and claims. Its sha
 
 ## Local assignments and logs
 
-In 2.2 the task form in src/app/workspace.tsx sends a separate startDraft boolean. Keep assignments and authorization atomic. Never infer authorization from task text. Use automaticJobs in src/lib/agents.ts and autoTurn in app/main.cjs. Recheck the exact job ID under SQLite before claiming, including pause and prerequisites. Do not start older manual jobs, adapters or tool actions automatically.
+In 2.2 the task form in src/app/workspace.tsx sends a separate startDraft boolean. Keep assignments and authorization atomic. Never infer authorization from task text. Use automaticJobs in src/lib/agents.ts and autoTurn in app/main.cjs. Recheck the exact job ID under SQLite before claiming, including pause and prerequisites. Only the exact toolAuto allowlist may run automatically. Never promote existing manual grants or custom adapters.
 
 The Live and History UI lives in src/app/runlog.tsx. The main-only writer in src/lib/runlog.ts accepts fixed event codes. Keep responses, prompts, tool parameters and secrets out of logs. Apply the 24-hour limit at read time and cleanup. Exercise tests/local.cjs, tests/apiclaw.mjs and the paused and failed assignment cases in ui-test.cjs.
 

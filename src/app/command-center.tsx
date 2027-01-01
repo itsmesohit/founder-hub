@@ -22,7 +22,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
   const form=e.currentTarget,data=new FormData(form)
   const lines=(name:string)=>String(data.get(name)||'').split('\n').map(x=>x.trim()).filter(Boolean)
   const plan=research?{kind:'plan',queries:lines('queries'),origins:lines('origins'),target:Number(data.get('target')),region:'ALL',limit:5,cap:12,render:false,assisted:false,modelQueries:false,retain:true,grant:true,resume:false}:undefined
-  const done=await run('mission',{manager,reviewer,goal,budget:Number(data.get('budget')),repeat:data.get('repeat'),expiresDays:Number(data.get('days')),team:data.getAll('team'),includeMetrics:data.has('metrics'),autopilot:data.has('auto'),research:plan,authorize:data.has('authorize')},'Goal saved. Follow assignments in Agent logs.')
+  const done=await run('mission',{manager,reviewer,goal,inputs:data.getAll('inputs'),budget:Number(data.get('budget')),repeat:data.get('repeat'),expiresDays:Number(data.get('days')),team:data.getAll('team'),includeMetrics:data.has('metrics'),autopilot:data.has('auto'),research:plan,authorize:data.has('authorize')},'Goal saved. Follow assignments in Agent logs.')
   if(done){form.reset();describe('');enable(false);form.closest('details')?.removeAttribute('open')}
  }
  const goals=s.missions||[]
@@ -39,6 +39,10 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     <div className="two"><label>Schedule<select name="repeat"><option value="once">Once</option><option value="daily">Every 24 hours</option><option value="weekly">Every 7 days</option></select></label>
     <label>Expires in days<input type="number" required name="days" min={1} max={30} defaultValue={7}/></label></div>
     <label>Maximum jobs per cycle<input type="number" name="budget" required min={research?4:3} max={20} defaultValue={6}/></label>
+    {c.tasks.some(t=>t.status==='Done'&&!t.diagnostic&&t.evidence)&&<details><summary>Include completed work</summary>
+     <small>Choose up to three results for this team. Each selected title and the first 650 characters of its evidence go to the models. Files stay separate.</small>
+     {c.tasks.filter(t=>t.status==='Done'&&!t.diagnostic&&t.evidence).map(t=><label key={t.id} className="tick"><input type="checkbox" name="inputs" value={t.id}/>{t.title} · {t.assignee}</label>)}
+    </details>}
     <label className="tick"><input type="checkbox" name="metrics"/>Include this business’s seven-day summary in model requests</label>
     <label className="tick"><input type="checkbox" checked={research} onChange={e=>enable(e.target.checked)}/>Run a fixed public search before every cycle</label>
     {research&&<fieldset><legend>Search scope</legend><p>Enable research on the first selected specialist. Every cycle may send these queries, retrieve up to 12 pages and share excerpts with the selected roles. Provider fees can apply.</p>

@@ -19,3 +19,23 @@ node worker/self-check.mjs
 ~~~
 
 Use the release instructions in README.md. Do not use development builds for live accounts.
+
+## Reproduce a Windows development build
+
+From the repository root, with the pinned distributions in place, execute the following on a disposable Linux x64 builder. No production signing credentials are needed for these development checks.
+
+~~~sh
+set -eu
+node buildtools/manifest.mjs --check
+bash check-ui.sh
+ulimit -c 0
+FOUNDER_DESKTOP_CRASH_TEST=1 node --test --test-reporter=spec tests/crash-test.mjs
+mkdir -p release
+makensis -V3 setup.nsi
+python3 verify.py release/Founder-Hub-Local-Setup.exe
+node buildtools/manifest.mjs
+~~~
+
+Set NSISDIR to the directory containing the matching NSIS includes, plugins and stubs. The verifier uses deb/usr/lib/7zip/7z and the matching 7z.so. Keep the original Electron executable for the packager. The application archive, production fuses and embedded integrity record are prepared by buildtools/pack.mjs during the UI test. Never repurpose the disposable headless test flags to launch a user session.
+
+The public regression suite omits private prior-release snapshots, the personalized acceptance tracker and the old business-specific research record. The controller, worker and new operations tests are included. The public package has example profiles and a placeholder online import host. Local import and the local dashboard work independently. Check third-party distribution terms, verify sources and use a trusted publisher certificate before production distribution. Never check signing inputs into version control.

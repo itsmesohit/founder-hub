@@ -1,4 +1,35 @@
-FOUNDER HUB LOCAL 2.10.1  |  Windows operator guide
+FOUNDER HUB LOCAL 3.0.0  |  Windows operator guide
+
+OPERATIONS AND PARALLEL WORK
+Keep the app open and the session unlocked. Go to Local workers > Workers.
+The estimates show how many additional jobs of one kind may fit. Real jobs
+use CPU, available memory, free disk, role limits, daily usage and locks.
+Mixed workloads share the same pool. One heavy job needs at least 4 GB
+free RAM and 20 GB free disk. Individual reservations can require more.
+A large count is an estimate, never a promise. A wait preserves queued work.
+
+In Run agent, select Write and test code or Isolated computer. Check the
+exact job, local permissions, CPU and Docker capacity, then enable automatic
+start if desired. Each job is a separate grant. Manual polling and the
+APIClaw draft watch session retain their exclusive turns. Independent jobs
+can overlap on the automatic queue. Keep approvals separate from testing.
+
+In Operations select a company. Use New managed goal to choose the manager,
+specialists and reviewer. Start once with a six-job budget, founder review
+and synthetic inputs. A manager plans up to eight assignments. If the
+reviewer requests one repair, two spare jobs are required. Add public
+research only for pre-approved queries and origins. An approved report
+can be selected for a new goal. An optional internal PASS closes draft
+tasks only. Check Decisions for exceptions. Inspect and stop goals here.
+A grant expires after 1 to 30 days. Repeats wait 24 hours or 7 days from
+completion. Re-authorize after expiry. Stopping cannot undo provider calls.
+
+Choose Business metrics for CSV data or Human team for local assignees.
+Contacts do not grant login rights. Enrolled phone reviewers can submit a
+single advisory note after step-up if configured. See BUILD.md.
+Interrupted responses appear as unverified text in task details. Always
+reconcile external activity before retrying a blocked task.
+
 ==================================================
 
 OPENHUMAN CORE
@@ -39,7 +70,7 @@ to people, ChatGPT manual profiles and custom adapters remain manual.
 For a prior authorized model task open it and choose Start this draft.
 Review the task first. Do not duplicate the task or share your key.
 
-Tasks run one at a time while the app is open and Windows is awake. Waiting
+Authorized automatic tasks can overlap while Windows is awake. Waiting
 businesses take turns. A missing key, daily cap, paused queue, rate limit or
 unfinished prerequisite can keep a draft waiting. Check Connections or the
 task. Automatic drafts use model requests only. They cannot launch a tool,
@@ -221,7 +252,7 @@ context and selected files to the configured provider. Verify access rights
 before including private content. Use trusted endpoints and skills only.
 
 Start worker polls while the application runs and the PC is awake. Jobs run
-one at a time on this 16 GB configuration. Closing to the notification area
+exclusively in this manual mode. Closing to the notification area
 may keep workers running. Use Stop after job, wait for completion and quit
 via the tray before moving data or updating. Polling must be started again
 after a restart. Inspect provider activity before retrying an interrupted job.
@@ -318,8 +349,7 @@ Smart App Control, Defender, the firewall, UAC or other device controls.
   start is a signed-in Windows process. No service runs while signed out.
   It may run queued automatic grants. Suspend or lock stops manual polling.
   After interrupted work inspect receipts and recheck before unlocking.
-- Heavy jobs need at least 4 GB free memory and 20 GB free disk. One job
-  runs at a time. Do not erase laptop files to try to satisfy these limits.
+- Heavy jobs need at least 4 GB free memory and 20 GB free disk. Shared resource locks can delay parallel jobs. Do not erase laptop files to try to satisfy these limits.
 - In Home choose a dedicated second drive and set a passphrase. Enabling
   nightly backups saves the passphrase under this Windows account. Store
   an independent recovery copy separately. An idle app checks after 02:00 IST.

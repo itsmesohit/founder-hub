@@ -229,3 +229,32 @@ test('Automatic code and isolated terminal work require exact opt-in. Shared rep
  assert.equal((await list())[0].tasks.filter(t=>t.status==='In progress').length,2)
 })
 
+
+test('A goal uses selected completed work only. A HOLD raises one decision across enabled channels and never auto-completes',async t=>{
+ const {write,list}=await fixture(t)
+ await write('channels',{channels:['Slack','Telegram']})
+ const evidence=[]
+ for(const title of ['Chosen','Excluded']){
+  const id=await write('task',{title,assignee:'Founder'})
+  await write('move',{id,status:'In review',evidence:title+' synthetic result'})
+  await write('move',{id,status:'Done'})
+  evidence.push(id)
+ }
+ await assert.rejects(write('mission',{...goal,inputs:['foreign-task']}))
+ await write('mission',{...goal,inputs:[evidence[0]],autopilot:true})
+ await hub.advanceMissions()
+ const request=await deliver(JSON.stringify([step('Evaluate the case')]))
+ assert.match(request.brief,/Chosen synthetic result/)
+ assert.doesNotMatch(request.brief,/Excluded synthetic result/)
+ await hub.advanceMissions()
+ await deliver('Need to confirm baseline')
+ await hub.advanceMissions()
+ await deliver('HOLD\nWhich baseline should be used?')
+ await hub.advanceMissions()
+ const c=(await list())[0],m=c.studio.missions[0]
+ assert.equal(m.phase,'decision')
+ assert.deepEqual(c.studio.alerts.map(a=>a.task),[m.review,m.review])
+ assert(!c.tasks.find(t=>t.id===m.review).internalCycle)
+ assert.deepEqual(await hub.automaticQueue(),[])
+})
+

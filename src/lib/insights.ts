@@ -44,7 +44,7 @@ export function pulse(c:Business,day=today()){
   now.net<0?'Review the largest expenses and propose a break-even experiment':
   change!==null&&change<0?'Investigate the seven-day decline in net income':
   now.visits&&!now.orders?'Check conversion tracking and investigate the purchase funnel':
-  'Propose one measurable improvement for '+(c.measure||c.goal||c.name).slice(0,200)
+  'Propose one measurable improvement for '+(c.measure||c.goal||c.name||'this business').slice(0,200)
  const summary='As of '+day+' · '+blocked+' blocked · '+late+' overdue · '+now.days+'/7 days reported'+(now.days?' · Revenue '+money(now.income)+' · Expenses '+money(now.cost)+' · Net '+money(now.net)+' · Visits '+now.visits+' · Orders '+now.orders+' · Orders per visit '+now.rate:'')+(change===null?'':' · Net change vs prior week '+money(change))
  return {now,old,change,blocked,late,summary,issue}
 }
