@@ -14,7 +14,7 @@ export const examples:Record<Action,any>={
  read:{file:'brief.txt'},write:{file:'report.txt',text:''},app:{name:'calendar',input:{}}
 }
 export type Skill={previous?:Omit<Skill,'previous'>,version?:number,origin?:string,license?:string,checksum?:string,jobs?:string[],name:string,body:string,enabled:boolean}
-export type Profile={dataClass?:'local'|'provider',inputTypes?:string[],jobLimit?:number,entries?:Entry[],skills?:Skill[],name:string,parent:string,instructions:string,memory:string,history:string[],format:typeof formats[number],endpoint:string,model:string,secret:string,tools:Action[]}
+export type Profile={roleLimit?:number,estimateCents?:number,checkedAt?:number,dataClass?:'local'|'provider',inputTypes?:string[],jobLimit?:number,entries?:Entry[],skills?:Skill[],name:string,parent:string,instructions:string,memory:string,history:string[],format:typeof formats[number],endpoint:string,model:string,secret:string,tools:Action[]}
 export type Run={toolAuto?:boolean,diagnostic?:boolean,automatic?:boolean,id:string,task:string,agent:string,device:boolean,action:Action,params:any,created:string,started:string,analyse:boolean}
 export type Chat={receipt?:string,id:string,at:number,channel:'Telegram'|'Slack'|'WhatsApp',recipient:string,thread:string,text:string,task?:string,reply?:string,status?:'Reserved'|'Sent'|'Uncertain'}
 export type Studio={checkedDisabled?:boolean,inbox?:Chat[],index?:import("./intelligence").VectorRow[],observationHistory?:import("./intelligence").Observation[],observations?:import("./intelligence").Observation[],metrics?:import('./insights').Metric[],missions?:import('./missions').Mission[],dailyLimit?:number,channels?:Channel[],alerts?:Notice[],snapshots?:{rev:number,time:string,id:string}[],receipts?:string[],profiles:Profile[],runs:Run[],digest?:string,paired?:boolean,paused?:boolean}
@@ -25,6 +25,11 @@ export function profile(name='',i=-1):Profile{
 }
 export const studio=(c:Business):Studio=>c.studio||{profiles:roles.map(profile),runs:[]}
 export const agents=(c:Business)=>studio(c).profiles
+export function qualifiedResearch(c:Business,team:string[],now=Date.now()){
+ return agents(c).filter(p=>team.includes(p.name)&&p.tools.includes('research')&&canDraft(p)&&
+  p.checkedAt&&p.checkedAt<=now&&now-p.checkedAt<7*86400000&&p.estimateCents!==undefined&&
+  p.roleLimit!==0&&p.jobLimit!==0).sort((a,b)=>a.estimateCents!-b.estimateCents!||team.indexOf(a.name)-team.indexOf(b.name))
+}
 export const isAgent=(c:Business,s:string)=>agents(c).some(p=>p.name===s)
 export const runFor=(c:Business,t:Task)=>studio(c).runs.find(r=>r.task===t.id)
 export function promptFor(c:Business,t:Task,action:Action='model'){

@@ -553,7 +553,7 @@ async function autoTurn(){
   const ready=await inspectQueued(id,j.run)
   if(ready!=='automatic'){
    const phase=['missing_key','search_key'].includes(ready)?'missing_key':
-    ['device_limit','business_limit','task_limit','quota'].includes(ready)?'quota':
+    ['device_limit','business_limit','role_limit','task_limit','quota'].includes(ready)?'quota':
     ['authorization','policy','file_type','core','vault'].includes(ready)?'policy':
     ['resources','heavy','leased'].includes(ready)?'resources':ready==='cooldown'?'cooldown':''
    if(phase)await hub.progress(id,j.run,phase)

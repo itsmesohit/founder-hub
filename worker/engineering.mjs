@@ -318,14 +318,16 @@ export async function codeJob(job,c,{ask,verify,checks=testTree,search=research}
      insist(await git(cwd,['write-tree'])===lastTree,'Local edits detected during checks. Run a new review.')
      insist(await git(source,['rev-parse','refs/heads/'+repo.base])===baseSha,'Local base has moved. Refresh the source and run checks again.')
      const branch='founder/'+job.id
-     const commit=await git(cwd,['-c','user.name=Founder Hub','-c','user.email=founder-hub@users.noreply.github.com','commit-tree',lastTree,'-p',baseSha,'-m','Proposed change '+job.id])
+     const audit={tree:lastTree,files,checks:results.map(({name,exit,digest})=>({name,exit,digest})),affected,agent:job.agent,business:c.business,policy:policyHash(repo),reviewer:job.params.reviewer||undefined}
+     const receipt=digest(JSON.stringify(audit))
+     const commit=await git(cwd,['-c','user.name=Founder Hub','-c','user.email=founder-hub@users.noreply.github.com','commit-tree',lastTree,'-p',baseSha,'-m','Proposed change '+job.id,'-m','Review-SHA256: '+receipt])
      insist(sha.test(commit),'Unable to create the candidate commit.')
      await git(cwd,['update-ref','refs/heads/'+branch,commit])
      const candidate={...(job.params.reviewer?{reviewer:job.params.reviewer}:{}),job:job.id,project,repo:repo.repo,base:repo.base,baseSha,sha:commit}
-     await writeFile(join(dir,'review.json'),JSON.stringify({...candidate,tree:lastTree,files,checks:results.map(({name,exit,digest})=>({name,exit,digest})),affected,agent:job.agent,business:c.business,policy:policyHash(repo)},null,2),{flag:'wx',mode:0o600})
+     await writeFile(join(dir,'review.json'),JSON.stringify({...candidate,...audit,receipt},null,2),{flag:'wx',mode:0o600})
      await checkCandidate(c,candidate,job.agent)
      job.candidate=candidate
-     return ['Ready for local review · '+repo.repo+' · '+repo.base,'Base '+baseSha,'Candidate '+commit,'Branch '+branch+' (local only)',await git(cwd,['diff','--cached','--stat',baseSha,'--']),docs?'Maintenance map checked for changed files':'',graph?.label,affected.length?'Affected tests · '+affected.slice(0,12).join(', '):'',evidence(results),candidate.reviewer?'Independent review passed · '+candidate.reviewer:'', 'Local review commands\nnode review.mjs open '+job.id+'\nnode review.mjs diff '+job.id,external?.sources].filter(Boolean).join('\n\n')
+     return ['Ready for local review · '+repo.repo+' · '+repo.base,'Base '+baseSha,'Candidate '+commit,'Review SHA-256 '+receipt,'Branch '+branch+' (local only)',await git(cwd,['diff','--cached','--stat',baseSha,'--']),docs?'Maintenance map checked for changed files':'',graph?.label,affected.length?'Affected tests · '+affected.slice(0,12).join(', '):'',evidence(results),candidate.reviewer?'Independent review passed · '+candidate.reviewer:'', 'Local review commands\nnode review.mjs open '+job.id+'\nnode review.mjs diff '+job.id,external?.sources].filter(Boolean).join('\n\n')
     }
     out=results.map(x=>({name:x.name,exit:x.exit,log:x.log.slice(-5000)}))
    }
@@ -346,6 +348,13 @@ export async function checkCandidate(c,candidate,agent,action='code'){
  insist(info.business===c.business&&(!agent||info.agent===agent)&&['job','project','repo','base','baseSha','sha','reviewer'].every(k=>candidate[k]===info[k]),'Candidate or role changed. Run a new review.')
  const repo=policyFor(c,project,info.agent,action)
  insist(repo.repo===name&&repo.base===base&&info.policy===policyHash(repo),'Repository or checks changed. Create a new candidate.')
+ const message=await git(cwd,['show','-s','--format=%B',commit])
+ const legacy=message==='Proposed change '+job&&!Object.hasOwn(info,'receipt')
+ if(!legacy){
+  const {tree,files,checks,affected,agent,business,policy,reviewer}=info
+  const receipt=digest(JSON.stringify({tree,files,checks,affected,agent,business,policy,reviewer}))
+  insist(receipt===info.receipt&&message==='Proposed change '+job+'\n\nReview-SHA256: '+receipt,'Review evidence changed. Rebuild and inspect the candidate.')
+ }
  const branch='founder/'+job
  insist(await git(cwd,['rev-parse','HEAD'])===baseSha&&await git(cwd,['rev-parse','refs/heads/'+branch])===commit&&await git(cwd,['show','-s','--format=%P',commit])===baseSha,'Local branch or base changed. Review again.')
  const tree=await git(cwd,['rev-parse',commit+'^{tree}'])

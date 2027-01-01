@@ -3,13 +3,13 @@ import {planSchema,supportedBrief,type Plan} from './research'
 import {directorBrief} from './intelligence'
 import {pulse} from './insights'
 import {z} from 'zod'
-import {agents,studio,canDraft,runFor} from './agents'
+import {agents,qualifiedResearch,studio,canDraft,runFor} from './agents'
 import type {Business,Task} from './model'
 import {uid} from './seed'
 import {requireIt} from './work'
 
 const name=z.string().trim().min(1).max(48)
-const missionSchema=z.object({typed:z.union([z.literal(1),z.literal(2)]).optional(),delegation:z.boolean().optional(),director:z.boolean().optional(),inputs:z.array(z.string().min(1).max(100)).max(3).default([]),autopilot:z.boolean().default(false),research:planSchema.optional(),includeMetrics:z.boolean().default(false),goal:z.string().trim().min(5).max(1600),manager:name,reviewer:name,
+const missionSchema=z.object({monitor:z.literal(true).optional(),ranked:z.boolean().optional(),typed:z.union([z.literal(1),z.literal(2)]).optional(),delegation:z.boolean().optional(),director:z.boolean().optional(),inputs:z.array(z.string().min(1).max(100)).max(3).default([]),autopilot:z.boolean().default(false),research:planSchema.optional(),includeMetrics:z.boolean().default(false),goal:z.string().trim().min(5).max(1600),manager:name,reviewer:name,
  team:z.array(name).min(1).max(16),budget:z.number().int().min(3).max(20),repeat:z.enum(['once','daily','weekly']),
  expiresDays:z.number().int().min(1).max(30),authorize:z.literal(true)}).strict()
 const assignment=z.object({role:name,task:z.string().trim().min(4).max(1400),after:z.number().int().min(0).max(16),also:z.array(z.number().int().min(1).max(16)).max(15).optional()}).strict()
@@ -24,7 +24,7 @@ export function diagnosis(t:Task){
  if(/source|evidence|site|research/i.test(msg))return 'Missing evidence. Inspect the sources and allowed origins before resuming.'
  return 'The worker could not confirm the result. Inspect the blocked assignment and its logs.'
 }
-export type Mission=z.infer<typeof missionSchema>&{unknown?:string,receipt?:string,id:string,source:string,history:string[],prior:string,signature:string,expires:number,next:number,used:number,round:number,phase:'plan'|'work'|'review'|'decision'|'sleep'|'stopped',plan:string,review:string,steps:Step[],issue:string,repaired:boolean}
+export type Mission=z.infer<typeof missionSchema>&{accepted?:{round:number,source:string,review:string,receipt:string,at:number}[],unknown?:string,receipt?:string,id:string,source:string,history:string[],prior:string,signature:string,expires:number,next:number,used:number,round:number,phase:'plan'|'work'|'review'|'decision'|'sleep'|'stopped',plan:string,review:string,steps:Step[],issue:string,repaired:boolean}
 // The manager may confirm only this dependency chain. Inputs and authority stay local.
 const chain=z.object({version:z.literal(1),steps:z.tuple([
  z.object({tool:z.literal('publicResearch'),after:z.literal(0)}).strict(),
@@ -56,16 +56,16 @@ function checkedReceipt(c:Business,m:Mission){
 }
 function sign(c:Business,m:Mission){
  const roles=[m.manager,m.reviewer,...m.team].map(n=>agents(c).find(a=>a.name===n))
- return createHash('sha256').update(JSON.stringify([c.id,m.id,m.goal,...(m.typed?[m.typed]:[]),...(m.delegation||m.director?[!!m.delegation,!!m.director]:[]),m.inputs.map(id=>{
+ return createHash('sha256').update(JSON.stringify([c.id,m.id,m.goal,...(m.typed?[m.typed]:[]),...(m.monitor?['weekly-monitor']:[]),...(m.delegation||m.director?[!!m.delegation,!!m.director]:[]),m.inputs.map(id=>{
   const t=c.tasks.find(t=>t.id===id)
   return t&&[t.id,t.title,t.status,t.updated,t.evidence]
- }),m.includeMetrics,m.autopilot,m.research,m.manager,m.reviewer,m.team,m.budget,m.repeat,m.expires,roles.map(p=>p&&[p.name,p.model,p.format,p.endpoint,p.secret,p.dataClass,p.instructions,p.skills,p.tools,p.jobLimit])])).digest('hex')
+ }),m.includeMetrics,m.autopilot,m.research,m.manager,m.reviewer,m.team,m.budget,m.repeat,m.expires,roles.map(p=>p&&[p.name,p.model,p.format,p.endpoint,p.secret,p.dataClass,p.instructions,p.skills,p.tools,p.jobLimit,...(p.roleLimit===undefined?[]:[p.roleLimit]),...(m.ranked?[p.estimateCents,p.checkedAt]:[])])])).digest('hex')
 }
 const ids=(m:Mission)=>[...m.history,m.source,m.plan,...m.steps.map(s=>s.id),m.review].filter(Boolean)
 export const belongs=(m:Mission,t:string)=>ids(m).includes(t)
 const result=(t?:Task)=>!!t&&['Done','In review'].includes(t.status)&&!!t.evidence.trim()
 export function invalidMission(c:Business,m:Mission){
- return m.typed&&studio(c).checkedDisabled?'Checked research disabled':m.expires<=Date.now()?'Mandate expired':sign(c,m)!==m.signature?'A role, input or endpoint changed':''
+ return m.ranked&&qualifiedResearch(c,m.team)[0]?.name!==m.team[0]?'Research qualification expired or changed':m.typed&&studio(c).checkedDisabled?'Checked research disabled':m.expires<=Date.now()?'Mandate expired':sign(c,m)!==m.signature?'A role, input or endpoint changed':''
 }
 export function due(c:Business,m:Mission){
  if(m.phase==='stopped'||m.next>Date.now()&&m.phase==='sleep'&&!invalidMission(c,m))return false
@@ -100,8 +100,8 @@ export function mission(c:Business,op:string,input:any,h:Handlers){
   requireIt(previous?.typed&&previous.receipt&&previous.phase==='stopped'&&previous.issue==='Completed'&&
    !invalidMission(c,previous)&&!studio(c).paused&&c.stage!=='Paused','Scope expired or changed. Set up a fresh research goal.')
   // No paths, tools, private evidence or policy fields are accepted from the new brief.
-  const {manager,reviewer,team,research,budget}=previous
-  return mission(c,'mission',{goal:request.goal,authorize:true,typed:previous.typed,manager,reviewer,team,research,budget,expiresDays:1,repeat:'once'},h)
+  const {manager,reviewer,team,research,budget,ranked}=previous
+  return mission(c,'mission',{goal:request.goal,authorize:true,typed:previous.typed,ranked,manager,reviewer,team,research,budget,expiresDays:1,repeat:'once'},h)
  }
  if(op==='mission'){
   const p=missionSchema.parse(input)
@@ -109,12 +109,19 @@ export function mission(c:Business,op:string,input:any,h:Handlers){
    const t=find(id)
    return t?.status==='Done'&&!!t.evidence.trim()&&!t.diagnostic
   }),'Select completed evidence from this business')
+  if(p.monitor)requireIt(p.typed===2&&p.repeat==='weekly'&&p.expiresDays>7&&!p.ranked,
+    'Weekly monitoring needs cited findings, fixed roles, weekly schedule and at least eight days.')
+  if(p.ranked){
+   const best=qualifiedResearch(c,p.team,now)[0]
+   requireIt(p.typed&&best,'Select checked research and at least one permitted specialist with a recent model check and a cost estimate.')
+   p.team=[best.name,...p.team.filter(n=>n!==best.name)]
+  }
   if(p.typed){
    requireIt(!studio(c).checkedDisabled,'Checked research disabled for this company')
    const r=p.research
-   requireIt(r&&p.repeat==='once'&&!p.autopilot&&!p.delegation&&!p.director&&
+   requireIt(r&&(p.repeat==='once'||p.monitor)&&!p.autopilot&&!p.delegation&&!p.director&&
     r.target<=Math.min(r.cap,r.queries.length*r.limit,new Set(r.origins.map(o=>new URL(o).hostname.replace(/^www\./,''))).size),
-    'Checked research needs sufficient approved sites, queries and page budget. Choose once, founder review and no delegation or director.')
+    'Checked research needs sufficient approved sites, queries and page budget. Choose once or explicitly authorize weekly monitoring. Use founder review without delegation or director.')
   }
   if(p.research)requireIt(!p.research.resume&&!p.research.modelQueries&&!p.research.assisted&&!p.research.engine&&p.budget>=4&&agents(c).find(a=>a.name===p.team[0])?.tools.includes('research'),'Enable research for the first specialist and allow at least four jobs')
   if(p.director)requireIt(p.includeMetrics&&p.team.length>=2&&p.budget>=5,"Enable metrics, select at least two specialists and allow at least five jobs")
@@ -158,6 +165,7 @@ export function mission(c:Business,op:string,input:any,h:Handlers){
     }else h.accept(t.id)
    }
   }
+  if(m.monitor)(m.accepted??=[]).push({round:m.round,source:m.source,review:m.review,receipt:m.receipt!,at:now})
   m.prior=m.review
   h.log(automatic?'Internal cycle finished · no external approval':'Founder accepted this cycle',m.id)
   if(m.repeat==='once')return stop(automatic?'Internal review passed':'Completed')
@@ -199,6 +207,10 @@ export function mission(c:Business,op:string,input:any,h:Handlers){
   return complete(false)
  }
  if(m.phase==='sleep'){
+  if(m.monitor){
+   if(!m.receipt||checkedReceipt(c,m)!==m.receipt)return stop('Baseline changed. Review the previous sources before monitoring.')
+   delete m.receipt
+  }
   Object.assign(m,{round:m.round+1,source:'',history:[],phase:'plan',plan:'',review:'',steps:[],used:0,repaired:false})
  }
  if(ids(m).some(id=>!find(id)))return stop('An assignment is missing')

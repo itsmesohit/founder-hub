@@ -1,5 +1,6 @@
 'use strict'
 const os=require('node:os')
+const lockId=(...parts)=>require('node:crypto').createHash('sha256').update(JSON.stringify(parts.map(v=>String(v).trim().toLowerCase()))).digest('hex')
 const {isHeavy}=require('./continuity.cjs')
 const GB=1073741824
 // Estimates are scheduling reservations. The OS and container limits are still authoritative.
@@ -28,6 +29,12 @@ function request(c,run){
  const role=c.agents.find(x=>x.name===run.agent)
  const type=role?.format==='Ollama'&&(run.action==='model'||run.analyse)?'Ollama':run.action
  const locks=[]
+ if(run.action==='browse'&&run.params.profile&&run.params.profile!=='public'){
+  const profile=c.browserProfiles?.[run.params.profile]
+  if(profile?.account)locks.push('browser:'+lockId(profile.origin,profile.account))
+  if(profile?.secret)locks.push('session:'+lockId(profile.secret))
+ }
+ if(['inbox','draft','send'].includes(run.action)&&c.mailbox?.email)locks.push('mail:'+lockId(c.mailbox.email))
  if(run.action==='code')locks.push('repo:'+String(c.repositories?.[run.params.project]?.path||c.business+'/'+run.params.project).toLowerCase())
  if(run.params.engine==='openhuman')locks.push('core:'+c.business+'/'+run.agent)
  if(run.params.artifact)locks.push('export:'+String(c.desktop?.exportFolder).toLowerCase())

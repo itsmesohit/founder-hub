@@ -25,7 +25,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
   const form=e.currentTarget,data=new FormData(form)
   const lines=(name:string)=>String(data.get(name)||'').split('\n').map(x=>x.trim()).filter(Boolean)
   const plan=research?{kind:'plan',...(data.has('providers')?{providers:data.getAll('providers')}:{}),queries:lines('queries'),origins:lines('origins'),target:Number(data.get('target')),region:'ALL',limit:5,cap:12,render:false,assisted:false,modelQueries:false,retain:true,grant:true,resume:false}:undefined
-  const done=await run('mission',{...(data.has('typed')?{typed:data.has('quotesOnly')?1:2}:{}),manager,reviewer,goal,delegation:data.has('delegate'),director:data.has('director'),inputs:data.getAll('inputs'),budget:Number(data.get('budget')),repeat:data.get('repeat'),expiresDays:Number(data.get('days')),team:data.getAll('team'),includeMetrics:data.has('metrics'),autopilot:data.has('auto'),research:plan,authorize:data.has('authorize')},'Goal saved. Follow assignments in Agent logs.')
+  const done=await run('mission',{...(data.has('typed')?{...(data.has('monitor')?{monitor:true}:{}),ranked:data.has('ranked'),typed:data.has('quotesOnly')?1:2}:{}),manager,reviewer,goal,delegation:data.has('delegate'),director:data.has('director'),inputs:data.getAll('inputs'),budget:Number(data.get('budget')),repeat:data.get('repeat'),expiresDays:Number(data.get('days')),team:data.getAll('team'),includeMetrics:data.has('metrics'),autopilot:data.has('auto'),research:plan,authorize:data.has('authorize')},'Goal saved. Follow assignments in Agent logs.')
   if(done){form.reset();describe('');enable(false);form.closest('details')?.removeAttribute('open')}
  }
  const goals=s.missions||[]
@@ -51,8 +51,10 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     <label className="tick"><input type="checkbox" name="metrics"/>Include this business’s seven-day summary in model requests</label>
     <label className="tick"><input type="checkbox" checked={research} onChange={e=>enable(e.target.checked)}/>Run a fixed public search before every cycle</label>
     {research&&<fieldset><legend>Search scope</legend>
-     <label className="tick"><input type="checkbox" name="typed"/>Check page quotations against inspected sources for this company goal. Use once with founder review, no delegation or director. Include cited findings, unknowns and a proposed experiment. Interpretations still need human review.</label>
-     <label className="tick"><input type="checkbox" name="quotesOnly"/>For checked research, request quotations only</label><p>Enable research on the first selected specialist. Every cycle may send these queries, retrieve up to 12 pages and share excerpts with the selected roles. Provider fees can apply.</p>
+     <label className="tick"><input type="checkbox" name="typed"/>Check page quotations against inspected sources for this company goal. Use founder review, no delegation or director. Include cited findings, unknowns and a proposed experiment. Interpretations still need human review.</label>
+     <label className="tick"><input type="checkbox" name="quotesOnly"/>For checked research, request quotations only</label>
+     <label className="tick"><input type="checkbox" name="monitor"/>Authorize weekly monitoring with fixed roles and cited findings. Select Weekly and at least eight days. Each founder acceptance permits another search after seven days, within expiry. Each cycle can incur new fees.</label>
+     <label className="tick"><input type="checkbox" name="ranked"/>For checked research, choose the selected specialist with research permission, a model check within seven days and the lowest estimated cost. No automatic fallback.</label><p>Enable research on the first selected specialist. Every cycle may send these queries, retrieve up to 12 pages and share excerpts with the selected roles. Provider fees can apply.</p>
      <fieldset><legend>Search routing</legend><small>Leave empty for Brave. Only selected services receive public queries. Local SearXNG first, then the most suitable engine. Up to one request per selected service per query. Provider charges can apply.</small>
  {['searxng','brave','serper','tavily','reach'].map(k=><label key={k} className="tick"><input type="checkbox" name="providers" value={k} />{k==='reach'?'Agent Reach · local bridge':k}</label>)}</fieldset>
      <label>Public queries, one per line, up to 8<textarea name="queries" required rows={2}/></label>
@@ -134,10 +136,14 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
    <small>Cycle {m.round} · {m.used}/{m.budget} jobs · {m.repeat} · {m.autopilot?'Internal completion':'Founder review'} · {m.phase==='sleep'?'Next '+when(m.next)+' · ':''}Expires {when(m.expires)}</small>
    {m.typed&&<div>
     <button className="secondary" disabled={busy} onClick={()=>run('pauseJobs',{paused:!s.paused},s.paused?'Company resumed':'Company claims paused')}>{s.paused?'Resume company':'Pause company'}</button>
+    {!!m.accepted?.length&&<details><summary>Accepted monitoring reports · {m.accepted.length}</summary>
+     {m.accepted.map(a=><button key={a.round} className="taskRow" onClick={()=>open(c,a.source)}>Cycle {a.round} · {when(a.at)} · {a.receipt.slice(0,12)}</button>)}
+    </details>}
     {m.unknown&&<p>Unknown outcome · {m.unknown}. Check activity before retrying.</p>}
     {(()=>{const rows=c.tasks.find(t=>t.id===m.source)?.research?.artifact.rows||[]
      const prior=goals.slice(goals.indexOf(m)+1).find(x=>x.typed&&x.receipt&&x.issue==='Completed'&&JSON.stringify(x.research)===JSON.stringify(m.research))
-     const review=sourceReview(rows,c.tasks.find(t=>t.id===prior?.source)?.research?.artifact.rows)
+     const baseline=m.accepted?.filter(a=>a.round<m.round).at(-1)?.source||prior?.source
+     const review=sourceReview(rows,c.tasks.find(t=>t.id===baseline)?.research?.artifact.rows)
      const brief=m.typed===2&&m.receipt?supportedBrief(c.tasks.find(t=>t.id===m.steps[0]?.id)?.evidence||'',rows):null
      return <details open={m.phase==='decision'}><summary>{review.length} of {m.research?.target} sites inspected</summary>
       <p>Traffic and demand are unknown. Repeated text may be syndicated. Compare flagged figures before relying on them.</p>

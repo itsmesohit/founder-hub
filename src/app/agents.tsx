@@ -69,6 +69,9 @@ export function AgentEditor({c,id,open,busy}:{c:Business,id?:string,open:Open,bu
  <label>Data destination<select name="dataClass" defaultValue={a.dataClass||'provider'}><option value="provider">Selected provider</option><option value="local">Local Ollama only</option></select></label>
  <small>Allowed attachment types. The selected protocol must support them too.</small>
  {['text','image','pdf','office'].map(x=><label key={x} className="tick"><input type="checkbox" name="inputTypes" value={x} defaultChecked={!a.inputTypes||a.inputTypes.includes(x)}/>{x.toUpperCase()}</label>)}
+ <label>Daily requests across this agent’s assignments<input name="roleLimit" min={0} max={1000} type="number" required defaultValue={a.roleLimit??1000}/></label>
+ <label>Estimated cost per analysis in US cents · optional<input name="estimateCents" min={0} max={1000000} type="number" defaultValue={a.estimateCents??''}/></label>
+ <small>{a.checkedAt?'Last model response check · '+new Date(a.checkedAt).toLocaleString():'No current model response check'} · Run Test agent to refresh. This does not verify research access or prices.</small>
  <label>Daily requests for each task<input name="jobLimit" min={0} max={1000} type="number" required defaultValue={a.jobLimit??40}/></label>
  <label>Daily requests across this company<input name="dailyLimit" min={0} max={1000} type="number" required defaultValue={studio(c).dailyLimit??250}/></label>
  <small>Resets daily at 00:00 UTC. Device task ceiling 1,000. Provider limits also apply. No automatic provider switching.</small></details>

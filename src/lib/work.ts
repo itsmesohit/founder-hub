@@ -109,6 +109,11 @@ export function apply(c:Business,op:string,p:any,a:Actor){
      requireIt(!waiting(t,c),'Complete the prerequisite first')
      requireIt(c.stage!=='Paused','Resume the business first')
    }
+   if(job?.diagnostic&&a.device&&['In review','Blocked'].includes(data.status)){
+    const profile=studio(c).profiles.find(p=>p.name===job.agent)!
+    if(data.status==='In review')profile.checkedAt=Date.now()
+    else delete profile.checkedAt
+   }
    if(data.status==='Blocked')requireIt(data.reason,'Describe the blocker')
    if(data.status==='In review')requireIt(data.evidence,'Provide a result or a link to the evidence')
    if(data.status==='To do'&&t.status==='In review'&&data.reason){
@@ -324,7 +329,8 @@ export function apply(c:Business,op:string,p:any,a:Actor){
     }
    }else {input.endpoint='';input.model='';input.secret=''}
    const entries=p.entries===undefined?activeEntries(old?.entries):normalizeEntries(p.entries,old?.entries)
-   const preferences=z.object({dataClass:z.enum(['provider','local']).default('provider'),jobLimit:z.coerce.number().int().min(0).max(1000).default(40),inputTypes:z.array(z.enum(['text','image','pdf','office'])).max(4).default(['text','image','pdf','office'])}).parse({...old,...p})
+   const preferences=z.object({roleLimit:z.coerce.number().int().min(0).max(1000).optional(),
+    estimateCents:z.preprocess(v=>v===''?undefined:v,z.coerce.number().int().min(0).max(1000000).optional()),dataClass:z.enum(['provider','local']).default('provider'),jobLimit:z.coerce.number().int().min(0).max(1000).default(40),inputTypes:z.array(z.enum(['text','image','pdf','office'])).max(4).default(['text','image','pdf','office'])}).parse({...old,...p})
    if(preferences.dataClass==='local'){
     let local=false
     try{local=['localhost','127.0.0.1','[::1]'].includes(new URL(input.endpoint).hostname)}catch{}
@@ -348,6 +354,7 @@ export function apply(c:Business,op:string,p:any,a:Actor){
       enabled:x.enabled&&!changed&&(!imported||prior?.checksum===checksum)}
    })
    const next:Profile={...input,...preferences,skills,entries,history:p.forget?[]:old?.history||[]}
+   if(old&&[old.model!==next.model,old.endpoint!==next.endpoint,old.format!==next.format,old.secret!==next.secret,old.dataClass!==next.dataClass].some(Boolean))delete old.checkedAt
    if(old)Object.assign(old,next);else s.profiles.push(next)
    log((old?'Updated agent · ':'Created agent · ')+input.name);return input.name
  }
@@ -375,6 +382,7 @@ export function apply(c:Business,op:string,p:any,a:Actor){
    requireIt(!studio(c).paused&&c.stage!=='Paused','Resume the business before running a check')
    requireIt(!studio(c).runs.some(r=>r.agent===assignee&&r.diagnostic),'An agent check is already queued or running',409)
    const t=add({assignee,title:'Agent check · '+assignee,details:'Verify one model reply and inspect local tool settings. No tool execution.'})
+   delete studio(c).profiles.find(p=>p.name===assignee)?.checkedAt
    t.diagnostic=true
    queueDraft(t)
    return t.id

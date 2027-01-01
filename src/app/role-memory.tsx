@@ -17,7 +17,7 @@ export function MemoryRecords({initial,agent}:{initial:Entry[],agent:string}){
  <button className="secondary" type="button" onClick={add} disabled={rows.length>=40}>Add memory</button>
  {query&&<small>Ranked by matching words in the source and record. Expired items are excluded.</small>}
  {(query?related(rows,query).map(d=>d.item):rows).map(r=><section key={r.id} className="agentFields">
- <div className="two"><label>Kind<select value={r.category} onChange={e=>update(r.id,{category:e.target.value as Entry['category'],include:false,expires:null})}>{categories.map(k=><option key={k}>{k}</option>)}</select></label>
+ <div className="two"><label>Kind · revision {r.version??1}<select value={r.category} onChange={e=>update(r.id,{category:e.target.value as Entry['category'],include:false,expires:null})}>{categories.map(k=><option key={k}>{k}</option>)}</select></label>
  <label>Source<input value={r.source} maxLength={120} onChange={e=>update(r.id,{source:e.target.value})}/></label></div>
  <textarea aria-label="Memory text" rows={3} value={r.body} maxLength={1500} placeholder="One fact, decision or note" onChange={e=>update(r.id,{body:e.target.value})}/>
  <small>Updated {new Date(r.updated).toLocaleString()} {r.expires?' · Expires '+new Date(r.expires).toLocaleString():''}</small>

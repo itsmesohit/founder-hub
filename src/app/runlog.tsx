@@ -27,6 +27,7 @@ const checks:Record<string,[string,number?]>={
  locked:['Unlock the Windows session to continue.'],
  leased:['Another job holds this resource. Check running and interrupted jobs first.',1],
  busy:['Another local operation is running. Wait for it to finish, then check again.'],
+ role_limit:['This agent reached its daily limit across assignments. Check again after 05:30 IST.'],
  task_limit:['This task reached its daily model limit. Check again after 05:30 IST.'],
  business_limit:['This business reached its daily model limit. Check again after 05:30 IST.'],
  device_limit:['This PC reached its daily model limit. Check again after 05:30 IST.'],

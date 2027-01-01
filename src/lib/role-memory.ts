@@ -3,7 +3,7 @@ import type {Profile} from './agents'
 import type {Business} from './model'
 export const categories=['Fact','Decision','Private note','Scratch'] as const
 const schema=z.object({
- id:z.string().uuid(),category:z.enum(categories),source:z.string().trim().min(1).max(120),body:z.string().trim().min(1).max(1500),
+ version:z.number().int().positive().optional(),id:z.string().uuid(),category:z.enum(categories),source:z.string().trim().min(1).max(120),body:z.string().trim().min(1).max(1500),
  updated:z.string().datetime(),expires:z.string().datetime().nullable(),include:z.boolean()
 }).strict()
 export const memories=z.array(schema).max(40).refine(rows=>new Set(rows.map(x=>x.id)).size===rows.length,'Duplicate memory entry')
@@ -21,7 +21,7 @@ export function normalizeEntries(draft:unknown,existing:Entry[]=[],now=Date.now(
   const same=old&&old.category===x.category&&old.body===x.body&&old.source===x.source&&old.include===x.include&&old.expires===x.expires
   if(same)return old
   const expiry=x.category==='Scratch'?new Date(now+86400000).toISOString():x.expires
-  return {...x,include:x.category!=='Private note'&&x.include,updated:date,expires:expiry}
+  return {...x,version:(old?.version??(old?1:0))+1,include:x.category!=='Private note'&&x.include,updated:date,expires:expiry}
  }).filter(x=>!x.expires||Date.parse(x.expires)>now)
 }
 const tokenize=(s:string)=>s.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]+/gu)||[]

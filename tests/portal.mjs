@@ -60,6 +60,50 @@ test('Mutual TLS loopback server rejects a missing certificate and immediately r
  const get=auth=>new Promise((ok,fail)=>request({host,port:s.address().port,agent:false,ca:readFileSync(cert),...(auth?{cert:readFileSync(cert),key:readFileSync(key)}:{})},res=>{res.resume();ok(res.statusCode)}).on('error',fail).end())
  await assert.rejects(get(false))
  assert.equal(await get(true),200)
+ if(process.env.FH_BROWSER_LAB==='1'){
+  const {chromium}=await import('../worker/node_modules/playwright/index.mjs')
+  const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':'chrome',headless:true,chromiumSandbox:true})
+  const origin='https://127.0.0.1:'+s.address().port
+  try{
+   const ctx=await browser.newContext({viewport:{width:360,height:740},ignoreHTTPSErrors:true,
+    clientCertificates:[{origin,certPath:cert,keyPath:key}]})
+   await ctx.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort())
+   const page=await ctx.newPage()
+   page.setDefaultTimeout(6000)
+   await page.goto(origin)
+   await page.getByRole('heading',{name:'bizA'}).waitFor()
+   assert.doesNotMatch(await page.locator('body').innerText(),/bizB|Secret/)
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),360)
+   await page.getByRole('button',{name:'End device session'}).click()
+   await page.getByText('Session closed.',{exact:false}).waitFor()
+   assert.equal((await ctx.cookies()).length,0)
+   console.log('MOBILE UI PASS · 360px, mutual TLS, private scope and logout')
+   // Browser workers require a trusted origin. Serve only the public shell files on ephemeral localhost.
+   const {createServer}=await import('node:http')
+   const assets=portal({devices:()=>people,snapshot:()=>{throw Error('No snapshots in this fixture')}})
+   const shell=createServer((req,res)=>{
+    if(req.url==='/'){
+     res.setHeader('Content-Type','text/html')
+     res.end('<button id="leave" data-ttl="90000"></button><script src="/app.js"></script>')
+    }else if(['/app.js','/worker.js'].includes(req.url)){
+     void assets({socket:{authorized:true,getPeerCertificate:()=>({fingerprint256:'A'}),remoteAddress:host},url:req.url,method:'GET'},res)
+    }else{res.statusCode=404;res.end()}
+   })
+   await new Promise(ok=>shell.listen(0,host,ok))
+   try{
+    const lab=await browser.newContext(),screen=await lab.newPage()
+    screen.setDefaultTimeout(6000)
+    const path='http://127.0.0.1:'+shell.address().port
+    await screen.goto(path)
+    await screen.waitForFunction(()=>!!navigator.serviceWorker.controller)
+    await lab.setOffline(true)
+    await screen.goto(path+'/review')
+    await screen.getByText('Offline.',{exact:false}).waitFor()
+    assert.deepEqual(await screen.evaluate(()=>caches.keys()),[])
+    console.log('OFFLINE UI PASS · isolated loopback shell, no cached pages')
+   }finally{shell.close();shell.closeAllConnections()}
+  }finally{await browser.close()}
+ }
  writeFileSync(devices,'{}')
  assert.equal(await get(true),403)
 })
@@ -122,3 +166,29 @@ test('A stepped-up reviewer may leave one scoped advisory note. Replays cannot a
  assert.equal(file.text,'Please check');assert(!file.action)
 })
 
+
+test('Mobile shell contains no private data, checks enrollment, clears all device sessions and refuses replay',async()=>{
+ const devices=structuredClone(people)
+ const handle=portal({devices:()=>devices,snapshot:()=>view,clock:()=>view.at})
+ async function visit(url,cookie='',nonce=''){
+  const res={statusCode:200,setHeader(k,v){this[k]=v},end(body){this.body=body}}
+  await handle({socket:{authorized:true,getPeerCertificate:()=>({fingerprint256:'A'}),remoteAddress:'127.0.0.1'},url,method:nonce?'POST':'GET',headers:{cookie,'x-review-logout':nonce}},res)
+  return res
+ }
+ const home=await visit('/'),other=await visit('/')
+ const cookie=home['Set-Cookie'].split(';')[0],nonce=home.body.match(/data-nonce="([^"]+)"/)[1]
+ assert.equal(JSON.parse((await visit('/review.webmanifest')).body).display,'standalone')
+ for(const path of ['/review.webmanifest','/mark.svg','/app.js','/review.css','/worker.js']){
+  const res=await visit(path)
+  assert.equal(res.statusCode,200)
+  assert.match(res['Cache-Control'],/no-store/)
+  assert.doesNotMatch(res.body,/bizA|Secret|Reviewer|__Host-fh|localStorage|caches\.|indexedDB/)
+ }
+ assert.equal((await visit('/logout',cookie,'invalid')).statusCode,403)
+ assert.equal((await visit('/review',cookie)).statusCode,200)
+ assert.match((await visit('/logout',cookie,nonce))['Set-Cookie'],/Max-Age=0/)
+ assert.equal((await visit('/review',other['Set-Cookie'])).statusCode,403)
+ assert.equal((await visit('/logout',cookie,nonce)).statusCode,403)
+ delete devices.A
+ assert.equal((await visit('/worker.js')).statusCode,403)
+})

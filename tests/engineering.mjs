@@ -305,3 +305,21 @@ test('Dropped push or PR response reconciles by exact branch, SHA and GitHub lin
  assert.equal(pushes,1)
  assert.equal(gets,3)
 })
+
+test('A candidate pins the exact review evidence and rejects edited check results before a draft',async t=>{
+ const {c,v,pull}=await candidateJob(t)
+ const {dir,cwd}=await checkCandidate(c,v)
+ const file=join(dir,'review.json'),original=await readFile(file,'utf8'),entry=JSON.parse(original)
+ assert.match(entry.receipt,/^[a-f0-9]{64}$/)
+ assert.ok((await git(cwd,['show','-s','--format=%B',v.sha])).endsWith(entry.receipt))
+ for(const change of [r=>{r.checks[0].digest='another'},r=>{r.affected=['unrelated']},r=>{delete r.receipt}]){
+  const revised=structuredClone(entry)
+  change(revised)
+  await writeFile(file,JSON.stringify(revised))
+  let writes=0
+  await assert.rejects(pullJob(pull,c,{verify,checks:ok,remote:async()=>{writes++},request:async()=>{writes++}}),/Review evidence changed/)
+  assert.equal(writes,0)
+ }
+ await writeFile(file,original)
+ assert.equal((await checkCandidate(c,v)).cwd,cwd)
+})

@@ -11,7 +11,7 @@ const goal={typed:1,goal:'Compare ten daily puzzle competitors for Demo Studio',
 const rows=origins.map((o,i)=>({id:i+1,url:o+'/game',target:new URL(o).hostname,query:Math.floor(i/5),at:new Date().toISOString(),method:'HTTPS',failure:'',claim:'Puzzle '+i+' offers daily play.'}))
 const plan={version:1,steps:[{tool:'publicResearch',after:0},{tool:'analyze',after:1},{tool:'verify',after:2}]}
 const citations=rows.map(({id,claim})=>({id,claim}))
-async function fixture(t,typed=1){
+async function fixture(t,typed=1,options={}){
  const root=mkdtempSync(join(tmpdir(),'fh-typed-'))
  t.after(()=>{hub.close();rmSync(root,{recursive:true,force:true})})
  hub.init(root)
@@ -25,7 +25,7 @@ async function fixture(t,typed=1){
   return out.id
  }
  await write('profile',{...a.studio.profiles[2],edit:true,tools:['research']})
- const id=await write('mission',{...goal,typed})
+ const id=await write('mission',{...goal,typed,...options})
  const state=async()=>(await list())[0].studio.missions[0]
  const entry=async()=>{
   await hub.advanceMissions()
@@ -239,4 +239,36 @@ for(const [name,bad] of Object.entries({
  await hub.advanceMissions()
  assert.ok(!(await f.state()).receipt)
  await assert.rejects(f.write('acceptCycle',{id:f.id}),/Evidence or authorization changed/)
+})
+
+test('Weekly monitoring requires separate consent and a fresh receipt each time, with no catch-up burst',async t=>{
+ const f=await fixture(t,2,{repeat:'weekly',expiresDays:24,monitor:true})
+ await assert.rejects(f.write('mission',{...goal,typed:2,repeat:'weekly',goal:'Another research brief'}),/explicitly authorize/)
+ const cycle=async()=>{
+  await f.sources();await f.model(plan);await f.model(brief);await f.model(assessment)
+  await hub.advanceMissions()
+  assert.equal((await f.state()).phase,'decision')
+ }
+ await cycle()
+ const time=Date.now()
+ t.mock.method(Date,'now',()=>time+8*86400000)
+ assert.equal(await hub.advanceMissions(),0)
+ await f.write('acceptCycle',{id:f.id})
+ const first=await f.state()
+ assert.equal(first.accepted.length,1)
+ assert.equal(await hub.advanceMissions(),0)
+ hub.close();hub.init(f.root)
+ Date.now.mock.mockImplementation(()=>time+16*86400000)
+ await hub.advanceMissions()
+ assert.equal((await f.state()).receipt,undefined)
+ assert.equal((await hub.automaticQueue()).length,1)
+ await cycle()
+ await f.write('acceptCycle',{id:f.id})
+ const second=await f.state()
+ assert.equal(second.accepted.length,2)
+ assert.notEqual(second.accepted[0].receipt,second.accepted[1].receipt)
+ Date.now.mock.mockImplementation(()=>time+25*86400000)
+ await hub.advanceMissions()
+ assert.equal((await f.state()).issue,'Mandate expired')
+ assert.deepEqual(await hub.automaticQueue(),[])
 })

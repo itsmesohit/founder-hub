@@ -147,3 +147,11 @@ node worker/self-check.mjs
 The packaged tests need matching Electron Linux and Windows builds. Run bash check-ui.sh first, then FOUNDER_DESKTOP_CRASH_TEST=1 node --test tests/crash-test.mjs under an isolated non-root Linux test account. These tests terminate disposable app instances and use fake providers. The optional OpenHuman archive test has separate prerequisites. No production accounts are needed.
 
 Read [AGENTS.md](AGENTS.md) and [PROJECT.json](PROJECT.json) first. Edit src/app and src/lib, then rebuild the generated bundles. Desktop process boundaries live in app, execution adapters in worker and offline verification under tests. Preserve the worker allowlist, database transactions, signature checks, permission expiry and the separation between draft evidence and external authority. See the third-party notices alongside the relevant packages.
+
+### Additional scoped controls
+
+In Team & agents, assign a daily limit across all tasks for each role. Requests count when reserved for the model, even when the response is lost. Test agent confirms a model reply. Enter an optional estimated analysis cost in US cents to use price ranking in Operations. Only selected research roles with a check in the last seven days are eligible. Changing provider settings requires a new check. Limits remain authoritative.
+
+For weekly comparisons use checked findings, a fixed specialist, Weekly, a duration of at least eight days and the monitoring confirmation. The next cycle waits seven days after acceptance. Disable checked research to stop all active checked mandates in this company. Past receipts stay visible.
+
+The private review server now offers a web app manifest and a generic offline screen. Use a dedicated HTTPS origin with a trusted server certificate and an individually enrolled client certificate. End device session closes all current sessions for this certificate. Remove enrollment to prevent signing in again. The server does not accept decisions through the phone. Do not use an untrusted TLS bypass in deployment.
