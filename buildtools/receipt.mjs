@@ -1,5 +1,6 @@
 import {existsSync,readFileSync,writeFileSync} from 'node:fs'
-import {join} from 'node:path'
+import {join,resolve} from 'node:path'
+import {execFileSync} from 'node:child_process'
 import {createHash} from 'node:crypto'
 import assert from 'node:assert/strict'
 
@@ -26,4 +27,32 @@ export function generate(dir,manifest){
  for(const [file,value] of reports)if(!existsSync(join(dir,file)))writeFileSync(join(dir,file),value,{flag:'wx'})
  verify(dir)
 }
-if(import.meta.main)verify(process.argv[2]||'release')
+// Supply both pins independently of the release directory. Never execute the payload.
+export function verifyPublisher(dir,manifestPin,publisherPin){
+ for(const pin of [manifestPin,publisherPin])assert.match(pin,/^[a-f0-9]{64}$/,'Expected lowercase SHA-256 pin')
+ const check=()=>{
+  assert.equal(createHash('sha256').update(readFileSync(join(dir,'manifest.json'))).digest('hex'),manifestPin,'Wrong manifest')
+  verify(dir)
+ }
+ check()
+ assert.equal(process.platform,'win32','Publisher verification requires Windows')
+ const result=execFileSync(join(process.env.SystemRoot,'System32','WindowsPowerShell','v1.0','powershell.exe'),
+  ['-NoProfile','-NonInteractive','-Command',[
+   "$ErrorActionPreference='Stop'",
+   "Import-Module ($PSHOME+'\\Modules\\Microsoft.PowerShell.Security\\Microsoft.PowerShell.Security.psd1')",
+   '$s=Microsoft.PowerShell.Security\\Get-AuthenticodeSignature -LiteralPath $env:FH_INSPECT_INSTALLER',
+   "if($s.Status -ne 'Valid' -or !$s.SignerCertificate -or !$s.TimeStamperCertificate){Write-Output 'untrusted';exit}",
+   '$hash=[System.Security.Cryptography.SHA256]::Create().ComputeHash($s.SignerCertificate.RawData)',
+   "[BitConverter]::ToString($hash).Replace('-','').ToLowerInvariant()"
+  ].join(';')],{encoding:'utf8',timeout:30000,env:{...process.env,FH_INSPECT_INSTALLER:resolve(dir,name)}}).trim()
+ assert.equal(result,publisherPin,'Publisher, signature or timestamp is not trusted')
+ check()
+ return {manifestPin,publisherPin}
+}
+if(import.meta.main){
+ const [dir='release',...pins]=process.argv.slice(2)
+ if(pins.length){
+  assert.equal(pins.length,2,'Provide manifest and publisher pins')
+  console.log(JSON.stringify(verifyPublisher(dir,...pins)))
+ }else verify(dir)
+}

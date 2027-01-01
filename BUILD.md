@@ -1,3 +1,7 @@
+# Checking a Windows delivery
+
+Use `node buildtools/receipt.mjs release MANIFEST_SHA256 CERTIFICATE_SHA256` on Windows. Obtain both lowercase hex pins independently from the release reviewer. Use the SHA-256 of the signer certificate DER bytes. This checks the pinned manifest, installer bytes, reports, Authenticode trust, timestamp presence and publisher before use. A development installer should fail. Do not install on failure. Revert to the last separately verified distribution. This does not perform upgrade or rollback tests.
+
 # Building the public development edition
 
 ## Recreate the toolchain

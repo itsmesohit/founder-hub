@@ -50,3 +50,24 @@ export function sourceReview(rows:Artifact['rows'],previous:Artifact['rows']=[])
    change:!prior?'New source':normalize(prior.claim)===text?'Unchanged':'Changed passage',prior:prior?.claim}
  })
 }
+
+// The page text is evidence. Interpretation and proposed tests are explicitly opinions.
+const note=z.string().trim().min(8).max(280)
+const briefSchema=z.object({
+ findings:z.array(z.object({id:ref,quote:z.string().min(1).max(400),interpretation:note}).strict()).min(1).max(20),
+ proposal:z.object({ids:z.array(ref).min(1).max(20),test:note,metric:note,stop:note}).strict(),
+ unknowns:z.array(note).min(1).max(6)
+}).strict()
+export function supportedBrief(raw:string,rows:Artifact['rows']){
+ try{
+  const brief=briefSchema.parse(JSON.parse(raw))
+  const inspected=rows.filter(r=>r.claim&&!r.failure&&r.method!=='Snippet')
+  if(brief.findings.length!==inspected.length||inspected.some((r,i)=>{
+   const f=brief.findings[i]
+   return r.id!==f.id||f.quote.trim()!==f.quote||f.quote.length<Math.min(24,r.claim.trim().length)||!r.claim.includes(f.quote)
+  }))return null
+  const ids=brief.proposal.ids
+  if(new Set(ids).size!==ids.length||!ids.every(id=>inspected.some(r=>r.id===id)))return null
+  return brief
+ }catch{return null}
+}

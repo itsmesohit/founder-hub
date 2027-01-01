@@ -11,7 +11,7 @@ const goal={typed:1,goal:'Compare ten daily puzzle competitors for Demo Studio',
 const rows=origins.map((o,i)=>({id:i+1,url:o+'/game',target:new URL(o).hostname,query:Math.floor(i/5),at:new Date().toISOString(),method:'HTTPS',failure:'',claim:'Puzzle '+i+' offers daily play.'}))
 const plan={version:1,steps:[{tool:'publicResearch',after:0},{tool:'analyze',after:1},{tool:'verify',after:2}]}
 const citations=rows.map(({id,claim})=>({id,claim}))
-async function fixture(t){
+async function fixture(t,typed=1){
  const root=mkdtempSync(join(tmpdir(),'fh-typed-'))
  t.after(()=>{hub.close();rmSync(root,{recursive:true,force:true})})
  hub.init(root)
@@ -25,7 +25,7 @@ async function fixture(t){
   return out.id
  }
  await write('profile',{...a.studio.profiles[2],edit:true,tools:['research']})
- const id=await write('mission',goal)
+ const id=await write('mission',{...goal,typed})
  const state=async()=>(await list())[0].studio.missions[0]
  const entry=async()=>{
   await hub.advanceMissions()
@@ -62,7 +62,7 @@ async function fixture(t){
   if(partial)await assert.rejects(invoke(e,'finish',{job:e.run,blocked:false,report:'PASS'}),/Incomplete research evidence/)
   await invoke(e,'finish',{job:e.run,blocked:report.startsWith('NEEDS_'),report})
  }
- return {state,entry,invoke,model,sources,root,write,id,b,a}
+ return {list,state,entry,invoke,model,sources,root,write,id,b,a}
 }
 test('Demo Studio five snippets cannot satisfy ten sites',async t=>{
  const f=await fixture(t)
@@ -203,4 +203,40 @@ test('Checked claims atomically reserve one call, one lease and the exact task',
  await assert.rejects(f.invoke(e,'check',{job:e.run,reserveModel:true}),/used or expired/)
  await f.invoke(e,'finish',{job:e.run,report:JSON.stringify(plan),blocked:false})
  assert.deepEqual(counts(),[0,0])
+})
+
+const brief={
+ findings:rows.map(({id,claim})=>({id,quote:claim,interpretation:'Daily play may offer a reason to return.'})),
+ proposal:{ids:[1,2],test:'Try a daily reminder in one consented group.',metric:'Seven day returns',stop:'Stop at the first unwanted notification.'},
+ unknowns:['Traffic, demand and retention are unknown.']
+}
+const assessment={decision:'PASS',checks:rows.map(({id})=>({id,supported:true})),limitationsChecked:true,proposalIsHypothesis:true}
+test('Cited experiment survives reopen and a superseded review never enters approved history',async t=>{
+ const f=await fixture(t,2)
+ await f.sources();await f.model(plan);await f.model(brief)
+ await f.model({...assessment,checks:assessment.checks.slice(1)})
+ await hub.advanceMissions()
+ const rejected=(await f.state()).review
+ assert.ok(!(await f.state()).receipt)
+ await f.write('retryReview',{id:f.id})
+ await f.model(assessment)
+ hub.close();hub.init(f.root)
+ await hub.advanceMissions()
+ assert.match((await f.state()).receipt,/^[a-f0-9]{64}$/)
+ await f.write('acceptCycle',{id:f.id})
+ assert.equal((await f.list())[0].tasks.find(t=>t.id===rejected).status,'Cancelled')
+ await f.write('repeatChecked',{id:f.id,goal:'Compare the same sites for retention',authorize:true})
+ assert.equal((await f.state()).typed,2)
+})
+for(const [name,bad] of Object.entries({
+ invented:{...brief,findings:brief.findings.map((f,i)=>i?f:{...f,quote:'Unfounded traffic claim for this site'})},
+ unrelated:{...brief,proposal:{...brief.proposal,ids:[39]}},
+ missing:{...brief,unknowns:[]},
+ repeated:{...brief,findings:brief.findings.map(()=>brief.findings[0])}
+}))test('Cited experiment rejects '+name+' evidence despite affirmative review',async t=>{
+ const f=await fixture(t,2)
+ await f.sources();await f.model(plan);await f.model(bad);await f.model(assessment)
+ await hub.advanceMissions()
+ assert.ok(!(await f.state()).receipt)
+ await assert.rejects(f.write('acceptCycle',{id:f.id}),/Evidence or authorization changed/)
 })

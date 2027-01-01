@@ -205,7 +205,19 @@ test('Single grant, no private assignment context, quota accounting, review and 
  const q=await hub.automaticQueue()
  assert.equal(q.length,1);assert(!q[0].research)
 })
-test('WSL launcher rejects an unverified archive, unexpected trees, linked folders and invalid scopes',t=>{
+if(process.platform==='win32')test('Windows WSL launch descriptor fixes the interpreter, scope, distro and archive pin',async()=>{
+ const command=join(process.env.SystemRoot,'System32','wsl.exe')
+ const sha256='4788efd57d66ee43ae398c99875a2c84e006691e9fbefab60e5a22c0fb7fefce'
+ const run=options=>runtime(job(cat),{...grant,openhuman:{...grant.openhuman,command,sha256,distro:'Demo01',...options}})
+ const output=await run({})
+ assert.equal(output.command,command)
+ assert.deepEqual(output.args.slice(0,8),['--distribution','Demo01','--cd','/','--exec','/usr/bin/python3','-I','-c'])
+ assert.equal(output.args[8],readFileSync('worker/openhuman-wsl.py','utf8'))
+ assert.deepEqual(output.args.slice(9,11),['specialist',scopeId('abc','Engineer')])
+ assert.equal(output.env.PATH,undefined)
+ for(const invalid of [{command:'wsl.exe'},{sha256:'0'.repeat(64)},{distro:'-u root'}])await assert.rejects(run(invalid),/Re-register/)
+})
+else test('WSL launcher rejects an unverified archive, unexpected trees, linked folders and invalid scopes',t=>{
  const d=folder(t)
  const code=[
   "import runpy,io,sys,os",

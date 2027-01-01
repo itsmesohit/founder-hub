@@ -23,5 +23,8 @@ console.log('Release RunAsNode disabled on Windows build and Linux QA binary')
 JS
 status=0
 timeout 210 "$UI_BINARY" --no-sandbox --disable-gpu --password-store=basic --ozone-platform=headless "$PWD/ui-test.cjs" >>ui.log 2>&1 || status=$?
+if [ "$status" -eq 0 ]; then
+  timeout 90 "$UI_BINARY" --no-sandbox --disable-gpu --password-store=basic --ozone-platform=headless "$PWD/tests/checked-ui.cjs" >>ui.log 2>&1 || status=$?
+fi
 grep -vE 'ERROR:|WARNING:|dbus|[Uu]dev|GPU|gio|portal' ui.log |tail -65
 exit $status

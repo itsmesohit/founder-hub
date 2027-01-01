@@ -4,7 +4,7 @@ import {mkdtempSync,writeFileSync,readFileSync,rmSync} from 'node:fs'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {createHash} from 'node:crypto'
-import {generate,verify} from '../buildtools/receipt.mjs'
+import {generate,verify,verifyPublisher} from '../buildtools/receipt.mjs'
 test('Release gate rejects contradictory QA, mixed verification and replaced payload',t=>{
  const dir=mkdtempSync(join(tmpdir(),'fh-release-'))
  t.after(()=>rmSync(dir,{recursive:true,force:true}))
@@ -24,5 +24,8 @@ test('Release gate rejects contradictory QA, mixed verification and replaced pay
  put('Verification.txt',verification)
  generate(dir,manifest)
  assert.equal(JSON.parse(readFileSync(join(dir,'installer-receipt.json'))).sha256,manifest.files['release/'+exe])
+ const pin=createHash('sha256').update(readFileSync(join(dir,'manifest.json'))).digest('hex')
+ assert.throws(()=>verifyPublisher(dir,'0'.repeat(64),pin),/Wrong manifest/)
+ assert.throws(()=>verifyPublisher(dir,pin,pin),process.platform==='win32'?/Publisher, signature or timestamp/:/requires Windows/)
  put(exe,'different');assert.throws(()=>verify(dir),/Installer/)
 })

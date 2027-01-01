@@ -477,6 +477,7 @@
         "src/lib/intelligence.ts"
       ],
       "tests": [
+        "tests/checked-ui.cjs",
         "tests/typed.mjs",
         "tests/pilot-audit.mjs",
         "tests/autonomy.mjs"
