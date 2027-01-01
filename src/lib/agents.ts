@@ -16,7 +16,8 @@ export const examples:Record<Action,any>={
 export type Skill={version?:number,origin?:string,license?:string,checksum?:string,jobs?:string[],name:string,body:string,enabled:boolean}
 export type Profile={dataClass?:'local'|'provider',inputTypes?:string[],jobLimit?:number,entries?:Entry[],skills?:Skill[],name:string,parent:string,instructions:string,memory:string,history:string[],format:typeof formats[number],endpoint:string,model:string,secret:string,tools:Action[]}
 export type Run={toolAuto?:boolean,diagnostic?:boolean,automatic?:boolean,id:string,task:string,agent:string,device:boolean,action:Action,params:any,created:string,started:string,analyse:boolean}
-export type Studio={metrics?:import('./insights').Metric[],missions?:import('./missions').Mission[],dailyLimit?:number,channels?:Channel[],alerts?:Notice[],snapshots?:{rev:number,time:string,id:string}[],receipts?:string[],profiles:Profile[],runs:Run[],digest?:string,paired?:boolean,paused?:boolean}
+export type Chat={id:string,at:number,channel:'Telegram'|'Slack'|'WhatsApp',recipient:string,thread:string,text:string,task?:string,reply?:string,status?:'Reserved'|'Sent'|'Uncertain'}
+export type Studio={inbox?:Chat[],index?:import("./intelligence").VectorRow[],observations?:import("./intelligence").Observation[],metrics?:import('./insights').Metric[],missions?:import('./missions').Mission[],dailyLimit?:number,channels?:Channel[],alerts?:Notice[],snapshots?:{rev:number,time:string,id:string}[],receipts?:string[],profiles:Profile[],runs:Run[],digest?:string,paired?:boolean,paused?:boolean}
 export const apiClaw={format:'Chat Completions',endpoint:'https://apiclaw.biz/chat/completions',model:'claude-opus-5-6',secret:'FH_KEY_APICLAW'} as const
 export const oldStarter=(p:Profile)=>p.format==='Responses'&&p.endpoint==='https://api.quickrouter.ai/v1/responses'&&p.model==='gpt-5.4-mini'&&p.secret==='FH_KEY_QUICKROUTER'
 export function profile(name='',i=-1):Profile{
@@ -54,10 +55,15 @@ export function automaticJobs(c:Business){
   canDraft(s.profiles.find(p=>p.name===r.agent))&&
   c.tasks.some(t=>t.id===r.task&&t.assignee===r.agent&&t.status==='To do'&&!waiting(t,c)))
 }
+function onTime(r:Run){
+ if(r.action!=='app'||!r.toolAuto)return true
+ const dt=Date.now()-r.params.publishAt
+ return r.params.input?.operation==='publish'&&dt>=0&&dt<900000
+}
 export function approvedTools(c:Business){
  const s=studio(c)
  if(s.paused||c.stage==='Paused')return []
- return s.runs.filter(r=>r.device&&r.toolAuto===true&&!r.automatic&&!r.started&&((r.action==='research'&&r.params.kind==='plan'&&r.params.grant===true)||['code','computer'].includes(r.action))&&
+ return s.runs.filter(r=>r.device&&r.toolAuto===true&&!r.automatic&&!r.started&&((r.action==='research'&&r.params.kind==='plan'&&r.params.grant===true)||['code','computer'].includes(r.action)||r.action==='app'&&onTime(r))&&
   s.profiles.some(p=>p.name===r.agent&&(r.action==='computer'||p.tools.includes(r.action))&&(!r.analyse||canDraft(p)))&&
   c.tasks.some(t=>t.id===r.task&&t.assignee===r.agent&&t.status==='To do'&&!waiting(t,c)))
 }
@@ -74,7 +80,7 @@ export function readyDrafts(c:Business){
 export function pendingRun(c:Business,mode:boolean|string,paused:boolean){
  const s=studio(c)
  if(s.paused||c.stage==='Paused')return
- const eligible=(r:Run)=>!paused||!(r.automatic||r.toolAuto)
+ const eligible=(r:Run)=>onTime(r)&&(!paused||!(r.automatic||r.toolAuto))
  if(typeof mode==='string')return paused?undefined:automaticLane(c).find(r=>r.id===mode)
  if(mode)return readyDrafts(c).find(eligible)
  return s.runs.find(r=>eligible(r)&&r.device&&!r.started&&c.tasks.some(t=>t.id===r.task&&!waiting(t,c)&&t.status==='To do'))

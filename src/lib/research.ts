@@ -8,25 +8,25 @@ const url=z.string().max(580).refine(raw=>{
 const origin=z.string().max(255).refine(v=>url.safeParse(v+'/').success&&new URL(v).origin===v)
 const statements=z.array(z.string().trim().min(1).max(300).regex(/^[^\x00-\x1f\x7f]+$/)).min(1).max(8)
 export const planSchema=z.object({
- kind:z.literal('plan'),engine:z.literal('openhuman').optional(),queries:statements,origins:z.array(origin).min(1).max(24),
+ kind:z.literal('plan'),providers:z.array(z.enum(['brave','tavily','serper','searxng','reach'])).min(1).max(5).optional(),engine:z.literal('openhuman').optional(),queries:statements,origins:z.array(origin).min(1).max(24),
  target:z.number().int().min(1).max(20),region:z.string().regex(/^(ALL|[A-Z]{2})$/),
  limit:z.number().int().min(1).max(5),cap:z.number().int().min(1).max(24),
  render:z.boolean(),assisted:z.boolean(),modelQueries:z.boolean(),retain:z.literal(true),grant:z.literal(true),resume:z.boolean()
-}).strict().refine(p=>!p.assisted||p.modelQueries,'Review and authorize the exact suggested queries first')
+}).strict().refine(p=>!p.providers||!p.engine&&new Set(p.providers).size===p.providers.length,'Select unique providers or OpenHuman').refine(p=>!p.assisted||p.modelQueries,'Review and authorize the exact suggested queries first')
  .refine(p=>new Set(p.queries.map(x=>x.toLowerCase())).size===p.queries.length&&new Set(p.origins).size===p.origins.length,'Remove duplicate queries and origins')
 const ref=z.number().int().min(1).max(40)
 const query=z.number().int().min(0).max(7)
-const row=z.object({id:ref,url,target:z.string().max(255),query,at:z.string().datetime(),method:z.enum(['HTTPS','Blood Browser','Chromium','Rendered offline','Snippet']),failure:z.enum(['','policy','timeout','page','redirect','limit','dynamic','budget','pending']),claim:z.string().max(400)}).strict()
+const row=z.object({id:ref,provider:z.enum(['brave','tavily','serper','searxng','reach']).optional(),url,target:z.string().max(255),query,at:z.string().datetime(),method:z.enum(['HTTPS','Blood Browser','Chromium','Rendered offline','Snippet']),failure:z.enum(['','policy','timeout','page','redirect','limit','dynamic','budget','pending']),claim:z.string().max(400)}).strict()
 export const artifactSchema=z.object({rows:z.array(row).max(40),done:z.array(query).max(8),reads:z.number().int().min(0).max(24),failure:z.enum(['','policy','provider','model','budget','no-results','partial','timeout']),draftSites:z.number().int().min(1).max(20).optional(),draft:z.string().max(48000)}).strict()
 export type Plan=z.infer<typeof planSchema>
 export type Artifact=z.infer<typeof artifactSchema>
 export type ResearchState={plan:Plan,artifact:Artifact,agent:string,run:string}
-export const canContinue=(p:Plan,old:ResearchState,agent:string)=>old.agent===agent&&p.engine===old.plan.engine&&p.region===old.plan.region&&p.limit===old.plan.limit&&p.target===old.plan.target&&old.plan.queries.every((q,i)=>q===p.queries[i])&&old.plan.origins.every(o=>p.origins.includes(o))
+export const canContinue=(p:Plan,old:ResearchState,agent:string)=>old.agent===agent&&JSON.stringify(old.plan.providers)===JSON.stringify(p.providers)&&p.engine===old.plan.engine&&p.region===old.plan.region&&p.limit===old.plan.limit&&p.target===old.plan.target&&old.plan.queries.every((q,i)=>q===p.queries[i])&&old.plan.origins.every(o=>p.origins.includes(o))
 export function checkArtifact(input:unknown,plan:Plan,old?:Artifact){
  const v=artifactSchema.parse(input)
  const valid=v.rows.every((x,i)=>{
   const u=new URL(x.url)
-  return x.id===i+1&&v.done.includes(x.query)&&x.target===u.hostname.replace(/^www\./,'')&&
+  return (!x.provider||plan.providers?.includes(x.provider))&&x.id===i+1&&v.done.includes(x.query)&&x.target===u.hostname.replace(/^www\./,'')&&
     (x.failure?!x.claim:x.method!=='Snippet'&&!!x.claim.trim()&&plan.origins.includes(u.origin)&&(x.method!=='Rendered offline'||plan.render))
  })
  if((v.draft?v.draftSites!==v.rows.filter(x=>x.claim).length:v.draftSites!==undefined)||!valid||v.rows.length>v.done.length*plan.limit||v.done.some(i=>i>=plan.queries.length)||new Set(v.done).size!==v.done.length||new Set(v.rows.map(r=>r.url)).size!==v.rows.length||

@@ -145,6 +145,8 @@ export function QueueForm({c,t,open,busy}:{c:Business,t:Task,open:Open,busy:bool
  {engine==='openhuman'&&<small>Only public queries go to OpenHuman. SearXNG may use public engines. No Brave fallback. Resume with the same provider.</small>}
  {action==='research'&&<label className="tick"><input type="checkbox" id="researchPlan"  checked={plan} onChange={e=>setPlan(e.target.checked)}/>Plan several public searches</label>}
  {action==='research'&&plan?<div className="agentFields">
+ {engine!=='openhuman'&&<fieldset><legend>Search routing</legend><small>Leave empty for Brave. Only selected services receive public queries. Local SearXNG first, then the most suitable engine. Up to one request per selected service per query. Provider charges can apply.</small>
+ {['searxng','brave','serper','tavily','reach'].map(k=><label key={k} className="tick"><input type="checkbox" name="providers" value={k} defaultChecked={previous?.providers?.includes(k as any)}/>{k==='reach'?'Agent Reach · local bridge':k}</label>)}</fieldset>}
  <input type="hidden" name="multi" value="yes"/>
  {previous&&<label className="tick"><input type="checkbox" name="continuePlan" defaultChecked/>Resume saved evidence. Append new queries and origins after the existing lines. Uncheck to replace this report.</label>}
  <label>Public queries · one per line, up to 8<textarea name="queries" rows={4} maxLength={2410} required defaultValue={previous?.queries.join('\n')}/></label>
@@ -159,7 +161,7 @@ export function QueueForm({c,t,open,busy}:{c:Business,t:Task,open:Open,busy:bool
  {assisted&&<label className="tick"><input type="checkbox" name="modelQueries" required/>I authorize the exact suggested queries shown above</label>}
  <label className="tick"><input type="checkbox" name="retain" required/>I have permission to keep result URLs and short page excerpts with this task</label>
  <label className="tick"><input type="checkbox" name="toolAuto"/>Start this approved search plan automatically when workers resume</label>
- <label className="tick"><input type="checkbox" name="researchGrant"  required/>Authorize this list for {engine==='openhuman'?'OpenHuman via SearXNG':'Brave'}. Up to 8 searches, 24 page attempts and one optional model request. Check plan costs first.</label>
+ <label className="tick"><input type="checkbox" name="researchGrant"  required/>Authorize this list for {engine==='openhuman'?'OpenHuman via SearXNG':'selected services or Brave by default'}. Up to 8 queries, 24 page attempts and one optional model request. Check plan costs first.</label>
  </div>:<>
  <label>Web search query{action==='code'?' (optional)':''}<input name="query" maxLength={300} required={action==='research'||engine==='openhuman'} placeholder="Public documentation or search terms"/></label>
  <label>Results<input name="limit" type="number" min={1} max={5} defaultValue={3} required/></label>
@@ -173,6 +175,7 @@ export function QueueForm({c,t,open,busy}:{c:Business,t:Task,open:Open,busy:bool
  {device&&!studio(c).paired&&<button type="button" className="secondary" onClick={()=>open('worker',c)}>Pair a worker first</button>}
  <div className={'callout '+(action==='model'?'':'warn')}>{action==='model'?'The model receives this assignment, the business brief and this agent’s memory. Usage may be billed.':action==='computer'?(mode==='script'?'This runs the entered script once in the guest.':'This lets the selected model operate inside the guest until its turn or time limit. Provider calls may incur charges.'):action==='code'?'This job can make multiple model calls. Provider and optional search fees may apply. No push or deployment.':action==='research'?'Search and optional model calls may incur fees.': 'The worker will execute these exact parameters once. External effects can happen before you review the result. Keep secrets out of this form.'} See Agent logs for progress. Use Local workers for manual jobs.</div>
  {studio(c).paused&&<small>The job will wait until the queue resumes.</small>}
+ {action==='app'&&<fieldset><legend>Optional scheduled publication</legend><small>Only for the exact approved social payload and account. Choose local time up to 23 hours ahead. The worker has 15 minutes to start. Missed windows expire.</small><input type="datetime-local" name="publishTime"/><label className="tick"><input type="checkbox" name="scheduleConfirmed"/>I authorize automatic publication of this exact post at that time</label></fieldset>}
  {['code','computer'].includes(action)&&<label className="tick"><input type="checkbox" name="parallelConsent"/>Start this exact job automatically when capacity is available. Other authorized jobs can run at the same time. No PR or deployment.</label>}
  {action==='model'&&canDraft(a)&&<label className="tick"><input type="checkbox" name="startDraft" defaultChecked/>Start automatically when ready</label>}
  <label className="tick"><input type="checkbox" key={action+mode} required/>I authorize this operation for {c.name} on this device. The grant expires in 24 hours.</label>

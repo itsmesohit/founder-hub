@@ -16,7 +16,12 @@ require('./app.asar/main.cjs')
 const sleep=ms=>new Promise(r=>setTimeout(r,ms))
 app.whenReady().then(async()=>{
  try{
- await sleep(1100)
+ for(let i=0;i<180;i++){
+  const loaded=BrowserWindow.getAllWindows().filter(w=>!w.webContents.isLoadingMainFrame()).map(w=>w.webContents.getURL())
+  if(loaded.some(x=>x.startsWith('fh:'))&&loaded.some(x=>x.endsWith('/index.html')))break
+  if(i===179)throw Error('The dashboard and controls did not load within 18 seconds')
+  await sleep(100)
+ }
  const store=require('electron').safeStorage; if(!store.isEncryptionAvailable()){store.isEncryptionAvailable=()=>true;store.encryptString=s=>Buffer.from(s).reverse();store.decryptString=b=>Buffer.from(b).reverse().toString()}
  const windows=BrowserWindow.getAllWindows()
  console.log('Windows',windows.map(w=>w.webContents.getURL()))

@@ -1,4 +1,5 @@
 import type {DatabaseSync} from 'node:sqlite'
+import {indexCompany} from './intelligence'
 import {activeEntries} from './role-memory'
 import {bindGrants} from './grants'
 import {trackRuns,cutoff} from './runlog'
@@ -96,6 +97,7 @@ export async function mutate(a:Actor,op:string,business:string,rev:number,payloa
  for(const f of uploads)apply(c,'file',f,a)
  const before=studio(c).runs.map(r=>({...r}))
  const id=apply(c,op,payload,a)
+ if(c.studio)c.studio.index=indexCompany(c)
  bindGrants(c,before,a)
  c.rev++
  const snapshot=op==='snapshot'||c.rev%25===0

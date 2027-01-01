@@ -1,4 +1,4 @@
-# Founder Hub Local 3.0.0
+# Founder Hub Local 3.1.0
 
 Founder Hub is a local Windows desktop workspace for running multiple businesses with AI specialists and human teammates. It keeps company records and a task queue in SQLite, runs authorized jobs on the machine and brings exceptions back to the founder.
 
@@ -32,19 +32,78 @@ The dashboard is the Electron app. The worker scripts are internal components. T
 4. Use the default founder gate for the first run. Select up to three completed results to share evidence with this team. Open the final report before accepting. Optional automatic completion applies to internal drafts only. Stop goal revokes pending work. Emergency stop interrupts active processes. Check external receipts before retrying any operation.
 5. For a coding job configure a trusted repository and fixed checks. Select Run agent → Write and test code. Opt in to automatic start for this job if needed. Review the tested candidate locally before a separately authorized draft PR. See [engineering guide](worker/engineering-guide.txt).
 
-## Operations by phase
+## 3.1.0 operating guide
 
-| Phase | Implemented path | Limit to verify before rollout |
+**Mission.** Give one founder a daily view of several companies. Let independent agents research, propose, test and verify work within an explicit mandate. Surface the decisions that need a person. This development release needs a Windows pilot before use on production businesses.
+
+| Phase | Working path | Remaining boundary |
 | --- | --- | --- |
-| 7 · Agent orchestration | Resource-based admission, business rotation, per-run claims, dependency scheduling, cancellation and recovery | Measure sustained performance with real workloads. |
-| 8 · Research | Fixed public query plans, permitted origins, source checks, restart checkpoints and optional recurring collection | Verify search access and page coverage. Snippets alone cannot pass. |
-| 9 · Coding | Concurrent independent repositories, scoped edits, baseline and affected tests, reviewer, candidate hashes, local diff and draft PR gate | Test Docker and real repository permissions in staging. |
-| 10 · Computer use | Parallel isolated terminal and vision jobs, guarded browser and reviewed native routines | Native Windows control is limited to installed, approved routines. |
-| 11 · Memory | Company and role boundaries, ranked retrieval, inclusion controls and expiry | Verify which data each provider may receive. |
-| 12 · Growth | Daily ledger, week-over-week changes, conversion, priority suggestions and optional summary context | Metrics are supplied by CSV. Missing periods stay incomplete. |
-| 13 · Accounts | Existing scoped email, GitHub, workflow and social adapters plus Slack, Telegram and WhatsApp decision alerts | Connect identities separately. External sends and releases require explicit action. |
-| 14 · People and mobile | Local contacts, assigned tasks and optional certificate-authenticated private review with advisory notes | Provision the private route, certificate and restricted directories. No remote approval or terminal. |
-| 15 · Portfolio | Company objectives, repeated planning, specialists, independent review, one repair, internal completion and stop conditions | Re-authorize at expiry. No standing authority to publish, spend outside selected providers or deploy. |
+| 7. Orchestration | Operations → New managed goal. Select the manager, at least one specialist and a distinct reviewer. Enable handoffs to let a specialist request one additional assignment. A plan can join multiple prerequisites. | A failure diagnosis uses status and error categories. Check uncertain receipts before retrying. There is no unbounded recursive delegation. |
+| 8. Research | Select approved services, public queries, minimum unique sites and HTTPS origins in a multi-search plan. Daily or weekly goals can repeat it. | Coverage, matching passages and term frequencies are indicators. They cannot establish factual truth, demand or keyword volume. Authenticated Agent Reach channels are outside this integration. |
+| 9. Engineering | Local workers → Code review → Open studio. Load a text file in Monaco, try HTML and CSS, export a new file, test the change and request a separate review. | The preview disables JS and networking. Full application tests use an independent local test server. CI and incident diagnostics consume a supplied log. |
+| 10. Computer | In Studio select Agent screen, choose the running isolated desktop, then Take over. Wait for “Under your control” before giving input. Resume explicitly. | A pending action can finish. Closing Studio resumes a held agent. The guest expires. Native Windows automation requires a trusted installed routine. |
+| 11. Memory | Operations → Knowledge and lessons shows outcomes, failures, skill suggestions, relationships and automatically rebuilt notes. | The local vector index covers up to 180 eligible records per company using normalized terms and a small synonym vocabulary. It does not use a neural embedding model. Role-private entries are excluded. |
+| 12. Intelligence | Import daily figures, examine two complete weeks, import service totals and paste comments into Feedback themes. | Google imports are on demand with operator-supplied tokens. Feedback is a local keyword summary. Service totals stay separate from the accounting ledger. |
+| 13. Communication | Review signed messages, authorize a support draft, then inspect the exact reply in Connections. Generate a seven-day content calendar. Schedule one reviewed post. | Live channels, prices, dedicated Gmail, provider permissions and account receipts need testing. The inbox is for configured contacts. Drafts do not send themselves. |
+| 14. Team | Use local contacts or start the optional private team dashboard. Operators can assign work, pause new jobs and accept another human’s result. | Mobile access covers tasks and results. No remote shell, external-action approvals or background push service. Enroll each device separately. |
+| 15. Portfolio | Open the daily consolidated report under Operations. Enable business review, metrics, two specialists and at least five jobs. Set the cadence. | The report is calculated on view. The manager can propose engineering and marketing assignments. Code execution, PRs, campaigns and releases require their own authorization. |
+
+### Try an internal cycle
+
+Use a test business, select two specialists and a reviewer, set eight jobs, and keep automatic completion off initially. Enter “Compare the two synthetic onboarding flows, list missing evidence, then provide one engineering investigation and one growth experiment. Include a baseline, success rule and a stop condition.” Inspect the manager plan, intermediate results and final independent review. Tools and real accounts require separate setup. A model call may cost money.
+
+New managed goals may include up to three selected results and a public search. Dependencies use after and an optional array called also. Delegation uses a first line like “DELEGATE Engineer | Check the proposed edge cases” followed by the specialist’s own result. Only a selected role is eligible. This path creates model assignments only. The budget includes search, planning, handoffs, review and rework.
+
+### Search and monitoring
+
+Use Connections to set FH_KEY_SEARCH for Brave, FH_KEY_SERPER or FH_KEY_TAVILY. For SearXNG, run your own trusted instance with JSON enabled on 127.0.0.1 port 8080. With no selection the plan uses Brave. Routing starts with selected local SearXNG, then prefers Serper for keyword intent, Tavily for research or Brave for general searches. Only chosen services may receive the approved query. An empty or short result may lead to a second provider. The model sees evidence only when authorized. Add the permitted origins under Connections as well as in the job.
+
+For optional public Agent Reach search, use a dedicated standard OS account and fresh profile without personal browser sessions. Install and review the upstream command separately. Configure a private JSON file with binary (absolute executable path), sha256 (binary digest) and channel (one public read-only channel). Set a unique random FH_KEY_REACH of at least 32 characters in the bridge environment and the business vault. Run node buildtools/reach-bridge.mjs CONFIG_PATH. This fixed loopback adapter uses port 8866 and invokes the selected channel’s search command, returning only HTTPS links. It cannot operate logged-in accounts. Do not connect a personal browser or grant a login. Stop the process when finished.
+
+For competitor monitoring, set a weekly search, approve a specific set of sites and ask the reviewer to compare the new observations with the prior cycle. Label unsupported claims and unavailable traffic estimates. Keep the operator’s retention permissions in mind.
+
+### Engineering lab
+
+The integrated terminal uses the reviewed offline desktop image already configured for this business. It launches a fresh container per command with the editor buffer at /tmp/buffer. It has no network or host mount. For the commands below use a disposable trusted repository and an empty output directory. Keep real secrets and customer data out of test pages and screenshots.
+
+~~~sh
+node buildtools/engineering-lab.mjs worktree REPOSITORY_PATH
+node buildtools/engineering-lab.mjs diagnose REDACTED_LOG_PATH
+node buildtools/engineering-lab.mjs dependencies REPOSITORY_PATH
+node buildtools/engineering-lab.mjs record replay.json baseline.png
+node buildtools/engineering-lab.mjs replay replay.json baseline.png
+~~~
+
+Worktree creates an independent branch at HEAD. Dependencies uses an existing lockfile, the offline cache and a trusted npm-cli.js path in npm_execpath. It creates a candidate lockfile in a fresh worktree. Review and test it before merging. List and remove reviewed temporary worktrees with Git after use. Record and replay use Playwright. Set FH_CHROMIUM to a verified Chromium executable or install the matching Playwright browser. Use a local, network-isolated test service on 127.0.0.1 with synthetic data. The harness limits page requests to same-origin reads, checks text and JS errors, reports title, description, canonical, H1 and alt coverage, and compares exact PNG bytes. Use consistent browser versions and fonts. A mismatch writes a new PNG and exits unsuccessfully.
+
+~~~json
+{"url":"http://127.0.0.1:4100/","steps":[{"action":"click","css":"button"},{"action":"expect","css":"h1","text":"Welcome"}]}
+~~~
+
+### Google totals and conversations
+
+Store read-only OAuth access tokens in FH_KEY_ANALYTICS, FH_KEY_CONSOLE or FH_KEY_ADSENSE for the selected business. Under Connections → Google reports supply a numeric GA4 property, a Search Console property URL or sc-domain property, or an AdSense pub-ID, plus dates. Check reporting currency, time zone and data delay. Tokens need replacement when they expire. A missing result stays unknown.
+
+The optional conversation listener uses a separate loopback port per company. Configure signed HTTPS relay routes externally for /Slack, /Telegram or /WhatsApp only after verifying the account. Preserve raw request bodies and signature headers. Keep the relay isolated from all desktop APIs. Slack uses FH_KEY_SLACK_SIGN plus FH_KEY_SLACK and FH_SLACK_CHANNEL. Telegram uses FH_KEY_TELEGRAM_HOOK plus FH_KEY_TELEGRAM and FH_TELEGRAM_CHAT. WhatsApp uses FH_KEY_WHATSAPP_SIGN, FH_KEY_WHATSAPP_VERIFY, FH_KEY_WHATSAPP, FH_WHATSAPP_TO, FH_WHATSAPP_PHONE_ID and FH_WHATSAPP_VERSION. Use long distinct secrets, never a personal password. Stop listeners before changing accounts. The workspace retains up to 100 conversations. A reserved or uncertain reply requires provider reconciliation. No automatic retry. System lock stops listeners.
+
+The content calendar creates local dated tasks. To schedule an approved post, use Call a connected app with the exact reviewed social adapter payload described in worker/integrations-guide.txt. Choose the social alias, for example socialX, the local date and time and the separate publication consent. The scheduling window is 1 minute to 23 hours ahead. The job expires 15 minutes after its target. The desktop must be awake and unpaused. The account and approved payload hash are checked again. No automatic approval from a message or agent response.
+
+### Optional team PWA
+
+The separate private review service below still supports read-only review with advisory notes. The team dashboard is a different, opt-in service. Keep the configuration and key files outside the repository and restrict their permissions. Use a private VPN, a valid TLS certificate covering the private IP and a dedicated CA with one client certificate per device. Under Connections → Private team dashboard choose a JSON file with host (private IPv4), port (1024–65535), cert, key, ca and devices. The last four are absolute file paths. Use 127.0.0.1 only for a local trial.
+
+The devices JSON maps each uppercase colon-separated SHA-256 client certificate fingerprint to an object like the one below. Use the actual business IDs shown by the worker policy. A contributor must match an existing contact. Reviewers and operators can see task details and submitted evidence in assigned businesses, including sensitive content. Grant them access only after checking the data. An operator can accept submitted work from a different human. Agents’ internal jobs stay private.
+
+~~~json
+{"user":"Test collaborator","role":"contributor","email":"team@example.invalid","companies":["example-id"],"until":"2027-01-08T00:00:00Z"}
+~~~
+
+Use contributor, reviewer or operator. Visit the configured HTTPS address from the enrolled device and install from the browser if supported. The PWA works online only. Alerts use foreground notification permission while open. Removing a fingerprint revokes future requests. Stop the dashboard from Connections. Expiry, a locked device or loss of the private route may interrupt access.
+
+### Additional verification
+
+Run node --test tests/connectors.mjs tests/autonomy.mjs tests/lab.mjs tests/discovery.mjs. With FH_CHROMIUM set, the lab suite exercises a real local browser and a deliberate screenshot mismatch. The Linux Electron studio harness is tests/studio.cjs. Use --packed after creating app.asar. Live account, signing, Windows, mobile and Docker checks remain separate.
+
 
 ## How concurrent work is admitted
 
@@ -72,7 +131,7 @@ No part of the review service can run a local command, supply an agent instructi
 
 ## Verification scope
 
-The desktop harness uses mock model endpoints and disposable profiles. During the 3.0.0 private release checks, two company goals produced eight scoped assignments and three distinct loopback model requests overlapped. Crash tests covered pre-response loss, recovery of saved text and a lost post-commit acknowledgment. This is offline execution evidence only. Signed Windows installation, sustained CPU and memory behavior on a physical laptop, private-network enrollment, real model throughput and live integration credentials remain operator acceptance items.
+The desktop harness uses mock model endpoints and disposable profiles. During the 3.1.0 private release checks, two company goals produced eight scoped assignments and three distinct loopback model requests overlapped. Crash tests covered pre-response loss, recovery of saved text and a lost post-commit acknowledgment. This is offline execution evidence only. Signed Windows installation, sustained CPU and memory behavior on a physical laptop, private-network enrollment, real model throughput and live integration credentials remain operator acceptance items.
 
 ## Tests and contributing
 
@@ -88,16 +147,3 @@ node worker/self-check.mjs
 The packaged tests need matching Electron Linux and Windows builds. Run bash check-ui.sh first, then FOUNDER_DESKTOP_CRASH_TEST=1 node --test tests/crash-test.mjs under an isolated non-root Linux test account. These tests terminate disposable app instances and use fake providers. The optional OpenHuman archive test has separate prerequisites. No production accounts are needed.
 
 Read [AGENTS.md](AGENTS.md) and [PROJECT.json](PROJECT.json) first. Edit src/app and src/lib, then rebuild the generated bundles. Desktop process boundaries live in app, execution adapters in worker and offline verification under tests. Preserve the worker allowlist, database transactions, signature checks, permission expiry and the separation between draft evidence and external authority. See the third-party notices alongside the relevant packages.
-## Reproduce the portfolio check
-
-Run **node --test tests/autonomy.mjs** after building. The nine-company fixture submits 45 distinct jobs, reopens SQLite after each of four waves and checks that each role sees only its own business marker. The three loopback model workers are exercised separately in tests/crash-test.mjs.
-
-The scheduler tests include the following **simulated** conditions at 20% CPU use and 500 GB of free disk space. The columns describe separate workloads, so do not add them together.
-
-| Total RAM | Free RAM | CPU threads | Additional code or isolated jobs | Additional research jobs |
-| --- | --- | --- | --- | --- |
-| 16 GiB | 6.7 GiB | 28 | 2 | 3 |
-| 16 GiB | 13 GiB | 28 | 4 | 7 |
-| 64 GiB | 55 GiB | 32 | 8 | 13 |
-
-Live estimates under Local workers also account for existing reservations. Actual throughput depends on the model server, containers, data volume, storage and provider limits. Allowances, worker locks or a busy host can lower these numbers.

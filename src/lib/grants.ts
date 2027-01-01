@@ -53,7 +53,7 @@ export function bindGrants(c:Business,before:Run[],a:Actor){
  for(const r of runs){
   if(!r.device||before.some(x=>x.id===r.id))continue
   requireIt(a.owner&&!a.agent&&!a.device,'Only the local operator can authorize work',403)
-  const end=Date.now()+86400000
+  const end=r.action==='app'&&r.toolAuto?r.params.publishAt+900000:Date.now()+86400000
   const turns=limit(r)
   requireIt(Number.isInteger(turns)&&turns>=0,'Invalid turn limit')
   d.prepare('INSERT INTO run_grants(run,business,agent,task,action,device,issuer,grant_hash,expires,turns) VALUES(?,?,?,?,?,?,?,?,?,?)')
@@ -70,6 +70,7 @@ function allowanceHold(c:Business,r:Run,day:string){
 }
 import {belongs,invalidMission} from './missions'
 function verifyGrant(c:Business,r:Run){
+ if(r.action==='app'&&r.toolAuto)requireIt(Date.now()>=r.params.publishAt&&Date.now()<r.params.publishAt+900000,'Outside scheduled window',409)
  const m=studio(c).missions?.find(m=>belongs(m,r.task))
  if(m)requireIt(m.phase!=='stopped'&&!invalidMission(c,m),'This goal has stopped or expired',409)
  const d=database()

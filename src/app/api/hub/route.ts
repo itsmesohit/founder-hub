@@ -8,7 +8,7 @@ export async function POST(req:Request){
   safeRequest(req)
   const a=await actor()
   const {op,business,rev,payload}=await req.json() as any
-  requireIt(typeof op==='string'&&!['feedback','advanceMission','file','pair','revoke','member','removeMember','alertClaim','alertResult'].includes(op)&&payload&&typeof payload==='object','Invalid request')
+  requireIt(typeof op==='string'&&!['discussion','incoming','replyState','observations','feedback','advanceMission','file','pair','revoke','member','removeMember','alertClaim','alertResult'].includes(op)&&payload&&typeof payload==='object','Invalid request')
   const out=await mutate(a,op,business,rev,payload);return json({...out,company:visible(out.company,a.owner)})
  }catch(e){return bad(e)}
 }

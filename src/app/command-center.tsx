@@ -1,3 +1,4 @@
+import {dailyReport,documentation,findRelated,graph,feedbackSummary,observationText} from '@/lib/intelligence'
 import React,{useState} from 'react'
 import {agents,canDraft,studio} from '@/lib/agents'
 import {pulse} from '@/lib/insights'
@@ -9,6 +10,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
  const [manager,lead]=useState(roles[0]),[reviewer,review]=useState(roles.at(-1))
  const [goal,describe]=useState(''),[research,enable]=useState(false)
  const [message,say]=useState(''),[busy,wait]=useState(false)
+ const [term,search]=useState(''),[raw,feedback]=useState('')
  const score=pulse(c)
  const run=async(op:string,payload:any,ok:string)=>{
   if(busy)return false
@@ -21,8 +23,8 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
   e.preventDefault()
   const form=e.currentTarget,data=new FormData(form)
   const lines=(name:string)=>String(data.get(name)||'').split('\n').map(x=>x.trim()).filter(Boolean)
-  const plan=research?{kind:'plan',queries:lines('queries'),origins:lines('origins'),target:Number(data.get('target')),region:'ALL',limit:5,cap:12,render:false,assisted:false,modelQueries:false,retain:true,grant:true,resume:false}:undefined
-  const done=await run('mission',{manager,reviewer,goal,inputs:data.getAll('inputs'),budget:Number(data.get('budget')),repeat:data.get('repeat'),expiresDays:Number(data.get('days')),team:data.getAll('team'),includeMetrics:data.has('metrics'),autopilot:data.has('auto'),research:plan,authorize:data.has('authorize')},'Goal saved. Follow assignments in Agent logs.')
+  const plan=research?{kind:'plan',...(data.has('providers')?{providers:data.getAll('providers')}:{}),queries:lines('queries'),origins:lines('origins'),target:Number(data.get('target')),region:'ALL',limit:5,cap:12,render:false,assisted:false,modelQueries:false,retain:true,grant:true,resume:false}:undefined
+  const done=await run('mission',{manager,reviewer,goal,delegation:data.has('delegate'),director:data.has('director'),inputs:data.getAll('inputs'),budget:Number(data.get('budget')),repeat:data.get('repeat'),expiresDays:Number(data.get('days')),team:data.getAll('team'),includeMetrics:data.has('metrics'),autopilot:data.has('auto'),research:plan,authorize:data.has('authorize')},'Goal saved. Follow assignments in Agent logs.')
   if(done){form.reset();describe('');enable(false);form.closest('details')?.removeAttribute('open')}
  }
  const goals=s.missions||[]
@@ -43,19 +45,47 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
      <small>Choose up to three results for this team. Each selected title and the first 650 characters of its evidence go to the models. Files stay separate.</small>
      {c.tasks.filter(t=>t.status==='Done'&&!t.diagnostic&&t.evidence).map(t=><label key={t.id} className="tick"><input type="checkbox" name="inputs" value={t.id}/>{t.title} · {t.assignee}</label>)}
     </details>}
+    <label className="tick"><input type="checkbox" name="director"/>Run a business review with opportunities, engineering work and a weekly marketing experiment. Shares report totals and relevant failure titles with the selected team. Select two specialists, metrics and at least five jobs.</label>
     <label className="tick"><input type="checkbox" name="metrics"/>Include this business’s seven-day summary in model requests</label>
     <label className="tick"><input type="checkbox" checked={research} onChange={e=>enable(e.target.checked)}/>Run a fixed public search before every cycle</label>
     {research&&<fieldset><legend>Search scope</legend><p>Enable research on the first selected specialist. Every cycle may send these queries, retrieve up to 12 pages and share excerpts with the selected roles. Provider fees can apply.</p>
+     <fieldset><legend>Search routing</legend><small>Leave empty for Brave. Only selected services receive public queries. Local SearXNG first, then the most suitable engine. Up to one request per selected service per query. Provider charges can apply.</small>
+ {['searxng','brave','serper','tavily','reach'].map(k=><label key={k} className="tick"><input type="checkbox" name="providers" value={k} />{k==='reach'?'Agent Reach · local bridge':k}</label>)}</fieldset>
      <label>Public queries, one per line, up to 8<textarea name="queries" required rows={2}/></label>
      <label>Approved origins, one per line, up to 24<textarea name="origins" required rows={2} placeholder="https://example.org"/></label>
      <label>Minimum distinct sites<input name="target" type="number" min={1} max={12} defaultValue={1} required/></label></fieldset>}
+    <label className="tick"><input type="checkbox" name="delegate"/>Allow each specialist one extra handoff to another selected role within the job budget</label>
     <label className="tick"><input type="checkbox" name="auto"/>Finish internal work automatically when the independent reviewer returns PASS</label>
     <small>Cycles include planning, independent assignments, review and at most one revision. Repeats wait for the prior cycle to finish. Keep this PC awake and the app open. Publishing, code changes, messages and deployments need separate permissions.</small>
     <label className="tick"><input type="checkbox" required name="authorize"/>I authorize these model calls and selected searches for {c.name} until expiry. Provider usage may be billed.</label>
     <button className="primary" disabled={busy||roles.length<3||manager===reviewer}>Start goal</button>
    </form>
   </details>
-  <details><summary>Business metrics · {s.metrics?.length||0} days</summary>
+  <details><summary>Knowledge and lessons</summary>
+    <label>Find related work<input type="search" value={term} onChange={e=>search(e.target.value)} placeholder="Traffic, failed tests, costs…"/></label>
+    {findRelated(c,term).slice(0,6).map(r=><button className="taskRow" key={r.task!.id} onClick={()=>open(c,r.task!.id)}>{r.task!.title} · {r.label}</button>)}
+    <details><summary>Relationships</summary>{graph(c).edges.slice(0,90).map((edge,i)=><p key={i}>{edge.from} → {edge.kind} → {c.tasks.find(t=>t.id===edge.to)?.title||edge.to}</p>)}</details>
+    <details><summary>Current business notes</summary><pre className="pre">{documentation(c)}</pre></details>
+   </details>
+   <details><summary>Content calendar</summary>
+    <form className="form" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void run('calendar',Object.fromEntries(d),'Seven dated tasks created. Review them under Tasks.')}}>
+    <label>Weekly theme<input required name="theme" minLength={3} maxLength={200}/></label>
+    <label>First date<input type="date" name="start" required/></label>
+    <label>Owner<select name="assignee">{['Founder',...roles,...c.members.map(m=>m.email)].map(r=><option key={r}>{r}</option>)}</select></label>
+    <button className="secondary" disabled={busy}>Plan seven drafts</button></form>
+    <small>Creates tasks only. To schedule a reviewed post use Run agent → Call a connected app.</small>
+   </details>
+   {c.tasks.some(t=>t.comments?.length)&&<details><summary>Team discussions</summary>{c.tasks.filter(t=>t.comments?.length).map(t=><section key={t.id}><button className="text" onClick={()=>open(c,t.id)}>{t.title}</button>{t.comments?.map((m,i)=><p key={i}>{m.by} · {m.text}</p>)}</section>)}</details>}
+   <details><summary>Conversations · {s.inbox?.length||0}</summary>
+    <p>Messages from your configured contacts. Authorizing a draft shares this message with the selected model. Use Local workers → Connections to review and reply.</p>
+    {s.inbox?.map(m=><section key={m.id}><strong>{m.channel} · {when(m.at)} · {m.status||'Received'}</strong><p>{m.text}</p>
+     {m.task?<button className="text" onClick={()=>open(c,m.task!)}>Inspect support draft</button>:!m.status&&<form className="form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run('supportDraft',{id:m.id,role:f.get('role'),authorize:f.has('allow')},'Support draft queued')}}>
+     <select name="role">{roles.map(r=><option key={r}>{r}</option>)}</select><label><input type="checkbox" name="allow" required/> Authorize model draft</label><button className="secondary" disabled={busy}>Draft reply</button></form>}
+     {m.reply&&<p>{m.reply}</p>}</section>)}
+    </details>
+   <details><summary>Feedback themes</summary><label>One comment per line. Local analysis only.<textarea rows={4} maxLength={50000} value={raw} onChange={e=>feedback(e.target.value)}/></label><p>{feedbackSummary(raw)}</p><small>Keyword counts can overlap. The original text stays in this view.</small></details>
+   <details><summary>Business metrics · {s.metrics?.length||0} days</summary>
+   <p className="pre">{observationText(c)||"Connect Google reporting from Local workers to add measured totals."}</p>
    <form className="form" onSubmit={async e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f);if(await run('metrics',{csv:d.get('csv'),replace:d.has('replace')},'Metrics saved'))f.reset()}}>
     <label>Paste daily CSV rows<textarea name="csv" required maxLength={75000} rows={4} placeholder={'day,currency,revenue,expense,visits,orders\n2026-12-01,INR,1200,450,300,9'}/></label>
     <small>One currency per business. Enter amounts in major units. Comparisons require two complete weeks.</small>
@@ -83,7 +113,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     const t=c.tasks.find(x=>x.id===id)
     return t&&<button key={id} className="taskRow" onClick={()=>open(c,t.id)}><span className="flex1">{t.title}<small>{t.assignee} · {t.by}</small></span><span>{t.status}</span></button>
    })}
-   {m.steps.filter(x=>!x.id).map(x=><p key={x.task}>{x.role} waiting for item {x.after} · {x.task}</p>)}
+   {m.steps.filter(x=>!x.id).map(x=><p key={x.task}>{x.role} waiting for {[x.after,...x.also||[]].filter(Boolean).join(', ')} · {x.task}</p>)}
    {m.phase==='decision'&&<details><summary>Read final report</summary><div className="pre">{c.tasks.find(t=>t.id===m.review)?.evidence}</div><button disabled={busy} className="primary" onClick={()=>run('acceptCycle',{id:m.id},'Cycle accepted')}>Accept cycle</button></details>}
    {m.phase!=='stopped'&&<button disabled={busy} className="secondary" onClick={()=>run('stopMission',{id:m.id},'Authorization revoked. Check in-flight activity in Agent logs.')}>Stop goal</button>}
   </section>)}
@@ -94,6 +124,7 @@ export function CommandCenter({items,query,open,send}:Props){
  const sorted=items.map(c=>({c,p:pulse(c)})).sort((a,b)=>b.p.blocked-a.p.blocked||b.p.late-a.p.late)
  const shown=sorted.filter(({c,p})=>(focus==='all'||focus==='issues'&&(p.blocked||p.late)||focus==='active'&&studio(c).missions?.some(m=>m.phase!=='stopped'))&&[c.name,p.issue,...(studio(c).missions||[]).map(m=>m.goal)].join(' ').toLowerCase().includes(query.toLowerCase()))
  return <div className="opcenter"><h2>Portfolio operations</h2><p className="intro">Blocked and overdue work comes first. Each company keeps its own goals, roles, metrics and permissions.</p>
+ <details className="callout"><summary>Daily consolidated report</summary><div className="pre">{dailyReport(items)}</div></details>
  <div className="line">{[['all','All'],['issues','Needs attention'],['active','Active goals']].map(([id,name])=><button key={id} className={focus===id?'primary':'secondary'} onClick={()=>filter(id)}>{name}</button>)}</div>
  {!shown.length&&<p>No businesses match these filters.</p>}
  {shown.map(({c})=><Company key={c.id} c={c} open={open} send={send}/>)}</div>

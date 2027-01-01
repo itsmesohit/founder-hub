@@ -186,6 +186,7 @@ export function Workspace({transport=request}:{transport?:typeof request}){
    if(p.action==='code'||p.action==='research'){
     const lines=(s:string)=>s.split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
     p.params=p.multi?{kind:'plan',queries:lines(p.queries),origins:lines(p.origins).map(x=>x.replace(/\/$/,'')),limit:Number(p.limit),target:Number(p.target),region:p.region.trim().toUpperCase(),cap:Number(p.cap),assisted:fd.has('assisted'),modelQueries:fd.has('modelQueries'),render:fd.has('render'),resume:fd.has('continuePlan'),grant:fd.has('researchGrant'),retain:fd.has('retain')}:{query:p.query||'',limit:Number(p.limit||3)}
+    if(p.multi&&fd.has('providers'))p.params.providers=fd.getAll('providers')
     if(p.engine==='openhuman')p.params.engine='openhuman'
     if(p.action==='code'){p.analyse=true;Object.assign(p.params,{project:p.project,turns:Number(p.turns),graph:p.graph||'',symbol:p.symbol||'',reviewer:p.reviewer||''})}
    }else if(p.action==='openhuman'){
@@ -200,6 +201,9 @@ export function Workspace({transport=request}:{transport?:typeof request}){
    }else if(p.action==='routine')p.params={name:p.routine}
    else try{p.params=p.to?{to:p.to,subject:p.subject,text:p.text,files:job?.attachments||[]}:JSON.parse(p.params||'{}')}
    catch{setError('Check your action parameters. Use valid JSON.');return}
+  }
+  if(kind==='queue'&&p.action==='app'&&(fd.has('scheduleConfirmed')||p.publishTime)){
+   p.schedule=true;p.scheduleConfirmed=fd.has('scheduleConfirmed');p.sendAt=Date.parse(p.publishTime)
   }
   if(kind==='openPull')p.confirm=fd.has('confirm')
   if(kind==='worker')return

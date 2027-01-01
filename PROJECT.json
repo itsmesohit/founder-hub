@@ -241,13 +241,16 @@
         "worker/plan.mjs",
         "buildtools/search-benchmark.mjs",
         "buildtools/reader-trial.mjs",
-        "buildtools/sample-studio.mjs"
+        "buildtools/sample-studio.mjs",
+        "buildtools/reach-bridge.mjs",
+        "worker/discovery.mjs"
       ],
       "tests": [
         "tests/engineering.mjs",
         "tests/integrations.mjs",
         "tests/research.mjs",
-        "tests/search-benchmark.mjs"
+        "tests/search-benchmark.mjs",
+        "tests/discovery.mjs"
       ],
       "guide": "worker/engineering-guide.txt",
       "checks": [
@@ -292,14 +295,22 @@
         "buildtools/windows/Source/FounderOperator.csproj",
         "buildtools/windows/Source/Program.cs",
         "buildtools/windows/Source/NativeTrust.cs",
-        "buildtools/windows/Source/packages.lock.json"
+        "buildtools/windows/Source/packages.lock.json",
+        "app/studio-host.cjs",
+        "app/studio-preload.cjs",
+        "app/studio.html",
+        "src/studio.ts",
+        "buildtools/engineering-lab.mjs",
+        "app/Editor-LICENSES.txt"
       ],
       "tests": [
         "tests/device.mjs",
         "tests/boundaries.mjs",
         "buildtools/windows/Tests/Checks.cs",
         "buildtools/windows/Tests/Checks.csproj",
-        "buildtools/windows/Tests/Compatibility.mjs"
+        "buildtools/windows/Tests/Compatibility.mjs",
+        "tests/lab.mjs",
+        "tests/studio.cjs"
       ],
       "guide": "worker/computer-guide.txt",
       "checks": [
@@ -323,12 +334,20 @@
         "worker/contracts.mjs",
         "worker/social.mjs",
         "buildtools/review-social.mjs",
-        "buildtools/private-review.mjs"
+        "buildtools/private-review.mjs",
+        "app/conversations.cjs",
+        "app/google-read.cjs",
+        "app/team-sw.js",
+        "app/team.cjs",
+        "app/team.html",
+        "app/team.js",
+        "app/team.webmanifest"
       ],
       "tests": [
         "tests/integrations.mjs",
         "tests/channels.mjs",
-        "tests/portal.mjs"
+        "tests/portal.mjs",
+        "tests/connectors.mjs"
       ],
       "guide": "worker/integrations-guide.txt",
       "checks": [
@@ -449,7 +468,8 @@
         "src/app/command-center.tsx",
         "src/lib/insights.ts",
         "src/local.ts",
-        "src/lib/work.ts"
+        "src/lib/work.ts",
+        "src/lib/intelligence.ts"
       ],
       "tests": [
         "tests/autonomy.mjs"

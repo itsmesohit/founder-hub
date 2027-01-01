@@ -28,7 +28,7 @@ function policy(raw){
   if(a.secret===QR||String(a.endpoint).includes('api.quickrouter.ai')){
    ensure(Object.hasOwn(endpoints,a.format)&&a.endpoint===endpoints[a.format]&&a.secret===QR&&a.model,'Use the full QuickRouter endpoint and FH_KEY_QUICKROUTER in Team & agents.')
   }
-  if(a.secret)ensure(!/^FH_KEY_(GITHUB|GMAIL|PULL|SEARCH|GOOGLE_ID|GOOGLE_SECRET|GMAIL_REFRESH|SLACK|TELEGRAM|WHATSAPP|MCP_.*|BROWSER_.*|SOCIAL_.*)$/.test(a.secret),'Use a dedicated key for your model.')
+  if(a.secret)ensure(!/^FH_KEY_(GITHUB|GMAIL|PULL|SEARCH|TAVILY|SERPER|REACH|ANALYTICS|CONSOLE|ADSENSE|GOOGLE_ID|GOOGLE_SECRET|GMAIL_REFRESH|SLACK|SLACK_SIGN|TELEGRAM|TELEGRAM_HOOK|WHATSAPP|WHATSAPP_VERIFY|WHATSAPP_SIGN|MCP_.*|BROWSER_.*|SOCIAL_.*)$/.test(a.secret),'Use a dedicated key for your model.')
  }
  ensure(!Object.values(c.apps||{}).some(a=>a.key===QR||a.key==='FH_KEY_APICLAW'),'Use a dedicated credential for apps.')
  return c

@@ -49,3 +49,6 @@ app/portfolio.css
 !app/logo.png
 
 .ui-*/
+app/studio.js
+app/studio-worker.js
+app/studio.css

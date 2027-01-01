@@ -9,6 +9,9 @@ const dist=app.isPackaged?process.resourcesPath:path.dirname(__dirname)
 const worker=path.join(dist,'worker'),node=app.isPackaged?path.join(dist,'runtime','node.exe'):(process.env.FH_DEV_NODE||'node')
 const {install,hub,focus}=require('./host.cjs')
 const {KEY,MODEL,openAccount,checkScope}=require('./apiclaw.cjs')
+let teamServer
+const hooks=new Map()
+const stopListeners=()=>{teamServer?.close();teamServer?.closeAllConnections();teamServer=null;for(const s of hooks.values()){s.close();s.closeAllConnections()}hooks.clear()}
 let account
 let draftSession=null,draftMessage=''
 function endDrafts(message=''){
@@ -108,14 +111,14 @@ else{
   await hub.cleanup()
   setInterval(()=>{try{account?.expire();proof.expire()}catch{};void hub.cleanup().catch(()=>{})},300000).unref()
   account=openAccount(base,safeStorage)
-  app.on('will-quit',()=>account.close())
+  app.on('will-quit',()=>{stopListeners();account.close()})
   await refresh()
   win=new BrowserWindow({show:false,width:1160,height:805,minWidth:880,minHeight:640,title:'Founder Hub Local · Controls',backgroundColor:'#f5f7fa',icon:asset,webPreferences:{preload:path.join(__dirname,'preload.cjs'),nodeIntegration:false,contextIsolation:true,sandbox:true,webSecurity:true,devTools:false,webviewTag:false}})
   maintenance=continuity.create({folder:base,hub,vault:safeStorage,atomic})
   const background=process.platform==='win32'&&fs.existsSync(trayFlag)&&process.argv.includes('--fh-tray')
   const power=require('electron').powerMonitor
   const hold=()=>{
-   locked=true
+   locked=true;stopListeners()
    for(const s of devices.values())s.watch=false
    endDrafts()
    if(busy.size)void emergency().catch(()=>{})
@@ -307,6 +310,7 @@ async function emergency(){
  emergencyPending=true
  stopWarning=''
  try{
+  stopListeners()
   try{gate.block()}catch{stopWarning='Could not save stop on disk. Keep this app closed after quitting and check disk permissions.'}
   endDrafts()
   for(const s of devices.values()){s.watch=false;s.stopping=true;s.verified=false}
@@ -395,6 +399,11 @@ async function start(id,mode,session=null){
       return
      }
      if(msg.op==='check'){
+      if(control.owned){
+       control.held=true
+       while(control.owned){verifyPass();await new Promise(r=>setTimeout(r,150))}
+       control.held=false
+      }
       const reserveModel=msg.extra.phase==='model'&&msg.extra.externalModel===true
       msg.extra={...msg.extra,reserveModel}
      }
@@ -416,7 +425,7 @@ async function start(id,mode,session=null){
      }
      if(msg.op==='ping'){ping=true;name=String(data.name||id).slice(0,95);st.name=name;st.verified=true;st.paused=!!data.paused}
      if(msg.op==='next'&&data.job){
-      activeJob=data.job;st.last='Working · '+String(data.job.action).slice(0,30);awaiting=true
+      activeJob=data.job;if(activeJob.action==='computer')Object.assign(control,{business:id,agent:activeJob.agent,job:activeJob.id});st.last='Working · '+String(data.job.action).slice(0,30);awaiting=true
       data.credentials=safety.credentials(c,keys,activeJob)
      }
      if(msg.op==='finish'&&data.ok){
@@ -582,6 +591,70 @@ async function pump(){
 async function command(op,p={}){
  const {id}=p
  if(op==='state'){await refresh();return {...list(),nightly:maintenance?.status(),trayLogin:fs.existsSync(trayFlag),feed:fs.existsSync(feedFlag)}}
+ if(op==='team'){
+  if(teamServer){teamServer.close();teamServer.closeAllConnections();teamServer=null;return 'Team portal stopped'}
+  available()
+  const choice=await dialog.showOpenDialog(win,{title:'Choose a trusted private team configuration',properties:['openFile'],filters:[{name:'JSON',extensions:['json']}]})
+  if(choice.canceled)return 'Cancelled'
+  const file=choice.filePaths[0]
+  const cfg=JSON.parse(fs.readFileSync(file,'utf8'))
+  if(!await confirm('Open the private team dashboard?',String(cfg.host)+':'+cfg.port+'\nEnrolled devices can read assigned company task details and results. Operators can assign work, accept human results and pause new jobs. Only use a protected device file and private network.','Start team dashboard'))return 'Cancelled'
+  available()
+  const s=require('./team.cjs').team(cfg,{ready:()=>teamServer===s&&!locked&&!gate.stopped&&!exiting&&!host.importing(),view:hub.teamView,change:async(u,p)=>{const v=await hub.teamChange(u,p);if(v.ok)host.changed();return v}})
+  await new Promise((ok,fail)=>s.once('error',fail).listen(cfg.port,cfg.host,ok))
+  if(teamServer||locked||gate.stopped){s.close();return 'Portal stopped'}
+  teamServer=s
+  return 'Private team dashboard at https://'+cfg.host+':'+cfg.port
+ }
+ if(op==='webhook'||op==='inbox'||op==='reply'){
+  ensure(known.has(id),'Choose a business first')
+  const service=require('./conversations.cjs')
+  const keys=()=>getKeys(directory(id))
+  if(op==='inbox')return {port:hooks.get(id)?.address()?.port,items:await hub.conversation(id)}
+  if(op==='webhook'&&hooks.has(id)){
+   const s=hooks.get(id);s.close();s.closeAllConnections();hooks.delete(id);return 'Message listener off'
+  }
+  available()
+  if(op==='webhook'){
+   if(!await confirm('Listen for signed events for '+known.get(id)+'?','Only use a trusted HTTPS relay to 127.0.0.1:'+p.port+'. Messages from configured chats are stored locally. No automatic replies.','Start listening'))return 'Cancelled'
+   const s=await service.listen({port:p.port,keys,save:async item=>{
+    available()
+    if(!hooks.has(id))return false
+    const saved=await hub.chatWrite(id,'incoming',item)
+    host.changed()
+    return saved.ok
+   }})
+   if(gate.stopped||locked||hooks.has(id)){s.close();return 'Listener stopped'}
+   hooks.set(id,s);return 'Listening on 127.0.0.1:'+p.port
+  }
+  const item=(await hub.conversation(id)).find(m=>m.id===p.item)
+  ensure(item&&!item.status&&typeof p.text==='string'&&p.text.trim()&&p.text.length<=2800,'Check the reply or prior attempt')
+  const text=p.text.trim()
+  if(!await confirm('Send via '+item.channel+' for '+known.get(id)+'?',item.recipient+'\n'+text+'\nProvider charges may apply.','Send once'))return 'Cancelled'
+  available()
+  const saved=await hub.chatWrite(id,'replyState',{id:item.id,text,status:'Reserved'})
+  ensure(saved.ok,'Check the earlier attempt')
+  let status='Uncertain'
+  try{available();await service.reply(item,text,keys());status='Sent'}catch{}
+  await hub.chatWrite(id,'replyState',{id:item.id,status})
+  host.changed()
+  return status==='Sent'?'Provider accepted the reply':'Check the provider. No automatic retry.'
+ }
+ if(op==='totals'){
+  available()
+  ensure(known.has(id)&&typeof p.resource==='string'&&!/[\r\n]/.test(p.resource),'Choose a business and resource.')
+  if(!await confirm('Read Google totals for '+known.get(id)+'?',p.source+' · '+p.resource+'\n'+p.start+' to '+p.end+'\nUse the saved read-only access token. Store the latest totals in this business.','Read totals'))return 'Cancelled'
+  const data=await require('./google-read.cjs').totals(p,getKeys(directory(id)))
+  available()
+  const result=await hub.recordTotals(id,data)
+  ensure(result.ok,'Could not store this report.')
+  host.changed();return 'Updated totals under Operations.'
+ }
+ if(op==='studio'){
+  const {c}=read(id)
+  require('./studio-host.cjs').open({active,id,name:known.get(id),win,available,image:c.desktop?.enabled?c.desktop.imageId:'',safeEnv})
+  return
+ }
  if(op==='nightly'){
   if(p.disable){maintenance.configure(null);return 'Schedule disabled. Existing backups retained.'}
   ensure(typeof p.pass==='string'&&p.pass.trim().length>=12&&p.pass.length<=256,'Choose a strong backup passphrase.')

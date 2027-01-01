@@ -213,7 +213,8 @@ export async function perform(job,c,verify){
    if(action==='code')return await codeJob(job,c,{ask,verify})
    if(job.params.kind==='plan'){
     const {runPlan}=await import('./plan.mjs')
-    return await runPlan(job,c,{verify,save:research=>verify({research}),search:p.engine==='openhuman'?(q,n,r)=>searchOpenHuman(job,c,verify,q,n,r):brave,ask})
+    const {discover}=await import('./discovery.mjs')
+    return await runPlan(job,c,{verify,save:research=>verify({research}),search:p.providers?(q,n,r)=>discover(p,q,n,r,verify):p.engine==='openhuman'?(q,n,r)=>searchOpenHuman(job,c,verify,q,n,r):brave,ask})
    }
    const sources=await research(job,c,{verify})
    if(!job.analyse)return sources.report
@@ -264,6 +265,7 @@ export async function perform(job,c,verify){
  }else if(action==='app'){
   const target=own(c.apps,p.name)
   check(target&&target.agents.includes(job.agent),'Configure the app alias for this agent')
+  if(p.publishAt!==undefined)check(target.kind==='social'&&Date.now()>=p.publishAt&&Date.now()<p.publishAt+900000,'Review the schedule and social adapter')
   if(target.kind==='social')return social(job,c,target,verify)
   const accept=await contract(target,p.name,p.input)
   await verify()

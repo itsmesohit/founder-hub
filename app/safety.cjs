@@ -36,7 +36,11 @@ function credentials(c,keys,job,notice){
   ensure(role&&(action==='model'||role.tools.includes(action)),'Tool disabled in the local policy.')
   if(job.secret&&job.secret===role.secret)add(job.secret)
   if(job.reviewer?.secret&&job.reviewer.secret===c.agents.find(a=>a.name===job.reviewer.agent&&a.tools.includes('review'))?.secret)add(job.reviewer.secret)
-  if(p?.engine!=='openhuman'&&(action==='research'||action==='code'&&p.query&&role.tools.includes('research')))add('FH_KEY_SEARCH')
+  if(p?.engine!=='openhuman'&&(action==='research'||action==='code'&&p.query&&role.tools.includes('research'))){
+   if(action==='research'&&p?.kind==='plan'&&Array.isArray(p.providers)){
+    for(const provider of p.providers)if(provider!=='searxng')add(({brave:'FH_KEY_SEARCH',serper:'FH_KEY_SERPER',tavily:'FH_KEY_TAVILY',reach:'FH_KEY_REACH'})[provider])
+   }else add('FH_KEY_SEARCH')
+  }
   if(action==='browse'&&Object.hasOwn(c.browserProfiles||{},p.profile)){
    const profile=c.browserProfiles[p.profile]
    if(profile?.agents?.includes(job.agent)&&/^FH_KEY_BROWSER_[A-Z0-9_]+$/.test(profile.secret))add(profile.secret)

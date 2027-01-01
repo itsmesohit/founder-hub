@@ -245,8 +245,10 @@ export function queueStatus(id:string,run:string){
   if(review&&!reviewer)return {code:'reviewer'}
   const search=r.action==='research'||r.action==='code'&&!!r.params.query
   const core=r.action==='openhuman'||search&&r.params.engine==='openhuman'
-  return {code:'',automatic,action:r.action,agent:r.agent,secrets:[usesModel?p.secret:'',reviewer?.secret].filter(Boolean),
-   search:search&&!core,core,delegate:r.action==='openhuman'&&r.params.mode==='delegate'}
+  const keys:Record<string,string>={brave:'FH_KEY_SEARCH',serper:'FH_KEY_SERPER',tavily:'FH_KEY_TAVILY',reach:'FH_KEY_REACH'}
+  const providers:string[]|undefined=r.action==='research'?r.params.providers:undefined
+  return {code:'',automatic,action:r.action,agent:r.agent,secrets:[usesModel?p.secret:'',reviewer?.secret,...(providers||[]).map(k=>keys[k])].filter(Boolean),
+   search:search&&!core&&!providers,core,delegate:r.action==='openhuman'&&r.params.mode==='delegate'}
  })
 }
 export function nextScope(id:string,drafts:boolean|string){
@@ -282,6 +284,57 @@ export const reconcileInterrupted=(id?:string,onlyRun?:string,readHeld?:(busines
 }))
 
 // No write or control endpoints are exported to a separate review process.
+import {pulse} from './lib/insights'
+type Teammate={user:string,role:'operator'|'reviewer'|'contributor',companies:string[],email?:string}
+type Company=import('./lib/model').Business
+type Assignment=import('./lib/model').Task
+const personal=(c:Company,u:Teammate,t:Assignment)=>!!u.email&&c.members.some(p=>p.email===u.email)&&u.email===t.assignee
+const shared=(c:Company,u:Teammate,t:Assignment)=>!t.internalCycle&&!t.diagnostic&&(u.role!=='contributor'||personal(c,u,t))
+const acceptable=(c:Company,u:Teammate,t:Assignment)=>u.role==='operator'&&t.status==='In review'&&!!t.evidence.trim()&&!t.candidate&&!t.queued&&!personal(c,u,t)&&c.members.some(p=>p.email===t.assignee)
+export const teamView=(u:Teammate)=>serial(async()=>(await all(await actor())).companies.filter(c=>u.companies.includes(c.id)).map(c=>({
+ id:c.id,name:c.name,rev:c.rev,paused:!!c.studio?.paused,summary:u.role==='contributor'?'Your assignments':pulse(c).summary,
+ assignees:u.role==='operator'?['Founder',...c.members.map(p=>p.email),...studio(c).profiles.map(p=>p.name)]:[],
+ status:c.studio?.paused?'Paused':studio(c).runs.length+' jobs in the queue or running',
+ tasks:c.tasks.filter(t=>shared(c,u,t)).slice(0,200).map(t=>({id:t.id,title:t.title,assignee:t.assignee,status:t.status,due:t.due,details:t.details,evidence:t.evidence,reason:t.reason,comments:t.comments||[],mine:personal(c,u,t),accept:acceptable(c,u,t)}))
+})))
+export const teamChange=(u:Teammate,p:any)=>serial(async()=>transaction(async()=>{
+ try{
+  const owner=await actor(),c=await read(owner,p.business)
+  const no=()=>Response.json({error:'Denied'},{status:403})
+  if(!u.companies.includes(c.id)||p.rev!==c.rev)return no()
+  const act=async(op:string,data:unknown)=>mutate({...owner,name:u.user},op,c.id,c.rev,data)
+  if(p.op==='pause'&&u.role==='operator')await act('pauseJobs',{paused:true})
+  else if(p.op==='assign'&&u.role==='operator')await act('task',{title:p.title,assignee:p.assignee})
+  else{
+   const t=c.tasks.find(x=>x.id===p.task)
+   if(!t||!shared(c,u,t))return no()
+   if(p.op==='comment')await act('discussion',{task:t.id,text:p.text,by:u.user})
+   else if(p.op==='accept'&&acceptable(c,u,t))await act('move',{id:t.id,status:'Done'})
+   else if(p.op==='submit'&&personal(c,u,t)&&['To do','In progress'].includes(t.status)&&typeof p.text==='string'&&p.text.trim())await act('move',{id:t.id,status:'In review',evidence:p.text})
+   else return no()
+  }
+  return Response.json({ok:true})
+ }catch(e){return bad(e)}
+}))
+export const conversation=(business:string)=>serial(async()=>{
+ const c=await read(await actor(),business)
+ return (c.studio?.inbox||[]).map(m=>({...m,draft:c.tasks.find(t=>t.id===m.task)?.evidence?.slice(0,2800)}))
+})
+export const chatWrite=(business:string,op:'incoming'|'replyState',payload:{id:string})=>serial(async()=>transaction(async()=>{
+ const owner=await actor(),c=await read(owner,business)
+ if(op==='incoming'){
+  const db=database()
+  db.exec('CREATE TABLE IF NOT EXISTS seen_messages(company TEXT,id TEXT,PRIMARY KEY(company,id))')
+  if(!db.prepare('INSERT OR IGNORE INTO seen_messages VALUES (?,?)').run(business,payload.id).changes)return Response.json({duplicate:true})
+ }
+ await mutate(owner,op,business,c.rev,payload)
+ return Response.json({ok:true})
+}))
+export const recordTotals=(business:string,payload:unknown)=>serial(async()=>transaction(async()=>{
+ const owner=await actor(),c=await read(owner,business)
+ await mutate(owner,'observations',business,c.rev,payload)
+ return Response.json({ok:true})
+}))
 export const receiveFeedback=(business:string,payload:unknown)=>serial(async()=>transaction(async()=>{
  try{
   const owner=await actor(),c=await read(owner,business)

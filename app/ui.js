@@ -4,7 +4,7 @@ const esc=x=>String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const I=name=>icons[name]||''
 const nav=[['Home','house'],['Workers','bot'],['Connections','key-round'],['Code review','git-pull-request'],['System checks','monitor-check']]
 const cfg=[['API format','Chat Completions'],['Request URL','https://apiclaw.biz/chat/completions'],['Starter model','claude-opus-5-6'],['Managed key','FH_KEY_APICLAW']]
-const kOptions=['FH_KEY_QUICKROUTER','FH_KEY_SEARCH','FH_KEY_PULL','FH_KEY_GITHUB','FH_KEY_GMAIL','FH_KEY_GMAIL_REFRESH','FH_KEY_GOOGLE_ID','FH_KEY_GOOGLE_SECRET','FH_KEY_SLACK','FH_SLACK_CHANNEL','FH_KEY_TELEGRAM','FH_TELEGRAM_CHAT','FH_KEY_WHATSAPP','FH_WHATSAPP_TO','FH_WHATSAPP_PHONE_ID','FH_WHATSAPP_VERSION','FH_WHATSAPP_LANGUAGE','FH_WHATSAPP_TEMPLATE']
+const kOptions=['FH_KEY_SLACK_SIGN','FH_KEY_TELEGRAM_HOOK','FH_KEY_WHATSAPP_SIGN','FH_KEY_WHATSAPP_VERIFY','FH_KEY_ANALYTICS','FH_KEY_CONSOLE','FH_KEY_ADSENSE','FH_KEY_TAVILY','FH_KEY_SERPER','FH_KEY_REACH','FH_KEY_QUICKROUTER','FH_KEY_SEARCH','FH_KEY_PULL','FH_KEY_GITHUB','FH_KEY_GMAIL','FH_KEY_GMAIL_REFRESH','FH_KEY_GOOGLE_ID','FH_KEY_GOOGLE_SECRET','FH_KEY_SLACK','FH_SLACK_CHANNEL','FH_KEY_TELEGRAM','FH_TELEGRAM_CHAT','FH_KEY_WHATSAPP','FH_WHATSAPP_TO','FH_WHATSAPP_PHONE_ID','FH_WHATSAPP_VERSION','FH_WHATSAPP_LANGUAGE','FH_WHATSAPP_TEMPLATE']
 let archiveMessage=""
 let data={profiles:[]}, tab=0,id='',dt=[],rev=[],notice,version=0,selReview=''
 const current=()=>data.profiles.find(p=>p.business===id)
@@ -116,16 +116,16 @@ function connections(){
  const start=heading('Connections','Manage AI usage here. Other services have separate credentials for each business.')+sharedKey()
  if(!p)return start+need()
  const opts=[...new Set([...kOptions,...p.roles.map(a=>a.variable).filter(k=>k&&k!=='FH_KEY_APICLAW')])]
- return start+'<h2>Other connections</h2>'+picker()+openHumanPanel(p)+researchAccess(p)+proofPanel(p)+'<div class="cols"><div class="panel"><div class="title"><h2>Business credential</h2>'+label(p.locked?'Locked':'This PC',p.locked?'warn':'')+'</div>'+
+ return start+'<h2>Other connections</h2>'+picker()+'<section class="panel"><h2>Private team dashboard</h2><p>Use a private network and enrolled devices. This is separate from the read-only review link.</p>'+button('team','Start or stop team dashboard','monitor-check')+'</section><section class="panel"><h2>Conversations</h2><p>Choose a separate loopback port per business. Configure a verified HTTPS relay and signing keys before connecting chats.</p><div class="row actions"><input id="hookPort" type="number" min="1024" max="65535" value="8870">'+button('webhook','Start or stop listener','refresh-cw')+button('inbox','Review replies','refresh-cw')+'</div><div id="chatInbox"></div></section><section class="panel"><h2>Google reports</h2><p>Use a read-only access token under FH_KEY_ANALYTICS, FH_KEY_CONSOLE or FH_KEY_ADSENSE. Only totals are kept. Check the dates and currency before comparing.</p><div class="row actions"><select id="service"><option>Analytics</option><option>Search Console</option><option>AdSense</option></select><input id="property" placeholder="Property, URL or pub-ID"><input type="date" id="fromDay"><input type="date" id="toDay">'+button('totals','Import totals','refresh-cw')+'</div></section>'+openHumanPanel(p)+researchAccess(p)+proofPanel(p)+'<div class="cols"><div class="panel"><div class="title"><h2>Business credential</h2>'+label(p.locked?'Locked':'This PC',p.locked?'warn':'')+'</div>'+
  '<label class="block">Variable<select id="keyname">'+opts.map(k=>'<option '+(k==='FH_KEY_QUICKROUTER'?'selected':'')+'>'+esc(k)+'</option>').join('')+'</select></label>'+
  '<label class="block">Value<input type="password" autocomplete="off" id="key" placeholder="Paste a key here" maxlength="8192"></label><div class="row actions">'+button('saveKey','Save securely','shield-check','primary',p.locked||!data.protection)+'</div>'+
- '<div class="note">No worker key needed. Add your provider key for the selected business. Use FH_KEY_SEARCH for Brave Search.</div></div>'+
+ '<div class="note">No worker key needed. Add your provider key for the selected business. Search keys are FH_KEY_SEARCH for Brave, FH_KEY_TAVILY, FH_KEY_SERPER and FH_KEY_REACH for your Agent Reach bridge. Local SearXNG uses port 8080.</div></div>'+
  '<div class="panel"><h2>Saved on this PC</h2>'+(p.locked?button('reset','Clear locked keys','trash-2'):(p.keys.map(k=>item('key-round',k,'Saved',button('forget','','trash-2','icon bad',false,'aria-label="Forget '+esc(k)+'" data-key="'+esc(k)+'"'))).join('')||'<p class="mini">No business-specific credentials yet.</p>'))+'</div></div>'
 }
 function review(){
  const start=heading('Code review','Inspect a tested candidate before requesting a draft pull request in Dashboard.')
  if(!current())return start+need()
- return start+picker()+'<div class="panel"><div class="title"><h2>Local candidates</h2>'+button('refresh','Refresh','refresh-cw')+'</div>'+
+ return start+picker()+'<section class="panel"><h2>Engineering studio</h2><p>Edit a file in Monaco, preview a page, or follow a running guest.</p>'+button('studio','Open studio','file-code-2')+'</section><div class="panel"><div class="title"><h2>Local candidates</h2>'+button('refresh','Refresh','refresh-cw')+'</div>'+
  (rev.map(r=>item('git-pull-request',r.repo,r.agent+' · '+r.sha.slice(0,12)+' · '+stamp(r.time),button('diff','View diff','file-code-2','',false,'data-job="'+esc(r.job)+'"'))).join('')||'<p>No local review yet. Choose Write and test code on an authorized task. Passing candidates will appear here.</p>'+guide('engineering','Set up a Git repository'))+
  '</div><div id="detail"></div>'
 }
@@ -189,6 +189,16 @@ document.addEventListener('click',async e=>{
   if(d.tab!==undefined)return await select(+d.tab)
   if(d.guide)return await call('guide',{guide:d.guide})
   if(d.copy!==undefined){await navigator.clipboard.writeText(cfg[+d.copy][1]);return toast('Copied '+cfg[+d.copy][0])}
+  if(op==='team')return toast(await call('team',{}))
+  if(op==='webhook')return toast(await call('webhook',{id,port:Number($('#hookPort').value)}))
+  if(op==='reply')return toast(await call('reply',{id,item:d.item,text:b.parentElement.querySelector('textarea').value}))
+  if(op==='inbox'){
+   const r=await call('inbox',{id})
+   $('#chatInbox').innerHTML='<p>'+esc(r.port?'Listening on '+r.port:'Listener off')+'</p>'+r.items.map(m=>'<div class="panel"><b>'+esc(m.channel)+' · '+esc(m.recipient)+'</b><p>'+esc(m.text)+'</p>'+(m.status?'<p>'+esc(m.status)+' · '+esc(m.reply)+'</p>':'<textarea maxlength="2800">'+esc(m.draft||'')+'</textarea>'+button('reply','Review and send','mail','',false,'data-item="'+esc(m.id)+'"'))+'</div>').join('')
+   return
+  }
+  if(op==='totals')return toast(await call('totals',{id,source:$('#service').value,resource:$('#property').value.trim(),start:$('#fromDay').value,end:$('#toDay').value}))
+  if(op==='studio')return await call('studio',{id})
   if(op==='disableNightly'){toast(await call('nightly',{disable:true}));await update();return}
   if(['nightly','backup','verifyBackup','restoreBackup'].includes(op)){
    const pass=$('#archivePass').value
