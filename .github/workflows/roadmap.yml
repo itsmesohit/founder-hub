@@ -1,0 +1,38 @@
+name: Public offline regression
+on:
+  push:
+    branches: [roadmap/w0-w9]
+permissions:
+  contents: read
+concurrency:
+  group: public-regression-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  offline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Verify pinned Linux runtime
+        run: |
+          archive=node-v24.24.0-linux-x64.tar.xz
+          curl --fail --silent --show-error --location "https://nodejs.org/dist/v24.24.0/$archive" -o "$archive"
+          grep "  $archive$" node-checks | sha256sum --check -
+          tar -xJf "$archive" -C "$RUNNER_TEMP"
+          echo "$RUNNER_TEMP/node-v24.24.0-linux-x64/bin" >> "$GITHUB_PATH"
+      - name: Check input manifests and install pinned dependencies
+        run: |
+          node buildtools/manifest.mjs --check
+          for dir in src worker buildtools; do
+            npm --prefix "$dir" ci --ignore-scripts --no-audit --no-fund
+          done
+      - name: Compile and typecheck
+        run: |
+          npm --prefix src run build
+          npm --prefix src run typecheck
+      - name: Run offline checks with disposable profiles
+        run: |
+          node worker/self-check.mjs
+          node --test --test-reporter=spec tests/*.mjs tests/local.cjs

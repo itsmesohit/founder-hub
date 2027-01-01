@@ -1,5 +1,5 @@
 import {metrics} from './insights'
-import {mission} from './missions'
+import {mission,belongs} from './missions'
 import {createHash} from 'node:crypto'
 import {canDraft,apiClaw,oldStarter,channels,canNotify,currentNotice,isAgent,agents,studio,formats,operations,runFor,reviewerFor,type Action,type Run,type Profile} from './agents'
 import {z} from 'zod'
@@ -201,7 +201,7 @@ export function apply(c:Business,op:string,p:any,a:Actor){
   log('Imported read-only totals from '+observation.source)
   return c.id
  }
- case 'mission':case 'acceptCycle':case 'stopMission':case 'advanceMission':{
+ case 'mission':case 'retryReview':case 'acceptCycle':case 'stopMission':case 'advanceMission':{
   admin();c.studio??=studio(c)
   return mission(c,op,p,{add,notify,search:(t,plan)=>{apply(c,'queue',{id:t.id,action:'research',params:plan,toolAuto:true,analyse:false},a)},accept:id=>{transition({id,status:"Done"})},queue:queueDraft,cancel:id=>{apply(c,'cancelJob',{id},a)},log})
  }
@@ -485,6 +485,10 @@ export function apply(c:Business,op:string,p:any,a:Actor){
    }
    s.runs=s.runs.filter(j=>j.id!==r.id);delete t.queued
    if(r.started&&r.device)s.receipts=[r.id,...(s.receipts||[])].slice(0,100)
+   if(r.started){
+    const goal=s.missions?.find(m=>m.typed&&belongs(m,t.id))
+    if(goal)goal.unknown=r.id
+   }
    if(r.started){t.status='Blocked';t.reason='Job was stopped after claim. Check external activity before trying again.'}
    if(r.started&&a.held?.run===r.id&&a.held.report){
     t.recovered={run:r.id,at:now(),text:removePrivate(c,a.held.report).slice(0,17500)}

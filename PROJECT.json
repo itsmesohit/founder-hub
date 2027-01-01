@@ -401,6 +401,7 @@
       "goal": "Compile the dashboard, package Electron and Node, build the Windows installer and verify extracted files.",
       "entry": "setup.nsi",
       "files": [
+        "buildtools/receipt.mjs",
         "buildtools/pack.mjs",
         "src/build.mjs",
         "verify.py",
@@ -411,10 +412,12 @@
         "buildtools/Verify-Release.ps1"
       ],
       "tests": [
+        "tests/provenance.mjs",
         "ui-test.cjs"
       ],
       "guide": "BUILD.md",
       "checks": [
+        "node --test tests/provenance.mjs",
         "node --test tests/map.mjs",
         "bash check-ui.sh",
         "node --test tests/upgrade.mjs tests/openhuman.mjs"
@@ -472,10 +475,12 @@
         "src/lib/intelligence.ts"
       ],
       "tests": [
+        "tests/typed.mjs",
         "tests/autonomy.mjs"
       ],
       "guide": "AGENTS.md",
       "checks": [
+        "node --test tests/typed.mjs",
         "node --test tests/autonomy.mjs"
       ],
       "risk": "A stale approval or re-used task could run unintended work.",

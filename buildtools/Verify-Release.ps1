@@ -8,6 +8,8 @@ $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $manifest = Join-Path $PWD 'release/manifest.json'
 if ((Get-FileHash -LiteralPath $manifest -Algorithm SHA256).Hash -ne $TrustedManifestSHA256) { throw 'Invalid manifest' }
+& node buildtools/receipt.mjs release
+if ($LASTEXITCODE -ne 0) { throw 'Release reports conflict with the installer or manifest' }
 $m = Get-Content -LiteralPath $manifest -Raw | ConvertFrom-Json
 $version = (Get-Content -LiteralPath 'app/package.json' -Raw | ConvertFrom-Json).version
 if ($m.version -ne $version) { throw 'Version mismatch' }

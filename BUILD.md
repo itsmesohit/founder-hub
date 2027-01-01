@@ -19,3 +19,7 @@ node worker/self-check.mjs
 ~~~
 
 Use the release instructions in README.md. Do not use development builds for live accounts.
+
+## Installer evidence
+
+Preserve earlier evidence under separate versioned archival folders. Stage the finished installer in a clean release directory. Run node buildtools/manifest.mjs then node buildtools/receipt.mjs release before packaging the delivery. A conflicting report stops generation. Run node --test tests/provenance.mjs for contradictory QA, mixed verification and changed payload. Publisher and pilot checks remain separate.

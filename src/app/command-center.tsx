@@ -24,7 +24,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
   const form=e.currentTarget,data=new FormData(form)
   const lines=(name:string)=>String(data.get(name)||'').split('\n').map(x=>x.trim()).filter(Boolean)
   const plan=research?{kind:'plan',...(data.has('providers')?{providers:data.getAll('providers')}:{}),queries:lines('queries'),origins:lines('origins'),target:Number(data.get('target')),region:'ALL',limit:5,cap:12,render:false,assisted:false,modelQueries:false,retain:true,grant:true,resume:false}:undefined
-  const done=await run('mission',{manager,reviewer,goal,delegation:data.has('delegate'),director:data.has('director'),inputs:data.getAll('inputs'),budget:Number(data.get('budget')),repeat:data.get('repeat'),expiresDays:Number(data.get('days')),team:data.getAll('team'),includeMetrics:data.has('metrics'),autopilot:data.has('auto'),research:plan,authorize:data.has('authorize')},'Goal saved. Follow assignments in Agent logs.')
+  const done=await run('mission',{...(data.has('typed')?{typed:1}:{}),manager,reviewer,goal,delegation:data.has('delegate'),director:data.has('director'),inputs:data.getAll('inputs'),budget:Number(data.get('budget')),repeat:data.get('repeat'),expiresDays:Number(data.get('days')),team:data.getAll('team'),includeMetrics:data.has('metrics'),autopilot:data.has('auto'),research:plan,authorize:data.has('authorize')},'Goal saved. Follow assignments in Agent logs.')
   if(done){form.reset();describe('');enable(false);form.closest('details')?.removeAttribute('open')}
  }
  const goals=s.missions||[]
@@ -48,7 +48,8 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     <label className="tick"><input type="checkbox" name="director"/>Run a business review with opportunities, engineering work and a weekly marketing experiment. Shares report totals and relevant failure titles with the selected team. Select two specialists, metrics and at least five jobs.</label>
     <label className="tick"><input type="checkbox" name="metrics"/>Include this business’s seven-day summary in model requests</label>
     <label className="tick"><input type="checkbox" checked={research} onChange={e=>enable(e.target.checked)}/>Run a fixed public search before every cycle</label>
-    {research&&<fieldset><legend>Search scope</legend><p>Enable research on the first selected specialist. Every cycle may send these queries, retrieve up to 12 pages and share excerpts with the selected roles. Provider fees can apply.</p>
+    {research&&<fieldset><legend>Search scope</legend>
+     <label className="tick"><input type="checkbox" name="typed"/>Check page quotations against inspected sources for this company goal. Use once with founder review, no delegation or director. This checks coverage only.</label><p>Enable research on the first selected specialist. Every cycle may send these queries, retrieve up to 12 pages and share excerpts with the selected roles. Provider fees can apply.</p>
      <fieldset><legend>Search routing</legend><small>Leave empty for Brave. Only selected services receive public queries. Local SearXNG first, then the most suitable engine. Up to one request per selected service per query. Provider charges can apply.</small>
  {['searxng','brave','serper','tavily','reach'].map(k=><label key={k} className="tick"><input type="checkbox" name="providers" value={k} />{k==='reach'?'Agent Reach · local bridge':k}</label>)}</fieldset>
      <label>Public queries, one per line, up to 8<textarea name="queries" required rows={2}/></label>
@@ -108,13 +109,25 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
    <div className="subhead"><strong>{m.goal}</strong><span className="tag">{m.phase}</span></div>
    <p>{m.manager} → {m.team.join(', ')} → {m.reviewer}</p>
    <small>Cycle {m.round} · {m.used}/{m.budget} jobs · {m.repeat} · {m.autopilot?'Internal completion':'Founder review'} · {m.phase==='sleep'?'Next '+when(m.next)+' · ':''}Expires {when(m.expires)}</small>
+   {m.typed&&<div>
+    <button className="secondary" disabled={busy} onClick={()=>run('pauseJobs',{paused:!s.paused},s.paused?'Company resumed':'Company claims paused')}>{s.paused?'Resume company':'Pause company'}</button>
+    {m.unknown&&<p>Unknown outcome · {m.unknown}. Check activity before retrying.</p>}
+    {(()=>{const rows=c.tasks.find(t=>t.id===m.source)?.research?.artifact.rows||[]
+     return <details open={m.phase==='decision'}><summary>{rows.filter(r=>r.claim).length} of {m.research?.target} sites inspected</summary>
+      {rows.map(r=><p key={r.id}>[{r.id}] {r.url} · {r.method} · {r.claim||r.failure}</p>)}
+      <strong>Analyst response</strong><div className="pre">{c.tasks.find(t=>t.id===m.steps[0]?.id)?.evidence}</div>
+      <strong>Independent review</strong><div className="pre">{c.tasks.find(t=>t.id===m.review)?.evidence}</div>
+      {m.receipt&&<small>Coverage receipt · {m.receipt}</small>}
+     </details>})()}
+   </div>}
    {m.issue&&<p>{m.issue}</p>}
    {Array.from(new Set([m.prior,m.source,m.plan,...m.history,...m.steps.map(x=>x.id),m.review])).filter(Boolean).map(id=>{
     const t=c.tasks.find(x=>x.id===id)
     return t&&<button key={id} className="taskRow" onClick={()=>open(c,t.id)}><span className="flex1">{t.title}<small>{t.assignee} · {t.by}</small></span><span>{t.status}</span></button>
    })}
    {m.steps.filter(x=>!x.id).map(x=><p key={x.task}>{x.role} waiting for {[x.after,...x.also||[]].filter(Boolean).join(', ')} · {x.task}</p>)}
-   {m.phase==='decision'&&<details><summary>Read final report</summary><div className="pre">{c.tasks.find(t=>t.id===m.review)?.evidence}</div><button disabled={busy} className="primary" onClick={()=>run('acceptCycle',{id:m.id},'Cycle accepted')}>Accept cycle</button></details>}
+   {m.typed&&m.phase==='decision'&&!m.receipt&&<button disabled={busy} className="secondary" onClick={()=>run('retryReview',{id:m.id},'Requested another review')}>Retry review only · 1 job</button>}
+   {m.phase==='decision'&&(!m.typed||m.receipt)&&<details><summary>Read final report</summary><div className="pre">{c.tasks.find(t=>t.id===m.review)?.evidence}</div><button disabled={busy} className="primary" onClick={()=>run('acceptCycle',{id:m.id},'Cycle accepted')}>Accept cycle</button></details>}
    {m.phase!=='stopped'&&<button disabled={busy} className="secondary" onClick={()=>run('stopMission',{id:m.id},'Authorization revoked. Check in-flight activity in Agent logs.')}>Stop goal</button>}
   </section>)}
  </article>

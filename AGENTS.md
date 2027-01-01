@@ -60,3 +60,9 @@ Research starts in src/app/agents.tsx. The owner grants specific public inputs. 
 ## OpenHuman
 
 Use PROJECT.json area openhuman. Keep browser, mail, deployment, code review and app operations in their own permission paths. Only the four explicit Core operations are supported. Never expose generic tool execution. Check role-scoped IDs, immutable prompt and query grants, provider identity, local-only denial, guide provenance, private context separation and absence of fallback. Preserve the two independent checks on a WSL archive and the runtime tree verification. Keep the local-only test fixture on 127.0.0.1. Run the optional real Core test before packaging. Never bundle personal profiles or upstream binaries.
+
+## Checked research preview
+
+In Operations choose New managed goal, fixed public search and Check page quotations. Use a one-time mandate, founder review, distinct roles, sufficient approved hosts and queries, no delegation or director. Inspect citations and the analyst response before acceptance. Pause company stops new claims. An interrupted job needs reconciliation. A failed citation check permits one review-only retry within budget.
+
+Run node --test tests/typed.mjs for the Demo Studio five-snippet and reopen fixtures, invented PASS, withdrawal, wrong company, interrupted claim, invalid manager plans, stale specialist, altered quotation and company pause. See IMPLEMENTATION.md for limits.
