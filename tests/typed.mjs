@@ -1,0 +1,151 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import {runPlan} from '../worker/plan.mjs'
+import hub from '../app/local.cjs'
+const origins=Array.from({length:10},(_,i)=>'https://game'+i+'.example')
+const research={kind:'plan',queries:['public puzzles','daily games'],origins,target:10,limit:5,region:'ALL',cap:12,render:false,assisted:false,modelQueries:false,retain:true,grant:true,resume:false}
+const goal={typed:1,goal:'Compare ten daily puzzle competitors for Demo Studio',manager:'General Manager',reviewer:'Reviewer',team:['Engineer'],budget:6,repeat:'once',expiresDays:7,authorize:true,research}
+const rows=origins.map((o,i)=>({id:i+1,url:o+'/game',target:new URL(o).hostname,query:Math.floor(i/5),at:new Date().toISOString(),method:'HTTPS',failure:'',claim:'Puzzle '+i+' offers daily play.'}))
+const plan={version:1,steps:[{tool:'publicResearch',after:0},{tool:'analyze',after:1},{tool:'verify',after:2}]}
+const citations=rows.map(({id,claim})=>({id,claim}))
+async function fixture(t){
+ const root=mkdtempSync(join(tmpdir(),'fh-typed-'))
+ t.after(()=>{hub.close();rmSync(root,{recursive:true,force:true})})
+ hub.init(root)
+ const list=async()=> (await(await hub.dispatch(new Request('fh://workspace/api/hub'))).json()).companies
+ const [a,b]=await list()
+ const write=async(op,payload)=>{
+  const c=(await list())[0]
+  const r=await hub.dispatch(new Request('fh://workspace/api/hub',{method:'POST',headers:{'x-founder-hub':'1'},body:JSON.stringify({op,payload,rev:c.rev,business:c.id})}))
+  const out=await r.json()
+  assert.equal(r.status,200,out.error)
+  return out.id
+ }
+ await write('profile',{...a.studio.profiles[2],edit:true,tools:['research']})
+ const id=await write('mission',goal)
+ const state=async()=>(await list())[0].studio.missions[0]
+ const entry=async()=>{
+  await hub.advanceMissions()
+  const q=await hub.automaticQueue()
+  assert.equal(q.length,1,JSON.stringify(await state()))
+  return q[0]
+ }
+ const invoke=async(e,op,p={},business=a.id)=>{
+  const r=await hub.work(business,op,p,['FH_KEY_APICLAW','FH_KEY_SEARCH'],'',e.run,undefined,e.run)
+  const out=await r.json()
+  assert.equal(r.status,200,JSON.stringify(out))
+  return out
+ }
+ const model=async text=>{
+  const e=await entry(),{job}=await invoke(e,'next')
+  assert.equal(job.action,'model')
+  await invoke(e,'check',{job:e.run,reserveModel:true})
+  await invoke(e,'finish',{job:e.run,blocked:false,report:typeof text==='string'?text:JSON.stringify(text)})
+  return job.agent
+ }
+ const sources=async (partial=false)=>{
+  const e=await entry(),{job}=await invoke(e,'next')
+  assert.equal(job.action,'research')
+  const report=await runPlan(job,{business:job.business,agents:[{name:job.agent,tools:['research']}],researchOrigins:partial?[]:origins},{
+   verify:()=>invoke(e,'check',{job:e.run}),
+   save:research=>invoke(e,'check',{job:e.run,research}),
+   search:async q=>rows.filter(x=>x.query===research.queries.indexOf(q)&&(!partial||!x.query)).map(x=>({url:x.url,description:'snippet only'})),
+   read:async row=>({extract:rows.find(x=>x.url===row.url).claim,engine:'HTTPS'})
+  })
+  if(partial)await assert.rejects(invoke(e,'finish',{job:e.run,blocked:false,report:'PASS'}),/Incomplete research evidence/)
+  await invoke(e,'finish',{job:e.run,blocked:report.startsWith('NEEDS_'),report})
+ }
+ return {state,entry,invoke,model,sources,root,write,id,b,a}
+}
+test('Demo Studio five snippets cannot satisfy ten sites',async t=>{
+ const f=await fixture(t)
+ await f.sources(true)
+ await hub.advanceMissions()
+ assert.match((await f.state()).issue,/0 of 10/)
+ assert.deepEqual(await hub.automaticQueue(),[])
+})
+test('Demo Studio research, manager, analysis and distinct review survive reopen',async t=>{
+ const f=await fixture(t)
+ await f.sources()
+ hub.close();hub.init(f.root)
+ assert.equal(await f.model(plan),goal.manager)
+ assert.equal(await f.model(citations),'Engineer')
+ assert.equal(await f.model({decision:'PASS',ids:rows.map(x=>x.id)}),goal.reviewer)
+ await hub.advanceMissions()
+ assert.equal((await f.state()).phase,'decision')
+ assert.match((await f.state()).receipt,/^[a-f0-9]{64}$/)
+ await f.write('acceptCycle',{id:f.id})
+ assert.equal((await f.state()).issue,'Completed')
+ assert.deepEqual(await hub.automaticQueue(),[])
+})
+test('Invented PASS has no receipt',async t=>{
+ const f=await fixture(t)
+ await f.sources();await f.model(plan);await f.model(citations);await f.model('PASS\nAll of the evidence looks good')
+ await hub.advanceMissions()
+ assert.equal((await f.state()).phase,'decision')
+ assert.ok(!(await f.state()).receipt)
+ await assert.rejects(f.write('acceptCycle',{id:f.id}),/Evidence or authorization changed/)
+ const before=await f.state()
+ await f.write('retryReview',{id:f.id})
+ assert.equal(await f.model({decision:'PASS',ids:rows.map(x=>x.id)}),goal.reviewer)
+ await hub.advanceMissions()
+ const after=await f.state()
+ assert.equal(after.source,before.source)
+ assert.equal(after.used,before.used+1)
+ assert.ok(after.receipt)
+ await assert.rejects(f.write('retryReview',{id:f.id}),/retry unavailable/)
+})
+test('Withdrawal prevents a queued claim',async t=>{
+ const f=await fixture(t),e=await f.entry()
+ await f.write('stopMission',{id:f.id})
+ assert.ok(!(await f.invoke(e,'next').catch(()=>({}))).job)
+ assert.deepEqual(await hub.automaticQueue(),[])
+})
+test('Wrong company cannot claim a scoped job',async t=>{
+ const f=await fixture(t),e=await f.entry()
+ assert.ok(!(await f.invoke(e,'next',{},f.b.id).catch(()=>({}))).job)
+ assert.equal((await f.invoke(e,'next')).job.id,e.run)
+})
+test('Interrupted claim remains unavailable after restart',async t=>{
+ const f=await fixture(t),e=await f.entry()
+ await f.invoke(e,'next')
+ hub.close();hub.init(f.root);await hub.reconcileInterrupted();await hub.advanceMissions()
+ assert.equal((await f.state()).unknown,e.run)
+ assert.deepEqual(await hub.automaticQueue(),[])
+})
+for(const bad of [{...plan,grant:true},{...plan,steps:plan.steps.map(x=>({...x,after:2}))},{...plan,steps:plan.steps.map(()=>plan.steps[0])},{...plan,steps:[{tool:'shell',after:0}]}]){
+ test('Reject untrusted manager plan '+JSON.stringify(bad),async t=>{
+  const f=await fixture(t)
+  await f.sources();await f.model(bad);await hub.advanceMissions()
+  assert.equal((await f.state()).phase,'stopped')
+  assert.deepEqual(await hub.automaticQueue(),[])
+ })
+}
+test('A changed specialist invalidates the mandate before dispatch',async t=>{
+ const f=await fixture(t)
+ await f.write('profile',{...f.a.studio.profiles[2],edit:true,tools:['research'],instructions:'Changed after approval'})
+ await hub.advanceMissions()
+ assert.equal((await f.state()).phase,'stopped')
+ assert.deepEqual(await hub.automaticQueue(),[])
+})
+test('Changing one quotation fails even with a complete ID list',async t=>{
+ const f=await fixture(t)
+ await f.sources();await f.model(plan)
+ await f.model(citations.map((x,i)=>i?x:{...x,claim:'Invented text'}))
+ await f.model({decision:'PASS',ids:rows.map(x=>x.id)})
+ await hub.advanceMissions()
+ assert.ok(!(await f.state()).receipt)
+ await assert.rejects(f.write('acceptCycle',{id:f.id}),/Evidence or authorization changed/)
+})
+test('Pausing one company leaves the other queue runnable',async t=>{
+ const f=await fixture(t)
+ await f.write('pauseJobs',{paused:true})
+ const {typed,research,...legacy}=goal
+ const r=await hub.dispatch(new Request('fh://workspace/api/hub',{method:'POST',headers:{'x-founder-hub':'1'},body:JSON.stringify({op:'mission',payload:legacy,rev:f.b.rev,business:f.b.id})}))
+ assert.equal(r.status,200)
+ await hub.advanceMissions()
+ assert.deepEqual((await hub.automaticQueue()).map(x=>x.business),[f.b.id])
+})

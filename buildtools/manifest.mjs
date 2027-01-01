@@ -21,3 +21,5 @@ const files={...locks}
 for(const f of ['electron/win/Founder Hub Local.exe','release/Founder-Hub-Local-Setup.exe','electron/win/resources/app.asar','package/bin/node.exe'])files[f]=hash(f)
 writeFileSync('release/manifest.json',JSON.stringify({version,files,channel:'development',windowsUpgrade:'pending',windowsRollback:'pending'},null,2)+'\n')
 console.log('Development manifest SHA256',hash('release/manifest.json'))
+import {generate} from './receipt.mjs'
+generate('release',read('release/manifest.json'))
