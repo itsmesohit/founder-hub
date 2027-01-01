@@ -6,7 +6,7 @@ The build used x86-64 Linux with Node 24.24.0, Git, Python 3, 7-Zip, NSIS 3.11 U
 
 1. Install the pinned dependencies with the commands below. For the worker, keep the Windows x64 target even when building on Linux.
 2. Download Electron 45.8.3 for Windows x64 from the official release. Verify the zip against electron/SHASUMS256.txt before extraction to electron/win. Keep the original electron.exe. For the headless test only, place the matching Linux x64 distribution in electron/linux.
-3. Verify the official Node 24.24.0 win-x64/node.exe against node-checks and put it at package/bin/node.exe. Keep the supplied Node license. Install NSIS and put the Linux 7z plus 7z.so under deb/usr/lib/7zip for verify.py.
+3. Verify the official Node 26.15.1 Windows archive and win-x64/node.exe against node-windows-checks and put it at package/bin/node.exe. Use the LICENSE from that verified archive as Node-LICENSE.txt. Windows Node 24.24.0 lacks O_SYNC and cannot persist worker receipts. Keep Linux checks on 24.24.0. Install NSIS and put the Linux 7z plus 7z.so under deb/usr/lib/7zip for verify.py.
 4. Keep the vendor license files in place. Run the commands from this root. The headless test uses a disposable profile, simulated key storage where needed, a loopback model and a headless Linux test process. Its test-only flags must stay out of production.
 
 ~~~sh

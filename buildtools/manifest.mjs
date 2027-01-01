@@ -17,6 +17,8 @@ for(const folder of ['src','worker','buildtools']){
 }
 console.log('Reviewed lockfiles match all 3 manifests')
 if(process.argv.includes('--check'))process.exit(0)
+const windowsPin=readFileSync('node-windows-checks','utf8').split(/\r?\n/).find(line=>line.endsWith('  win-x64/node.exe'))
+assert.equal(hash('package/bin/node.exe'),windowsPin?.split(' ')[0],'Wrong Windows runtime')
 const files={...locks}
 for(const f of ['electron/win/Founder Hub Local.exe','release/Founder-Hub-Local-Setup.exe','electron/win/resources/app.asar','package/bin/node.exe'])files[f]=hash(f)
 writeFileSync('release/manifest.json',JSON.stringify({version,files,channel:'development',windowsUpgrade:'pending',windowsRollback:'pending'},null,2)+'\n')

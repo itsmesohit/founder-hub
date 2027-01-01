@@ -6,7 +6,7 @@ Founder Hub is a local Windows desktop workspace for running multiple businesses
 
 ## Start from source on Windows 11 x64
 
-Use a disposable standard Windows account for initial testing. Keep a verified, encrypted backup before upgrading an existing workspace. Use Node.js 24.24.0 x64, npm, Git and a verified Electron 45.8.3 Windows distribution extracted to electron/win. Check its release zip against electron/SHASUMS256.txt. The optional native helper, Docker Desktop, WSL and remote review are separate components.
+Use a disposable standard Windows account for initial testing. Keep a verified, encrypted backup before upgrading an existing workspace. Use Node.js 26.15.1 x64 on Windows (verify against node-windows-checks), npm, Git and a verified Electron 45.8.3 Windows distribution extracted to electron/win. Check its release zip against electron/SHASUMS256.txt. The optional native helper, Docker Desktop, WSL and remote review are separate components.
 
 From the repository root in PowerShell, run these commands in order. Stop if any step fails.
 
