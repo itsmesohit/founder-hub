@@ -46,7 +46,7 @@ async function fixture(t,typed=1,options={}){
   await invoke(e,'finish',{job:e.run,blocked:false,report:typeof text==='string'?text:JSON.stringify(text)})
   return job.agent
  }
- const sources=async (partial=false,missing='',activity=[])=>{
+ const sources=async (partial=false,missing='',activity=[],pages=rows)=>{
   const e=await entry(),{job}=await invoke(e,'next')
   assert.equal(job.action,'research')
   const report=await runPlan(job,{business:job.business,agents:[{name:job.agent,tools:['research']}],researchOrigins:partial?[]:origins},{
@@ -56,7 +56,7 @@ async function fixture(t,typed=1,options={}){
    read:async row=>{
     activity.push(row.url)
     if(row.url===missing)throw Error('page offline')
-    return {extract:rows.find(x=>x.url===row.url).claim,engine:'HTTPS'}
+    return {extract:pages.find(x=>x.url===row.url).claim,engine:'HTTPS'}
    }
   })
   if(partial)await assert.rejects(invoke(e,'finish',{job:e.run,blocked:false,report:'PASS'}),/Incomplete research evidence/)
@@ -271,4 +271,39 @@ test('Weekly monitoring requires separate consent and a fresh receipt each time,
  await hub.advanceMissions()
  assert.equal((await f.state()).issue,'Mandate expired')
  assert.deepEqual(await hub.automaticQueue(),[])
+})
+
+test('Two approved research cycles link a changed passage to a dated controlled experiment and its outcome',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-03-07T04:00Z')})
+ const f=await fixture(t,2,{repeat:'weekly',expiresDays:25,monitor:true})
+ for(let cycle=0;cycle<2;cycle++){
+  const pages=structuredClone(rows),report=structuredClone(brief)
+  if(cycle){
+   t.mock.timers.tick(7*86400000)
+   pages[0].claim=report.findings[0].quote='Puzzle zero offers a new weekly challenge.'
+  }
+  await f.sources(false,'',[],pages);await f.model(plan);await f.model(report);await f.model(assessment)
+  await hub.advanceMissions()
+  await f.write('acceptCycle',{id:f.id})
+ }
+ const [first,second]=(await f.state()).accepted
+ assert.equal(first.opportunity,undefined)
+ assert.equal(second.opportunity.previous,rows[0].claim)
+ assert.equal(second.opportunity.site,rows[0].url)
+ const trial={proposal:second.opportunity.proposal,start:'2026-03-15',receipt:second.receipt}
+ await assert.rejects(f.write('planTrial',trial),/metrics/)
+ const csv=Array.from({length:14},(_,i)=>'2026-03-'+String(i+1).padStart(2,'0')+',USD,20,8,200,5').join('\n')
+ await f.write('metrics',{csv})
+ await assert.rejects(f.write('planTrial',{...trial,receipt:first.receipt}),/observation/)
+ const id=await f.write('planTrial',trial)
+ const read=async()=> (await f.list())[0].studio.experiments[0]
+ assert.equal((await read()).signal.receipt,second.receipt)
+ assert.equal((await read()).baseline,'2.50%')
+ t.mock.timers.tick(8*86400000)
+ await f.write('measureTrial',{id,result:{control:{visits:200,orders:5,net:2000},variant:{visits:200,orders:6,net:2100},incident:false,reference:'cohort-lab'}})
+ hub.close();hub.init(f.root)
+ await hub.captureBriefing()
+ const result=await(await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+ assert.match(result[0].summary[0].trials[0].outcome,/Observed target met/)
+ assert.equal((await read()).signal.prior,first.source)
 })

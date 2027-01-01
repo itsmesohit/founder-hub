@@ -43,3 +43,21 @@ if(process.env.FH_CHROMIUM)test('Chromium replays a local interaction and catche
  assert.equal((await reproduce(input,path)).match,false)
 })
 
+
+test('A disconnected Studio keeps the checkpoint held and another window must reclaim before explicitly resuming',()=>{
+ const job={owned:'',held:false}
+ const act=(who,operation)=>studio.handoff(job,who,operation)
+ assert.ok(act('a','take'))
+ assert.ok(!act('b','take'))
+ assert.ok(act('a','disconnect'))
+ assert.ok(job.owned)
+ job.held=true
+ assert.ok(!act('a','resume'));assert.ok(!act('b','resume'))
+ assert.ok(act('b','take'))
+ job.inputPending=true
+ assert.ok(!act('b','resume'))
+ assert.ok(!act('a','disconnect'))
+ job.inputPending=false
+ assert.ok(act('b','resume'))
+ assert.equal(job.owned,'')
+})

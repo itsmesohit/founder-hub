@@ -78,7 +78,7 @@ export async function createPortable(d:DatabaseSync,companies:Business[],file:st
    files.push({company:c.id,id:f.id,sha256:hash(raw),size:f.size,body:Buffer.from(raw).toString('base64')})
   }
   const profiles=studio(c).profiles.map(({name,parent,instructions,memory,history,entries,skills})=>({name,parent,instructions,memory,history,entries:entries?.filter(x=>x.category!=='Scratch'),skills:skills?.map(({name,body})=>({name,body}))}))
-  return {...c,log:[],members:[],studio:{profiles,experiments:studio(c).experiments,corrections:studio(c).corrections,metrics:studio(c).metrics},tasks:c.tasks.map(({candidate,...t})=>({...t,queued:t.queued?true:undefined}))}
+  return {...c,log:[],members:[],studio:{profiles,facts:studio(c).facts,experiments:studio(c).experiments,corrections:studio(c).corrections,metrics:studio(c).metrics},tasks:c.tasks.map(({candidate,...t})=>({...t,queued:t.queued?true:undefined}))}
  })
  const date=new Date().toISOString(),day=date.slice(0,10)
  const usage={day,device:deviceTotal(d,day),companies:companies.map(c=>{
@@ -120,7 +120,7 @@ export async function inspectPortable(file:string,pass:string){
  })
  if(files.size||new Set(records.map(r=>r.source)).size!==records.length)throw Error('Invalid manifest')
  for(const {copy,source} of records){
-  copy.studio={paused:true,experiments:studio(copy).experiments,corrections:studio(copy).corrections,metrics:studio(copy).metrics,runs:[],profiles:studio(copy).profiles.map(p=>({...p,secret:'',endpoint:'',model:'',format:'ChatGPT',tools:[]}))}
+  copy.studio={paused:true,facts:studio(copy).facts,experiments:studio(copy).experiments,corrections:studio(copy).corrections,metrics:studio(copy).metrics,runs:[],profiles:studio(copy).profiles.map(p=>({...p,secret:'',endpoint:'',model:'',format:'ChatGPT',tools:[]}))}
   if(archive.usage){
    const previous=archive.usage.companies.find(x=>x.id===source)
    if(!previous||archive.usage.day!==archive.date.slice(0,10))throw Error('Missing allowance record')

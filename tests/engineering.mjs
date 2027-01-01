@@ -323,3 +323,30 @@ test('A candidate pins the exact review evidence and rejects edited check result
  await writeFile(file,original)
  assert.equal((await checkCandidate(c,v)).cwd,cwd)
 })
+
+test('Reciprocal frontend and API policies pin the shared contract and hold both reviews after drift',async t=>{
+ const {c,repo,job,root}=await setup(t)
+ const api=join(root,'api')
+ await git(root,['clone','--no-local',repo.path,api])
+ const commit=async(path,version)=>{
+  await writeFile(join(path,'src/contract.json'),JSON.stringify({version}))
+  await git(path,['add','src/contract.json'])
+  await git(path,['-c','user.email=local@example.invalid','-c','user.name=Local','commit','-m','contract '+version])
+  return git(path,['rev-parse','HEAD'])
+ }
+ const file='src/contract.json'
+ repo.baseSha=await commit(repo.path,1)
+ const peer=c.repositories.api={...repo,repo:'example/api',path:api,baseSha:await commit(api,1)}
+ repo.contract={project:'api',file,peerSha:peer.baseSha}
+ peer.contract={project:'web',file,peerSha:repo.baseSha}
+ const build=async(project,steps=change)=>{
+  const next={...job,id:randomUUID(),params:{...job.params,project}}
+  await codeJob(next,c,{verify,ask:turns(...steps),checks:ok})
+  return next.candidate
+ }
+ const web=await build('web'),service=await build('api')
+ for(const v of [web,service])assert.ok((await checkCandidate(c,v)).tree)
+ await assert.rejects(build('api',[{op:'read',path:file},{op:'replace',path:file,before:'1',after:'2'},{op:'finish'}]),/contract differs/)
+ await commit(api,2)
+ for(const v of [web,service])await assert.rejects(checkCandidate(c,v),/contract base has moved/)
+})

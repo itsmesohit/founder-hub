@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {normalizeReport,researchAnswer} from '../worker/report.mjs'
 import {runPlan} from '../worker/plan.mjs'
-import {canonical,permittedIP,publicPage,readApproved} from '../worker/public-page.mjs'
+import {canonical,permittedIP,publicPage,readApproved,pageSignals} from '../worker/public-page.mjs'
 import {research,brave} from '../worker/research.mjs'
 import hub from '../app/local.cjs'
 const actor='Product & Growth'
@@ -183,4 +183,38 @@ test('Ten-site review separates syndicated passages, changed figures and missing
  assert.equal(restored[9].change,'Changed passage')
  assert.equal(restored[9].prior,prior[9].claim)
  assert.equal(restored[1].change,'Unchanged')
+})
+
+test('Page evidence flags conflicting canonicals, robots, refresh and broken sitemap hints without new requests',async()=>{
+ const url=origins[0]+'/game'
+ const input={canonical:['/wrong'],robots:['follow,NOINDEX'],sitemaps:['http://external.example'],headings:2,refresh:true}
+ assert.deepEqual(pageSignals(url,input),{canonical:'Different',robots:'Noindex',sitemap:'Check URL',headings:2,title:false,refresh:true})
+ assert.equal(pageSignals(url,{canonical:['/game','/game']}).canonical,'Invalid')
+ const fixed={canonical:['/game'],robots:['index'],sitemaps:['/sitemap.xml'],headings:1,title:true}
+ assert.deepEqual(pageSignals(url,fixed),{canonical:'Self',robots:'No noindex observed',sitemap:'Same origin',headings:1,title:true,refresh:false})
+ const {build}=await import('../src/node_modules/esbuild/lib/main.js')
+ const out=await build({entryPoints:['src/lib/research.ts'],platform:'node',bundle:true,format:'cjs',write:false})
+ const mod={};new Function('module',out.outputFiles[0].text)(mod)
+ const p={...params,target:1,region:'IN',queries:['best game','game vs puzzle','how to play','buy puzzles']}
+ let value
+ await runPlan({...job,params:p},policy,{verify,save:async x=>{value=x},search:async()=>[{url,description:'snippet'}],
+  read:async()=>({engine:'Chromium',extract:'A daily game with word puzzles and clues.',seo:pageSignals(url,fixed)})})
+ const artifact=mod.exports.checkArtifact(value,p)
+ assert.equal(artifact.rows[0].seo.canonical,'Self')
+ const groups=mod.exports.intentGroups(p,artifact.rows)
+ assert.deepEqual(groups.map(x=>x.intent),['Comparison','Information','Transaction'])
+ assert.deepEqual(groups[0].ids,[1])
+ assert.equal(groups[0].region,'IN')
+ assert.equal(groups[0].queries.length,2)
+ assert.equal(groups[0].volume,undefined)
+ value.rows[0].method='Snippet'
+ assert.throws(()=>mod.exports.checkArtifact(value,p))
+ if(process.env.FH_BROWSER_LAB==='1'){
+  const inspect=html=>readApproved({url},origins,{dynamic:false},verify,{load:async()=>Buffer.from(html)})
+  const bad=await inspect('<title></title><link rel="canonical" href="/wrong"><meta name="robots" content="noindex"><h1>One</h1><h1>Two</h1>')
+  assert.equal(bad.seo.robots,'Noindex');assert.equal(bad.seo.headings,2)
+  const good=await inspect('<title>Daily</title><link rel="canonical" href="/game"><link rel="sitemap" href="/sitemap.xml"><h1>Daily games</h1>')
+  assert.deepEqual(good.seo,pageSignals(url,fixed))
+  console.log('PAGE CHECK PASS · isolated Edge inspection before and after correction')
+ }
 })

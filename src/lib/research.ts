@@ -16,7 +16,12 @@ export const planSchema=z.object({
  .refine(p=>new Set(p.queries.map(x=>x.toLowerCase())).size===p.queries.length&&new Set(p.origins).size===p.origins.length,'Remove duplicate queries and origins')
 const ref=z.number().int().min(1).max(40)
 const query=z.number().int().min(0).max(7)
-const row=z.object({id:ref,provider:z.enum(['brave','tavily','serper','searxng','reach']).optional(),url,target:z.string().max(255),query,at:z.string().datetime(),method:z.enum(['HTTPS','Blood Browser','Chromium','Rendered offline','Snippet']),failure:z.enum(['','policy','timeout','page','redirect','limit','dynamic','budget','pending']),claim:z.string().max(400)}).strict()
+const signals=z.object({
+ canonical:z.enum(['Missing','Invalid','Self','Different']),robots:z.enum(['Noindex','No noindex observed']),
+ sitemap:z.enum(['Not declared','Same origin','Check URL']),headings:z.number().int().min(0).max(1000),
+ title:z.boolean(),refresh:z.boolean()
+}).strict()
+const row=z.object({seo:signals.optional(),id:ref,provider:z.enum(['brave','tavily','serper','searxng','reach']).optional(),url,target:z.string().max(255),query,at:z.string().datetime(),method:z.enum(['HTTPS','Blood Browser','Chromium','Rendered offline','Snippet']),failure:z.enum(['','policy','timeout','page','redirect','limit','dynamic','budget','pending']),claim:z.string().max(400)}).strict()
 export const artifactSchema=z.object({rows:z.array(row).max(40),done:z.array(query).max(8),reads:z.number().int().min(0).max(24),failure:z.enum(['','policy','provider','model','budget','no-results','partial','timeout']),draftSites:z.number().int().min(1).max(20).optional(),draft:z.string().max(48000)}).strict()
 export type Plan=z.infer<typeof planSchema>
 export type Artifact=z.infer<typeof artifactSchema>
@@ -26,6 +31,7 @@ export function checkArtifact(input:unknown,plan:Plan,old?:Artifact){
  const v=artifactSchema.parse(input)
  const valid=v.rows.every((x,i)=>{
   const u=new URL(x.url)
+  if(x.seo&&(x.failure||!['Chromium','Rendered offline'].includes(x.method)))return false
   return (!x.provider||plan.providers?.includes(x.provider))&&x.id===i+1&&v.done.includes(x.query)&&x.target===u.hostname.replace(/^www\./,'')&&
     (x.failure?!x.claim:x.method!=='Snippet'&&!!x.claim.trim()&&plan.origins.includes(u.origin)&&(x.method!=='Rendered offline'||plan.render))
  })
@@ -70,4 +76,18 @@ export function supportedBrief(raw:string,rows:Artifact['rows']){
   if(new Set(ids).size!==ids.length||!ids.every(id=>inspected.some(r=>r.id===id)))return null
   return brief
  }catch{return null}
+}
+
+export function intentGroups(plan:Plan,rows:Artifact['rows']){
+ const groups=new Map<string,{region:string,intent:string,queries:string[],ids:number[]}>()
+ for(const [i,query] of plan.queries.entries()){
+  const intent=/\b(buy|order|price|pricing|subscribe|download)\b/i.test(query)?'Transaction':
+   /\b(vs|versus|best|compare|alternative|review)\b/i.test(query)?'Comparison':
+   /\b(what|why|learn|how|guide|tutorial|rules)\b/i.test(query)?'Information':'Unclassified'
+  const group=groups.get(intent)||{region:plan.region,intent,queries:[],ids:[]}
+  group.queries.push(query)
+  group.ids.push(...rows.filter(r=>r.query===i&&!!r.claim&&!r.failure&&r.method!=='Snippet').map(r=>r.id))
+  groups.set(intent,group)
+ }
+ return [...groups.values()]
 }

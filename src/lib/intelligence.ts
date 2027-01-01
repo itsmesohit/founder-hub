@@ -1,5 +1,26 @@
 import {today,type Business,type Task} from './model'
 import {pulse} from './insights'
+import {z} from 'zod'
+export const factInput=z.object({key:z.string().trim().min(3).max(80),source:z.string().min(1).max(100),
+ passage:z.string().trim().min(8).max(600),confidence:z.enum(['Low','Medium','High']),
+ expires:z.string().date(),incident:z.string().max(100).optional()}).strict()
+export const factRecord=factInput.extend({id:z.string().min(1).max(100),version:z.number().int().positive(),
+ owner:z.string().min(1).max(120),updated:z.string().datetime(),at:z.string().datetime()})
+export type Fact=z.infer<typeof factRecord>
+export function currentFacts(c:Business,day=today()){
+ const latest=new Map<string,Fact>()
+ for(const fact of c.studio?.facts||[])latest.set(fact.key.toLowerCase(),fact)
+ return [...latest.values()].filter(f=>{
+  const t=c.tasks.find(t=>t.id===f.source)
+  return f.expires>day&&t?.status==='Done'&&!t.diagnostic&&!t.internalCycle&&t.updated===f.updated&&t.evidence.includes(f.passage)
+ })
+}
+export function lessons(c:Business,query:string){
+ if(!query.trim())return []
+ const ids=new Set(findRelated(c,query).filter(x=>x.label==='Failure').map(x=>x.task!.id))
+ return currentFacts(c).filter(f=>f.incident&&ids.has(f.incident))
+}
+
 export type VectorRow={id:string,tokens:number[],label:string}
 export type Observation={source:'Analytics'|'Search Console'|'AdSense',start:string,end:string,values:{name:string,value:string}[],at:string}
 const groups=['revenue sales income earnings paisa proceeds turnover','cost spend spending expense expenses expenditure','visits traffic sessions audience visitors','growth acquisition marketing campaign advertising','failed failure error bug incident regression blocked','verification tests testing checks qa verify','clients customers buyers users','pricing price prices payment billing','search seo organic ranking keyword keywords','deploy deployment release rollout','privacy permissions consent authorization']
@@ -34,10 +55,25 @@ export function findRelated(c:Business,text:string){
  const tasks=new Map(c.tasks.filter(eligible).map(t=>[t.id,t]))
  return (c.studio?.index??indexCompany(c)).map(row=>({task:tasks.get(row.id),label:row.label,score:q.size?row.tokens.filter(t=>q.has(t)).length/Math.sqrt(q.size*(row.tokens.length||1)):1})).filter(x=>x.task&&x.score>0).sort((a,b)=>b.score-a.score).slice(0,15)
 }
+export function feedbackGroups(raw:string){
+ const unique=new Map<string,{line:number,example:string}>()
+ raw.slice(0,50000).split(/\r?\n/).slice(0,500).forEach((line,i)=>{
+  const sample=line.normalize('NFKC').trim().replace(/\s+/g,' ')
+  if(!sample||unique.has(sample.toLowerCase()))return
+  const example=sample.slice(0,1000).replace(/https?:\/\/\S+|\S+@\S+|(?:\+?\d[\d ()-]{5,}\d)|@\w+/gi,'[redacted]').slice(0,160)
+  unique.set(sample.toLowerCase(),{line:i+1,example})
+ })
+ const lines=[...unique.values()]
+ const groups=[['Reliability',/data loss|lost data|locked out|crash|error|broken|bug|fail|slow|hang|stuck/i],['Pricing',/charged twice|duplicate charge|price|expensive|cheap|paid|bill|refund/i],['Usability',/difficult|confus|hard|unclear|cannot find|can.t find/i],['Request',/please|would like|feature|wish|add /i],['Positive',/love|good|helpful|great|thank/i]] as const
+ return {total:lines.length,groups:groups.map(([tag,rx])=>{
+  const items=lines.filter(x=>rx.test(x.example))
+  const severity=items.some(x=>/data loss|lost (?:data|money)|charged twice|duplicate charge|crash|locked out/i.test(x.example))?'Urgent':tag==='Positive'||tag==='Request'?'Normal':'Review'
+  return {tag,severity,count:items.length,examples:items.slice(0,3)}
+ }).filter(g=>g.count).sort((a,b)=>Number(b.severity==='Urgent')-Number(a.severity==='Urgent')||b.count-a.count)}
+}
 export function feedbackSummary(raw:string){
- const lines=raw.split(/\r?\n/).filter(x=>x.trim()).slice(0,500)
- const groups=[['Reliability',/crash|error|broken|bug|fail|slow|hang|stuck/i],['Pricing',/price|expensive|cheap|paid|bill|refund/i],['Usability',/difficult|confus|hard|unclear|cannot find|can.t find/i],['Request',/please|would like|feature|wish|add /i],['Positive',/love|good|helpful|great|thank/i]] as const
- return lines.length+' comments · '+groups.map(([tag,rx])=>tag+' '+lines.filter(x=>rx.test(x)).length).join(' · ')
+ const result=feedbackGroups(raw)
+ return result.total+' unique comments · '+result.groups.map(g=>g.tag+' '+g.count).join(' · ')
 }
 export function graph(c:Business){
  const edges:{from:string,to:string,kind:string}[]=[]
@@ -47,6 +83,14 @@ export function graph(c:Business){
   for(const host of new Set(t.research?.artifact.rows.filter(r=>r.claim).map(r=>r.target)))edges.push({from:t.id,to:host,kind:'cites'})
   if(t.candidate)edges.push({from:t.id,to:t.candidate.repo,kind:'changed'})
   if(t.status==='Blocked')counts.set(t.assignee,(counts.get(t.assignee)||0)+1)
+ }
+ for(const trial of c.studio?.experiments||[]){
+  if(trial.signal)edges.push({from:trial.signal.source,to:trial.id,kind:'informed experiment'})
+  if(trial.result)edges.push({from:trial.id,to:trial.result.reference,kind:'measured by'})
+ }
+ for(const fact of currentFacts(c)){
+  edges.push({from:fact.id,to:fact.source,kind:'quotes'})
+  if(fact.incident)edges.push({from:fact.incident,to:fact.id,kind:'reviewed remedy'})
  }
  const suggestions=[...counts].map(([name,n])=>name+' · '+n+' blocked. Add a readiness check for prerequisites, evidence and recovery to this role’s skills.')
  return {edges,suggestions}

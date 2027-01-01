@@ -1,5 +1,5 @@
 import {createHash} from 'node:crypto'
-import {planSchema,supportedBrief,type Plan} from './research'
+import {planSchema,sourceReview,supportedBrief,type Plan} from './research'
 import {directorBrief} from './intelligence'
 import {pulse} from './insights'
 import {z} from 'zod'
@@ -24,7 +24,7 @@ export function diagnosis(t:Task){
  if(/source|evidence|site|research/i.test(msg))return 'Missing evidence. Inspect the sources and allowed origins before resuming.'
  return 'The worker could not confirm the result. Inspect the blocked assignment and its logs.'
 }
-export type Mission=z.infer<typeof missionSchema>&{accepted?:{round:number,source:string,review:string,receipt:string,at:number}[],unknown?:string,receipt?:string,id:string,source:string,history:string[],prior:string,signature:string,expires:number,next:number,used:number,round:number,phase:'plan'|'work'|'review'|'decision'|'sleep'|'stopped',plan:string,review:string,steps:Step[],issue:string,repaired:boolean}
+export type Mission=z.infer<typeof missionSchema>&{accepted?:{opportunity?:import('./insights').Signal,round:number,source:string,review:string,receipt:string,at:number}[],unknown?:string,receipt?:string,id:string,source:string,history:string[],prior:string,signature:string,expires:number,next:number,used:number,round:number,phase:'plan'|'work'|'review'|'decision'|'sleep'|'stopped',plan:string,review:string,steps:Step[],issue:string,repaired:boolean}
 // The manager may confirm only this dependency chain. Inputs and authority stay local.
 const chain=z.object({version:z.literal(1),steps:z.tuple([
  z.object({tool:z.literal('publicResearch'),after:z.literal(0)}).strict(),
@@ -165,7 +165,21 @@ export function mission(c:Business,op:string,input:any,h:Handlers){
     }else h.accept(t.id)
    }
   }
-  if(m.monitor)(m.accepted??=[]).push({round:m.round,source:m.source,review:m.review,receipt:m.receipt!,at:now})
+  if(m.monitor){
+   const prior=m.accepted?.at(-1)
+   const before=find(prior?.source)?.research?.artifact.rows
+   const rows=find(m.source)?.research?.artifact.rows||[]
+   const brief=supportedBrief(find(m.steps[0]?.id)?.evidence||'',rows)
+   const changed=brief&&before&&sourceReview(rows,before).find(({row,duplicates,possibleConflicts,change})=>
+    brief.proposal.ids.includes(row.id)&&change==='Changed passage'&&!duplicates.length&&!possibleConflicts.length)
+   const opportunity=changed&&brief&&prior?{
+    receipt:m.receipt!,prior:prior.source,source:m.source,site:changed.row.url,at:changed.row.at,region:m.research!.region,
+    previous:changed.prior!,passage:changed.row.claim,proposal:brief.proposal.test,unknown:brief.unknowns[0],
+    expires:Math.min(m.expires,Date.parse(changed.row.at)+7*86400000)
+   }:undefined
+   const accepted=m.accepted??=[]
+   accepted.push({round:m.round,source:m.source,review:m.review,receipt:m.receipt!,at:now,opportunity})
+  }
   m.prior=m.review
   h.log(automatic?'Internal cycle finished · no external approval':'Founder accepted this cycle',m.id)
   if(m.repeat==='once')return stop(automatic?'Internal review passed':'Completed')

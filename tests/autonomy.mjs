@@ -609,6 +609,8 @@ test('Seven simulated IST days keep eight companies running through one outage a
  }
  const days=await(await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
  assert.equal(days.length,7)
+ assert.deepEqual(days[0].summary[1].allowance,{utc:'2026-01-07',used:3,reserved:0,remaining:247})
+ assert.equal(days.find(d=>d.summary[0].paused).summary[0].allowance.used,0)
  assert.equal(days.filter(d=>d.summary[0].paused).length,1)
  assert.ok(days.every(d=>d.summary.every(c=>c.goals.every(g=>g.owner&&g.next&&g.reviewAt))))
 })

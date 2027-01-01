@@ -1,8 +1,8 @@
-import {dailyReport,documentation,findRelated,graph,feedbackSummary,observationText} from '@/lib/intelligence'
+import {feedbackGroups,currentFacts,lessons,dailyReport,documentation,findRelated,graph,feedbackSummary,observationText} from '@/lib/intelligence'
 import React,{useState} from 'react'
 import {agents,canDraft,studio} from '@/lib/agents'
-import {sourceReview,supportedBrief} from '@/lib/research'
-import {pulse,weeklyExperiment,trialStatus} from '@/lib/insights'
+import {sourceReview,supportedBrief,intentGroups} from '@/lib/research'
+import {marketSignals,pulse,weeklyExperiment,trialStatus} from '@/lib/insights'
 import type {Business} from '@/lib/model'
 type Props={items:Business[],query:string,open:(c:Business,id:string)=>void,send:(c:Business,op:string,payload:any)=>Promise<void>}
 const when=(at:number)=>new Date(at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' IST'
@@ -13,6 +13,9 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
  const [message,say]=useState(''),[busy,wait]=useState(false)
  const [term,search]=useState(''),[raw,feedback]=useState('')
  const score=pulse(c),experiment=weeklyExperiment(c)
+ const [signalId,selectSignal]=useState('')
+ const signals=marketSignals(c),signal=signals.find(x=>x.receipt===signalId)
+ const comments=React.useRef<HTMLTextAreaElement>(null)
  const run=async(op:string,payload:any,ok:string)=>{
   if(busy)return false
   wait(true);say('')
@@ -24,11 +27,14 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
   e.preventDefault()
   const form=e.currentTarget,data=new FormData(form)
   const lines=(name:string)=>String(data.get(name)||'').split('\n').map(x=>x.trim()).filter(Boolean)
-  const plan=research?{kind:'plan',...(data.has('providers')?{providers:data.getAll('providers')}:{}),queries:lines('queries'),origins:lines('origins'),target:Number(data.get('target')),region:'ALL',limit:5,cap:12,render:false,assisted:false,modelQueries:false,retain:true,grant:true,resume:false}:undefined
+  const plan=research?{kind:'plan',...(data.has('providers')?{providers:data.getAll('providers')}:{}),queries:lines('queries'),origins:lines('origins'),target:Number(data.get('target')),region:String(data.get('region')||'ALL').toUpperCase(),limit:5,cap:12,render:false,assisted:false,modelQueries:false,retain:true,grant:true,resume:false}:undefined
   const done=await run('mission',{...(data.has('typed')?{...(data.has('monitor')?{monitor:true}:{}),ranked:data.has('ranked'),typed:data.has('quotesOnly')?1:2}:{}),manager,reviewer,goal,delegation:data.has('delegate'),director:data.has('director'),inputs:data.getAll('inputs'),budget:Number(data.get('budget')),repeat:data.get('repeat'),expiresDays:Number(data.get('days')),team:data.getAll('team'),includeMetrics:data.has('metrics'),autopilot:data.has('auto'),research:plan,authorize:data.has('authorize')},'Goal saved. Follow assignments in Agent logs.')
   if(done){form.reset();describe('');enable(false);form.closest('details')?.removeAttribute('open')}
  }
  const goals=s.missions||[]
+ const [source,selectSource]=useState('')
+ const eligibleFacts=c.tasks.filter(t=>t.status==='Done'&&!t.internalCycle&&!t.diagnostic&&t.evidence.trim().length>=8)
+ const factTask=eligibleFacts.find(t=>t.id===source)
  const previous=goals.find(m=>m.typed&&m.receipt&&m.phase==='stopped'&&m.issue==='Completed'&&m.expires>Date.now())
  return <article className="opcard">
   <div className="subhead"><h2>{c.name}</h2><span className="tag">{s.paused||c.stage==='Paused'?'Paused':goals.filter(m=>m.phase!=='stopped').length+' active goals'}</span></div>
@@ -59,6 +65,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
  {['searxng','brave','serper','tavily','reach'].map(k=><label key={k} className="tick"><input type="checkbox" name="providers" value={k} />{k==='reach'?'Agent Reach · local bridge':k}</label>)}</fieldset>
      <label>Public queries, one per line, up to 8<textarea name="queries" required rows={2}/></label>
      <label>Approved origins, one per line, up to 24<textarea name="origins" required rows={2} placeholder="https://example.org"/></label>
+     <label>Country code for queries · two letters or ALL<input name="region" defaultValue="ALL" required pattern="[A-Za-z]{2}|ALL" maxLength={3}/></label>
      <label>Minimum distinct sites<input name="target" type="number" min={1} max={12} defaultValue={1} required/></label></fieldset>}
     <label className="tick"><input type="checkbox" name="delegate"/>Allow each specialist one extra handoff to another selected role within the job budget</label>
     <label className="tick"><input type="checkbox" name="auto"/>Finish internal work automatically when the independent reviewer returns PASS</label>
@@ -87,6 +94,27 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
   <details><summary>Knowledge and lessons</summary>
     <label>Find related work<input type="search" value={term} onChange={e=>search(e.target.value)} placeholder="Traffic, failed tests, costs…"/></label>
     {findRelated(c,term).slice(0,6).map(r=><button className="taskRow" key={r.task!.id} onClick={()=>open(c,r.task!.id)}>{r.task!.title} · {r.label}</button>)}
+    {lessons(c,term).map(f=><button key={f.id} className="taskRow" onClick={()=>open(c,f.source)}>Prior remedy · {f.passage} · Check applicability</button>)}
+    <details><summary>Company facts · {currentFacts(c).length} current</summary>
+     <p>Only cited passages from approved work qualify. Saving the same name adds a revision. Previous versions stay in the local history. Facts do not grant permissions.</p>
+     {currentFacts(c).map(f=><button key={f.id} className="taskRow" onClick={()=>open(c,f.source)}><span>{f.key} · v{f.version} · {f.passage}<small>{f.confidence} confidence · {f.owner} · expires {f.expires}</small></span></button>)}
+     {!!s.facts?.length&&<details><summary>Revision history</summary>{[...s.facts].reverse().map(f=><p key={f.id+':'+f.version}>{f.key} · v{f.version} · {f.passage} · {f.confidence} · {f.owner} · {f.source} · {f.expires}</p>)}</details>}
+     {!!eligibleFacts.length&&<form className="form" onSubmit={async e=>{
+      e.preventDefault()
+      const form=e.currentTarget,data=new FormData(form)
+      if(!data.get('incident'))data.delete('incident')
+      if(await run('recordFact',Object.fromEntries(data),'Cited fact recorded')){form.reset();selectSource('')}
+     }}>
+      <label>Fact name<input name="key" minLength={3} maxLength={80} required/></label>
+      <label>Approved outcome<select name="source" required value={source} onChange={e=>selectSource(e.target.value)}><option value="">Select a source</option>{eligibleFacts.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
+      {factTask&&<pre className="pre">{factTask.evidence}</pre>}
+      <label>Exact supporting passage<textarea name="passage" minLength={8} maxLength={600} required/></label>
+      <label>Confidence<select name="confidence">{['Low','Medium','High'].map(x=><option key={x}>{x}</option>)}</select></label>
+      <label>Expires on<input type="date" name="expires" required/></label>
+      <label>Optional blocker this remedy addresses<select name="incident"><option value="">None</option>{c.tasks.filter(t=>t.status==='Blocked'&&!t.diagnostic&&!t.internalCycle).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
+      <button className="secondary" disabled={busy}>Record passage</button>
+     </form>}
+    </details>
     <details><summary>Relationships</summary>{graph(c).edges.slice(0,90).map((edge,i)=><p key={i}>{edge.from} → {edge.kind} → {c.tasks.find(t=>t.id===edge.to)?.title||edge.to}</p>)}</details>
     <details><summary>Current business notes</summary><pre className="pre">{documentation(c)}</pre></details>
    </details>
@@ -106,10 +134,16 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
      <select name="role">{roles.map(r=><option key={r}>{r}</option>)}</select><label><input type="checkbox" name="allow" required/> Authorize model draft</label><button className="secondary" disabled={busy}>Draft reply</button></form>}
      {m.reply&&<p>{m.reply}{m.receipt&&<small> · Provider receipt {m.receipt}</small>}</p>}</section>)}
     </details>
-   <details><summary>Feedback themes</summary><label>One comment per line. Local analysis only.<textarea rows={4} maxLength={50000} value={raw} onChange={e=>feedback(e.target.value)}/></label><p>{feedbackSummary(raw)}</p><small>Keyword counts can overlap. The original text stays in this view.</small></details>
+   <details><summary>Feedback themes</summary><label>One comment per line. Local analysis only.<textarea ref={comments} rows={4} maxLength={50000} value={raw} onChange={e=>feedback(e.target.value)}/></label><p>{feedbackSummary(raw)}</p><small>First 500 lines. Themes may overlap. Contact masking is approximate. Text stays on this screen.</small>
+    {feedbackGroups(raw).groups.map(g=><details key={g.tag}><summary>{g.severity} · {g.tag} · {g.count}</summary>
+     {g.examples.map(x=><button key={x.line} className="taskRow" onClick={()=>{
+      const offset=raw.split('\n').slice(0,x.line-1).reduce((n,line)=>n+line.length+1,0)
+      comments.current?.focus();comments.current?.setSelectionRange(offset,offset+raw.split('\n')[x.line-1].length)
+     }}>Line {x.line} · {x.example}</button>)}</details>)}</details>
    <details><summary>Business metrics · {s.metrics?.length||0} days</summary>
    {s.experiments?.map(trial=><details key={trial.id}>
     <summary>{trial.start} · {trialStatus(trial)}</summary>
+    {trial.signal&&<button className="taskRow" onClick={()=>open(c,trial.signal!.source)}>Source change · {trial.signal.site} · {trial.signal.at}</button>}
     <p>{trial.proposal} · {trial.owner} · {trial.start} to {trial.end}</p>
     <p>Baseline {trial.baseline} · {trial.expected} vs control</p><small>{trial.stop}</small>
     {trial.result?<section><p>Source · {trial.result.reference} · recorded {trial.recorded}</p>
@@ -132,10 +166,15 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     </form>}
    </details>)}
    {experiment&&!s.experiments?.some(t=>t.end>=experiment.start)?<section><strong>Experiment draft · {experiment.owner}</strong>
-    <p>{experiment.proposal}</p><p>{experiment.start} to {experiment.end} · Baseline {experiment.baseline} · {experiment.expected}</p>
+    {!!signals.length&&<label>Optional competitor observation<select value={signalId} onChange={e=>selectSignal(e.target.value)}>
+     <option value="">No linked observation</option>
+     {signals.map(v=><option key={v.receipt} value={v.receipt}>{v.site} · {v.region} · {v.at.slice(0,10)}</option>)}</select></label>}
+    {signal&&<section><p>Prior passage · {signal.previous}</p><p>New passage · {signal.passage}</p>
+     <p>Unknown · {signal.unknown} · Use before {when(signal.expires)}</p><p>Effect on this company is unmeasured. Review the suggested test against the orders-per-visit target.</p></section>}
+    <p>{experiment.start} to {experiment.end} · Baseline {experiment.baseline} · {experiment.expected}</p>
     <small>Stop for tracking errors, duplicate orders or lower net income per visit than the control. Saving records a plan only.</small>
-    <form className="form" onSubmit={e=>{e.preventDefault();void run('planTrial',{proposal:new FormData(e.currentTarget).get('proposal'),start:experiment.start},'Baseline saved')}}>
-     <label>Hypothesis and test<textarea required name="proposal" minLength={5} maxLength={500} defaultValue={experiment.proposal}/></label>
+    <form className="form" onSubmit={e=>{e.preventDefault();void run('planTrial',{receipt:signalId||undefined,proposal:new FormData(e.currentTarget).get('proposal'),start:experiment.start},'Baseline saved')}}>
+     <label>Hypothesis and test<textarea required name="proposal" minLength={5} key={signalId} maxLength={500} defaultValue={signal?.proposal||experiment.proposal}/></label>
      <button disabled={busy} className="secondary">Save experiment plan</button></form>
     </section>:experiment?null:<small>Experiment pending · Supply 14 complete days with traffic in both weeks for an active company.</small>}
    {!!s.corrections?.length&&<details><summary>Previous daily values · {s.corrections.length}</summary>
@@ -176,6 +215,10 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
      const brief=m.typed===2&&m.receipt?supportedBrief(c.tasks.find(t=>t.id===m.steps[0]?.id)?.evidence||'',rows):null
      return <details open={m.phase==='decision'}><summary>{review.length} of {m.research?.target} sites inspected</summary>
       <p>Traffic and demand are unknown. Repeated text may be syndicated. Compare flagged figures before relying on them.</p>
+      {m.research&&<details><summary>Search intent · {m.research.region}</summary>
+       <p>Estimated from query wording. Search volume remains unknown.</p>
+       {intentGroups(m.research,rows).map(g=><p key={g.intent}>{g.intent} · {g.queries.join(' / ')} · Inspected sources {g.ids.join(', ')||'none'}</p>)}
+      </details>}
       {brief&&<section aria-label="Cited findings">
        <h4>Findings for founder review</h4>
        {brief.findings.map(f=>{
@@ -190,6 +233,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
       {review.map(({row:r,duplicates,possibleConflicts,change,prior:old})=><details key={r.id}>
        <summary>[{r.id}] {r.target} · {change}{duplicates.length?' · Repeated text':''}{possibleConflicts.length?' · Check figures':''}</summary>
        <p>{r.url} · {r.method} · {r.at}</p><blockquote>{r.claim}</blockquote>
+       {r.seo?<p>Page checks · Canonical {r.seo.canonical} · {r.seo.robots} · {r.seo.headings} H1 headings · Title {r.seo.title?'present':'missing'} · Sitemap link {r.seo.sitemap}{r.seo.refresh?' · Meta refresh detected':''}. Page markup only. Index status and the linked sitemap are unverified.</p>:<small>Page metadata unavailable</small>}
        {change==='Changed passage'&&<p>Prior passage · {old}</p>}
        {!!duplicates.length&&<p>Same text as sources {duplicates.join(', ')}</p>}
        {!!possibleConflicts.length&&<p>Similar text with different figures in sources {possibleConflicts.join(', ')}</p>}
@@ -214,6 +258,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
  </article>
 }
 type Briefing={day:string,at:string,summary:{id:string,name:string,metrics:string,paused:boolean,
+ allowance?:{utc:string,used:number,reserved:number,remaining:number},
  exceptions?:{id:string,owner:string,reason:string,due:string}[],trials?:{id:string,owner:string,end:string,outcome:string}[],
  capacity?:{week:string,waiting:number,active:number,limit:number,roles:{name:string,open:number,blocked:number}[]},sources:{name:string,at:string,end:string}[],goals:{id:string,owner:string,phase:string,receipt:boolean,unknown:boolean,jobs:number,next:string,reviewAt?:string}[]}[]}
 function BriefingArchive(){
@@ -234,6 +279,7 @@ function BriefingArchive(){
   {days.map(d=><details key={d.day}><summary>{d.day} · {d.summary.length} companies</summary>
    <small>Captured {when(Date.parse(d.at))}</small>
    {d.summary.map(c=><section key={c.id}><strong>{c.name}{c.paused?' · Paused':''}</strong><p>{c.metrics}</p>
+    {c.allowance&&<small>Company requests · {c.allowance.utc} UTC · {c.allowance.used} consumed · {c.allowance.reserved} reserved · {c.allowance.remaining} remaining · Provider charges unknown</small>}
     {c.capacity&&<details><summary>Weekly resource review · {c.capacity.week}</summary>
      <p>{c.capacity.active} running · {c.capacity.waiting} waiting · {c.capacity.limit} model requests allowed per day</p>
      {c.capacity.roles.map(r=><p key={r.name}>{r.name} · {r.open} open · {r.blocked} blocked</p>)}

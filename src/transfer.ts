@@ -1,3 +1,4 @@
+import {factRecord} from './lib/intelligence'
 import {ledger,experimentRecord,correction} from './lib/insights'
 import {z} from 'zod'
 import {memories} from './lib/role-memory'
@@ -17,7 +18,7 @@ const business=z.object({
  files:z.array(file),
  log:z.array(z.object({time:when,by:text,what:text,ref:text})),
  tasks:z.array(z.object({recovered:z.object({text:z.string().max(17500),at:text,run:text}).optional(),decision:z.object({operation:text,where:text,cost:text,expires:text,identity:text}).optional(),fileReads:z.array(z.object({file:text,run:text,digest:z.string().regex(/^[a-f0-9]{64}$/),time:text})).max(12).optional(),planStep:z.object({kind:z.enum(['draft','manual','review']),check:text,evidence:text}).optional(),research:z.object({agent:text,run:text,plan:planSchema,artifact:artifactSchema}).optional(),id,title:text,details:text,assignee:text,due:text,priority:z.enum(priorities),status:z.enum(statuses),depends:text,idea:text,created:when,updated:when,evidence:text,reason:text,author:text,by:text,requestType:z.enum(['clarification','approval']).optional(),attachments:z.array(id).max(12).optional(),answers:z.array(z.object({question:text,answer:text,by:text,when:when})).optional(),queued:z.unknown().optional()})),
- studio:z.object({metrics:ledger.optional(),experiments:z.array(experimentRecord).max(260).optional(),corrections:z.array(correction).max(3650).optional(),profiles:z.array(person).min(1).max(32)})
+ studio:z.object({facts:z.array(factRecord).max(500).optional(),metrics:ledger.optional(),experiments:z.array(experimentRecord).max(260).optional(),corrections:z.array(correction).max(3650).optional(),profiles:z.array(person).min(1).max(32)})
 })
 export async function prepareCopy(input:unknown,getFile:(company:string,file:string)=>Promise<Uint8Array>){
  const {companies}=z.object({owner:z.literal(true),companies:z.array(business).min(1).max(100)}).parse(input)
@@ -38,7 +39,7 @@ export async function prepareCopy(input:unknown,getFile:(company:string,file:str
    if(!profiles.some(p=>p.name===t.assignee))t.assignee='Founder'
    return t
   })
-  const copy:Business={...c,name:('Copy · '+c.name).slice(0,45),id:crypto.randomUUID(),rev:0,stage:'Paused',members:[],tasks,studio:{profiles,experiments:c.studio.experiments,corrections:c.studio.corrections,runs:[],paused:true,...(c.studio.metrics?{metrics:c.studio.metrics}:{})}}
+  const copy:Business={...c,name:('Copy · '+c.name).slice(0,45),id:crypto.randomUUID(),rev:0,stage:'Paused',members:[],tasks,studio:{profiles,facts:c.studio.facts,experiments:c.studio.experiments,corrections:c.studio.corrections,runs:[],paused:true,...(c.studio.metrics?{metrics:c.studio.metrics}:{})}}
   copy.log=[]
   copy.log.unshift({by:'Local import',what:'Created a paused copy. Check memory, model, permissions and task history before resuming.',time:new Date().toISOString(),ref:''})
   result.push({source,copy,files})

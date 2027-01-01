@@ -1,4 +1,5 @@
-import {metrics,weeklyExperiment,outcome} from './insights'
+import {metrics,weeklyExperiment,outcome,marketSignals} from './insights'
+import {factInput} from './intelligence'
 import {mission,belongs} from './missions'
 import {createHash} from 'node:crypto'
 import {canDraft,apiClaw,oldStarter,channels,canNotify,currentNotice,isAgent,agents,studio,formats,operations,runFor,reviewerFor,type Action,type Run,type Profile} from './agents'
@@ -140,15 +141,35 @@ export function apply(c:Business,op:string,p:any,a:Actor){
    return t.id
  }
  switch(op){
+ case 'recordFact':{
+  admin()
+  const s=c.studio??=studio(c),records=s.facts??=[]
+  const input=factInput.parse(p),t=find(input.source)
+  requireIt(t.status==='Done'&&!t.internalCycle&&!t.diagnostic&&t.evidence.includes(input.passage),'Select an exact passage from an approved outcome')
+  requireIt(input.expires>today()&&records.length<500,'Set a future expiry or archive older facts')
+  if(input.incident){
+   const failure=find(input.incident)
+   requireIt(failure.status==='Blocked'&&!failure.diagnostic&&!failure.internalCycle,'Choose an eligible blocker from this business')
+  }
+  const prior=records.filter(x=>x.key.toLowerCase()===input.key.toLowerCase()).at(-1)
+  requireIt(!prior||prior.passage!==input.passage||prior.source!==input.source||prior.updated!==t.updated||
+   prior.expires!==input.expires||prior.confidence!==input.confidence||prior.incident!==input.incident,'This revision is already recorded')
+  const fact={...input,id:prior?.id||uid(),version:(prior?.version??0)+1,owner:t.assignee||'Founder',updated:t.updated,at:now()}
+  records.push(fact)
+  log('Recorded cited fact revision '+fact.version,fact.id)
+  return fact.id
+ }
  case 'planTrial':{
   admin()
-  const input=z.object({proposal:z.string().trim().min(5).max(500),start:z.string().date()}).strict().parse(p)
+  const input=z.object({receipt:z.string().optional(),proposal:z.string().trim().min(5).max(500),start:z.string().date()}).strict().parse(p)
   const s=c.studio??=studio(c),draft=weeklyExperiment(c),list=s.experiments??=[]
   requireIt(draft&&input.start===draft.start,'Refresh the baseline and check fourteen days of metrics')
   requireIt(list.length<260&&!list.some(r=>r.end>=draft.start),'An experiment already covers this week or the register is full')
+  const signal=input.receipt===undefined?undefined:marketSignals(c).find(x=>x.receipt===input.receipt)
+  requireIt(input.receipt===undefined||signal,'The linked observation expired, changed or was already used')
   const baselineRows=s.metrics!.filter(x=>x.day<draft.start).sort((a,b)=>b.day.localeCompare(a.day)).slice(0,7)
   const id=uid()
-  list.unshift({...draft,id,baselineRows,proposal:input.proposal,stop:'Stop on tracking problems, duplicate orders or lower net income per visit than control.'})
+  list.unshift({...draft,id,signal,baselineRows,proposal:input.proposal,stop:'Stop on tracking problems, duplicate orders or lower net income per visit than control.'})
   log('Recorded experiment baseline',id)
   return id
  }

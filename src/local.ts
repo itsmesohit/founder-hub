@@ -106,6 +106,11 @@ export function captureBriefing(at=Date.now()){
    }))
    const trials=(s.experiments||[]).filter(t=>!t.result||t.recorded&&Date.parse(t.recorded)>at-7*86400000)
     .map(t=>({id:t.id,owner:t.owner,end:t.end,outcome:trialStatus(t,day)}))
+   const utc=new Date(at).toISOString().slice(0,10)
+   const carried=s.carry?.day===utc?s.carry.tasks.reduce((sum,r)=>sum+r.used,0):0
+   const used=Number(d.prepare('SELECT sum(attempts) n FROM model_attempts WHERE business=? AND day=?').get(c.id,utc)!.n)+carried
+   const reserved=Number(d.prepare('SELECT count(*) n FROM checked_claims WHERE business=? AND day=? AND reserved=1').get(c.id,utc)!.n)
+   const allowance={utc,used,reserved,remaining:Math.max(0,(s.dailyLimit??250)-used-reserved)}
    const capacity=weekly?{
     week:monday,waiting:s.runs.filter(r=>!r.started).length,active:s.runs.filter(r=>r.started).length,
     limit:s.dailyLimit??250,roles:s.profiles.map(p=>({name:p.name,open:live.filter(t=>t.assignee===p.name).length,
@@ -121,7 +126,7 @@ export function captureBriefing(at=Date.now()){
      m.phase==='stopped'?m.issue==='Completed'||m.issue==='Internal review passed'?'Closed':'Inspect blocker':
      m.phase==='sleep'?'Wait for schedule':'Check next assignment'
    }})
-   return {id:c.id,name:c.name,exceptions,trials,capacity,paused:c.stage==='Paused'||!!s.paused,metrics:score.summary,
+   return {id:c.id,name:c.name,allowance,exceptions,trials,capacity,paused:c.stage==='Paused'||!!s.paused,metrics:score.summary,
     sources:(s.observations||[]).map(x=>({name:x.source,at:x.at,end:x.end})),goals}
   })
   const result=await transaction(async()=>{

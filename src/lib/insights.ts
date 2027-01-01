@@ -87,7 +87,27 @@ export function weeklyExperiment(c:Business,day=today()){
 // Company-wide trends alone cannot measure a controlled trial. Keep both cohort counts.
 const arm=z.object({visits:count.positive(),orders:count,net:z.number().int().min(-99999999999).max(99999999999)}).strict()
 export const outcome=z.object({control:arm,variant:arm,reference:z.string().trim().min(3).max(200),incident:z.boolean()}).strict()
+export const signal=z.object({
+ receipt:z.string().regex(/^[a-f0-9]{64}$/),prior:z.string().max(100),source:z.string().max(100),
+ site:z.string().max(580),at:z.string().datetime(),region:z.string().max(3),
+ previous:z.string().max(400),passage:z.string().max(400),proposal:z.string().max(280),
+ unknown:z.string().max(280),expires:z.number().int()
+})
+export type Signal=z.infer<typeof signal>
+export function marketSignals(c:Business,at=Date.now()){
+ const s=studio(c)
+ if(s.paused||s.checkedDisabled||c.stage==='Paused')return []
+ const live=(id:string,url:string,text:string)=>c.tasks.some(t=>t.id===id&&t.status==='Done'&&
+  t.research?.artifact.rows.some(r=>r.url===url&&r.claim===text&&!r.failure&&r.method!=='Snippet'))
+ return (s.missions||[]).flatMap(m=>{
+  const entry=m.accepted?.at(-1),v=entry?.opportunity
+  if(!v||m.phase==='stopped'||v.receipt!==entry?.receipt||v.expires<=at||Date.parse(v.at)>at||
+   !live(v.source,v.site,v.passage)||!live(v.prior,v.site,v.previous)||s.experiments?.some(t=>t.signal?.receipt===v.receipt))return []
+  return [v]
+ })
+}
 export const experimentRecord=z.object({
+ signal:signal.optional(),
  id:z.string().min(1).max(100),owner:z.string().max(100),start:date,end:date,baseline:z.string().max(50),
  proposal:z.string().min(5).max(500),expected:z.string().max(180),stop:z.string().max(220),
  baselineRows:z.array(metricRow).length(7),result:outcome.optional(),recorded:z.string().datetime().optional()

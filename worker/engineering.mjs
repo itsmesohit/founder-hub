@@ -67,10 +67,29 @@ function policyHash(r){
  const fields=[r.repo,r.base,r.path,r.imageId,r.checks,r.paths]
  // Preserve compatibility for original candidates when all new gates are absent.
  if(r.baseSha)fields.push(r.baseSha)
+ if(r.contract)fields.push({contract:r.contract})
  if(r.maintenance||r.testRules||r.requireReview||r.reviewers){
   fields.push({maintenance:r.maintenance,testRules:r.testRules,requireReview:r.requireReview,reviewers:r.reviewers})
  }
  return digest(JSON.stringify(fields))
+}
+// Operator-defined reciprocal mapping. Compare Git object IDs without opening either working file.
+async function checkContract(c,project,agent,repo,cwd,revision){
+ const binding=repo.contract
+ if(!binding)return
+ const peer=policyFor(c,binding.project,agent,'code'),other=peer.contract
+ insist(binding.project!==project&&peer.repo!==repo.repo&&other?.project===project&&
+  sha.test(repo.baseSha)&&sha.test(peer.baseSha)&&binding.peerSha===peer.baseSha&&other.peerSha===repo.baseSha&&
+  allowed(binding.file,repo)&&allowed(other.file,peer),'Pin both projects and allow the two contract files.')
+ const blob=async(path,rev,file)=>{
+  const record=await git(path,['ls-tree',rev,'--',file])
+  const match=/^100644 blob ([a-f0-9]{40})\t/.exec(record)
+  insist(match,'Only tracked regular contract files are supported.')
+  return match[1]
+ }
+ for(const item of [peer,repo])insist(await git(item.path,['rev-parse','refs/heads/'+item.base])===item.baseSha,'Linked contract base has moved. Review both projects.')
+ const local=await blob(cwd,revision,binding.file),remote=await blob(peer.path,peer.baseSha,other.file)
+ insist(local===remote,'Linked contract differs. Hold both reviews and refresh the pinned pair.')
 }
 export function selectChecks(repo,files,affected=[]){
  const rules=repo.testRules??[]
@@ -213,6 +232,7 @@ export async function codeJob(job,c,{ask,verify,checks=testTree,search=research}
  const baseSha=await git(cwd,['rev-parse','HEAD'])
  insist(sha.test(baseSha),'Use a Git repository with 40-character object IDs.')
  insist(!repo.baseSha||repo.baseSha===baseSha,'Local base has moved. Review and register the new base SHA.')
+ await checkContract(c,project,job.agent,repo,cwd,baseSha)
  const paths=(await manifest(cwd,baseSha)).filter(p=>allowed(p,repo))
  await git(cwd,['remote','remove','origin'])
  await git(cwd,['checkout','--detach',baseSha])
@@ -309,6 +329,7 @@ export async function codeJob(job,c,{ask,verify,checks=testTree,search=research}
     }
     const results=await inspect(files)
     if(a.op==='finish'&&passed(results,selected)){
+     await checkContract(c,project,job.agent,repo,cwd,lastTree)
      if(job.params.reviewer){
       await verify('reviewing')
       const r=await independent(job,c,repo,cwd,baseSha,results,ask,verify)
@@ -358,6 +379,7 @@ export async function checkCandidate(c,candidate,agent,action='code'){
  const branch='founder/'+job
  insist(await git(cwd,['rev-parse','HEAD'])===baseSha&&await git(cwd,['rev-parse','refs/heads/'+branch])===commit&&await git(cwd,['show','-s','--format=%P',commit])===baseSha,'Local branch or base changed. Review again.')
  const tree=await git(cwd,['rev-parse',commit+'^{tree}'])
+ await checkContract(c,project,info.agent,repo,cwd,tree)
  insist(!info.tree||info.tree===tree,'Candidate tree changed. Repeat the review.')
  insist(await git(cwd,['write-tree'])===tree&&!(await git(cwd,['diff','--no-ext-diff','--no-textconv','--name-only','-z']))&&!(await git(cwd,['ls-files','--others','--exclude-standard','-z'])),'Local changes detected. Preserve edits and prepare a fresh tested candidate.')
  const files=(await git(cwd,['diff','--name-only','-z',baseSha,commit,'--'])).split('\0').filter(Boolean)

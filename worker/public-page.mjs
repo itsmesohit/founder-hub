@@ -53,7 +53,22 @@ export async function publicPage(url,origins,{resolve=lookup,get=transport,verif
   return Buffer.concat(parts)
  }finally{res.destroy()}
 }
-export async function offlineText(url,bytes,dynamic,verify){
+// Inspect the supplied document only. Do not request a canonical or sitemap URL.
+export function pageSignals(url,{canonical=[],robots=[],sitemaps=[],headings=0,title=false,refresh=false}){
+ const valid=raw=>{
+  try{
+   if(!raw?.trim())return
+   const u=new URL(raw,url)
+   if(u.protocol==='https:'&&!u.username&&!u.password&&!u.hash)return u
+  }catch{}
+ }
+ const self=canonical.length===1&&valid(canonical[0])
+ return {canonical:!canonical.length?'Missing':!self?'Invalid':self.href===url?'Self':'Different',
+  robots:robots.some(s=>/(^|[\s,])(noindex|none)($|[\s,])/i.test(s))?'Noindex':'No noindex observed',
+  sitemap:!sitemaps.length?'Not declared':sitemaps.every(raw=>valid(raw)?.origin===new URL(url).origin)?'Same origin':'Check URL',
+  headings:Math.min(1000,headings),title,refresh}
+}
+export async function offlineText(url,bytes,dynamic,verify,record){
  await verify()
  const {chromium}=await import('playwright')
  const env=Object.fromEntries(Object.entries(process.env).filter(([k])=>/^(PATH|HOME|LANG|TMPDIR|SystemRoot|TEMP|TMP|LOCALAPPDATA|XDG_RUNTIME_DIR|APPDATA|USERPROFILE|WINDIR|SystemDrive|COMSPEC|PATHEXT|ProgramFiles|ProgramFiles\(x86\))$/i.test(k)))
@@ -72,6 +87,16 @@ export async function offlineText(url,bytes,dynamic,verify){
   await page.goto(url,{waitUntil:'domcontentloaded'})
   if(dynamic)await page.waitForTimeout(300)
   if(page.url()!==url)fail('redirect')
+  if(record){
+   const signals=await page.locator('html').evaluate(root=>{
+    const elements=s=>Array.from(root.querySelectorAll(s))
+    const attrs=(s,key)=>elements(s).slice(0,50).map(el=>(el.getAttribute(key)||'').slice(0,2048))
+    return {canonical:attrs('link[rel~="canonical" i]','href'),robots:attrs('meta[name="robots" i],meta[name="googlebot" i]','content'),
+     sitemaps:attrs('link[rel~="sitemap" i]','href'),headings:elements('h1').length,title:!!root.querySelector('title')?.textContent.trim(),
+     refresh:!!root.querySelector('meta[http-equiv="refresh" i]')}
+   })
+   record(pageSignals(url,signals))
+  }
   return await page.locator('body').innerText({timeout:2000})
  }finally{await browser.close()}
 }
@@ -85,5 +110,7 @@ export async function readApproved(item,origins,config,verify,{load=publicPage,r
   }catch{}
  }
  await verify()
- return {extract:await render(item.url,bytes,!!config.dynamic,verify),engine:config.dynamic?'Rendered offline':'Chromium'}
+ let seo
+ const extract=await render(item.url,bytes,!!config.dynamic,verify,value=>{seo=value})
+ return {extract,...(seo?{seo}:{}),engine:config.dynamic?'Rendered offline':'Chromium'}
 }
