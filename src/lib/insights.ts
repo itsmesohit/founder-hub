@@ -106,7 +106,23 @@ export function marketSignals(c:Business,at=Date.now()){
   return [v]
  })
 }
+const option=z.object({
+ proposal:z.string().trim().min(5).max(500),effect:z.number().int().min(1).max(10000),
+ confidence:z.number().int().min(1).max(100),hours:z.number().int().min(1).max(1000),
+ unknown:z.string().trim().min(3).max(240)
+}).strict()
+export const comparison=z.object({
+ options:z.array(option).min(2).max(5).refine(items=>new Set(items.map(x=>x.proposal.toLowerCase())).size===items.length),
+ baseline:z.string().max(50),orders:count.max(69999999993),visits:count.max(69999999993),
+ after:z.string().max(100),reason:z.string().trim().min(5).max(400)
+}).strict()
+export type Comparison=z.infer<typeof comparison>
+export function ranked(items:Comparison['options']){
+ return items.map(x=>({...x,score:x.effect*x.confidence/(100*x.hours)}))
+  .sort((a,b)=>b.score-a.score||a.hours-b.hours)
+}
 export const experimentRecord=z.object({
+ comparison:comparison.optional(),
  signal:signal.optional(),
  id:z.string().min(1).max(100),owner:z.string().max(100),start:date,end:date,baseline:z.string().max(50),
  proposal:z.string().min(5).max(500),expected:z.string().max(180),stop:z.string().max(220),

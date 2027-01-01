@@ -189,3 +189,9 @@ The source tool buildtools/measurement-worker.mjs is separate from the installer
 5. A heartbeat expires after 30 seconds. Drain blocks new claims while allowing scoped checks to finish. Remove the fingerprint for revocation. Unresolved claims remain held across restarts. After investigating an expired claim use `node buildtools/measurement-worker.mjs abandon HOST_JSON JOB_ID` locally to close it without a success receipt. Never recycle that ID.
 
 The loopback test uses disposable credentials and a synthetic company. Separate computers, sustained load, certificate distribution and rotation require a device pilot.
+
+### Compare growth proposals
+
+In Operations, open Business metrics for the selected company. Supply fourteen consecutive daily observations and open Compare two proposals. Estimate the conversion gain in basis points, confidence as a percentage and hours of work for each idea. Record the uncertainties and evidence. Rank options multiplies the gain by the confidence fraction and divides by hours. A tie favors the shorter test.
+
+Review the ranking before saving. Founder Hub checks the counts against the current baseline and requires a result for the previous experiment before saving a ranked follow-up. The manual planning form remains available. Neither form launches a live experiment. Inspect the saved assumptions and the link to the prior measurement under Comparison and rationale.

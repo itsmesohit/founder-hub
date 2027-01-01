@@ -2,10 +2,42 @@ import {feedbackGroups,currentFacts,lessons,dailyReport,documentation,findRelate
 import React,{useState} from 'react'
 import {agents,canDraft,studio} from '@/lib/agents'
 import {sourceReview,supportedBrief,intentGroups} from '@/lib/research'
-import {marketSignals,pulse,weeklyExperiment,trialStatus} from '@/lib/insights'
+import {comparison,ranked,marketSignals,pulse,weeklyExperiment,trialStatus,type Comparison,type Trial} from '@/lib/insights'
 import type {Business} from '@/lib/model'
 type Props={items:Business[],query:string,open:(c:Business,id:string)=>void,send:(c:Business,op:string,payload:any)=>Promise<void>}
 const when=(at:number)=>new Date(at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' IST'
+function ComparePlans({prior,baseline,orders,visits,busy,save}:{prior?:Trial,baseline:string,orders:number,visits:number,busy:boolean,save:(v:Comparison)=>void}){
+ const [preview,show]=useState<Comparison>()
+ const [error,warn]=useState('')
+ if(prior&&!prior.result)return <p>Record the previous outcome before comparing follow-up proposals.</p>
+ return <details><summary>Compare two proposals</summary>
+  <p>Use your estimates. Rank by expected lift in basis points multiplied by confidence and divided by hours. One hundred basis points equals one percentage point. The experiment target remains 0.5 percentage points.</p>
+  {prior&&<p>Last test · {prior.proposal} · {trialStatus(prior)} · {prior.result?.reference}</p>}
+  <form className="form" onChange={()=>show(undefined)} onSubmit={e=>{
+   e.preventDefault()
+   const form=new FormData(e.currentTarget)
+   const options=[0,1].map(i=>({proposal:form.get('proposal'+i),effect:Number(form.get('effect'+i)),
+    confidence:Number(form.get('confidence'+i)),hours:Number(form.get('hours'+i)),unknown:form.get('unknown'+i)}))
+   const v=comparison.safeParse({options,baseline,orders,visits,after:prior?.id||'',reason:form.get('reason')})
+   if(v.success){show(v.data);warn('')}else warn('Enter distinct proposals and review the required estimates.')
+  }}>
+   {[0,1].map(i=><fieldset key={i}><legend>Option {i+1}</legend>
+    <label>Hypothesis and test<textarea name={'proposal'+i} minLength={5} maxLength={500} required/></label>
+    <label>Expected lift in basis points<input type="number" min={1} max={10000} name={'effect'+i} required/></label>
+    <label>Confidence in percent<input type="number" min={1} max={100} name={'confidence'+i} required/></label>
+    <label>Hours required<input type="number" min={1} max={1000} name={'hours'+i} required/></label>
+    <label>Key uncertainty<input name={'unknown'+i} required minLength={3} maxLength={240}/></label>
+   </fieldset>)}
+   <label>{prior?'What did the previous measurement change?':'Evidence behind these estimates'}<textarea name="reason" required minLength={5} maxLength={400}/></label>
+   <button disabled={busy} className="secondary">Rank options</button>
+   {error&&<small>{error}</small>}
+  </form>
+  {preview&&<section>
+   {ranked(preview.options).map((x,i)=><p key={i}>{i+1}. {x.proposal} · {x.score.toFixed(2)} weighted basis points per hour · Unknown · {x.unknown}</p>)}
+   <button className="secondary" disabled={busy} onClick={()=>save(preview)}>Save top option and baseline</button>
+  </section>}
+ </details>
+}
 function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
  const s=studio(c),roles=agents(c).filter(canDraft).map(p=>p.name)
  const [manager,lead]=useState(roles[0]),[reviewer,review]=useState(roles.at(-1))
@@ -143,6 +175,10 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
    <details><summary>Business metrics · {s.metrics?.length||0} days</summary>
    {s.experiments?.map(trial=><details key={trial.id}>
     <summary>{trial.start} · {trialStatus(trial)}</summary>
+    {trial.comparison&&<details><summary>Comparison and rationale</summary>
+     <p>{trial.comparison.reason} · Prior experiment {trial.comparison.after||'none'}</p>
+     {ranked(trial.comparison.options).map(x=><p key={x.proposal}>{x.proposal} · {x.effect} basis points · {x.confidence}% confidence · {x.hours} h · {x.unknown}</p>)}
+    </details>}
     {trial.signal&&<button className="taskRow" onClick={()=>open(c,trial.signal!.source)}>Source change · {trial.signal.site} · {trial.signal.at}</button>}
     <p>{trial.proposal} · {trial.owner} · {trial.start} to {trial.end}</p>
     <p>Baseline {trial.baseline} · {trial.expected} vs control</p><small>{trial.stop}</small>
@@ -173,6 +209,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
      <p>Unknown · {signal.unknown} · Use before {when(signal.expires)}</p><p>Effect on this company is unmeasured. Review the suggested test against the orders-per-visit target.</p></section>}
     <p>{experiment.start} to {experiment.end} · Baseline {experiment.baseline} · {experiment.expected}</p>
     <small>Stop for tracking errors, duplicate orders or lower net income per visit than the control. Saving records a plan only.</small>
+    <ComparePlans key={[experiment.start,score.now.orders,score.now.visits,signalId,s.experiments?.[0]?.id].join('/')} prior={s.experiments?.[0]} baseline={experiment.baseline} orders={score.now.orders} visits={score.now.visits} busy={busy} save={v=>void run('planTrial',{proposal:ranked(v.options)[0].proposal,start:experiment.start,receipt:signalId||undefined,comparison:v},'Ranked experiment saved')}/>
     <form className="form" onSubmit={e=>{e.preventDefault();void run('planTrial',{receipt:signalId||undefined,proposal:new FormData(e.currentTarget).get('proposal'),start:experiment.start},'Baseline saved')}}>
      <label>Hypothesis and test<textarea required name="proposal" minLength={5} key={signalId} maxLength={500} defaultValue={signal?.proposal||experiment.proposal}/></label>
      <button disabled={busy} className="secondary">Save experiment plan</button></form>

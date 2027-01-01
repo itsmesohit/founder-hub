@@ -85,6 +85,7 @@ export function graph(c:Business){
   if(t.status==='Blocked')counts.set(t.assignee,(counts.get(t.assignee)||0)+1)
  }
  for(const trial of c.studio?.experiments||[]){
+  if(trial.comparison?.after)edges.push({from:trial.comparison.after,to:trial.id,kind:'informed follow-up'})
   if(trial.signal)edges.push({from:trial.signal.source,to:trial.id,kind:'informed experiment'})
   if(trial.result)edges.push({from:trial.id,to:trial.result.reference,kind:'measured by'})
  }

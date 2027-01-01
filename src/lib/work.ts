@@ -1,4 +1,4 @@
-import {metrics,weeklyExperiment,outcome,marketSignals} from './insights'
+import {metrics,weeklyExperiment,outcome,marketSignals,ranked,comparison,pulse} from './insights'
 import {factInput} from './intelligence'
 import {mission,belongs} from './missions'
 import {createHash} from 'node:crypto'
@@ -161,15 +161,21 @@ export function apply(c:Business,op:string,p:any,a:Actor){
  }
  case 'planTrial':{
   admin()
-  const input=z.object({receipt:z.string().optional(),proposal:z.string().trim().min(5).max(500),start:z.string().date()}).strict().parse(p)
+  const input=z.object({comparison:comparison.optional(),receipt:z.string().optional(),proposal:z.string().trim().min(5).max(500),start:z.string().date()}).strict().parse(p)
   const s=c.studio??=studio(c),draft=weeklyExperiment(c),list=s.experiments??=[]
   requireIt(draft&&input.start===draft.start,'Refresh the baseline and check fourteen days of metrics')
   requireIt(list.length<260&&!list.some(r=>r.end>=draft.start),'An experiment already covers this week or the register is full')
+  if(input.comparison){
+   const v=input.comparison,prior=list[0],score=pulse(c).now
+   requireIt(v.baseline===draft.baseline&&v.orders===score.orders&&v.visits===score.visits,'Baseline changed. Compare proposals again.')
+   requireIt(v.after===(prior?.id||'')&&(!prior||prior.result),'Measure the last experiment before ranking a follow-up')
+   requireIt(input.proposal===ranked(v.options)[0].proposal,'Confirm the highest ranked proposal or use a manual plan')
+  }
   const signal=input.receipt===undefined?undefined:marketSignals(c).find(x=>x.receipt===input.receipt)
   requireIt(input.receipt===undefined||signal,'The linked observation expired, changed or was already used')
   const baselineRows=s.metrics!.filter(x=>x.day<draft.start).sort((a,b)=>b.day.localeCompare(a.day)).slice(0,7)
   const id=uid()
-  list.unshift({...draft,id,signal,baselineRows,proposal:input.proposal,stop:'Stop on tracking problems, duplicate orders or lower net income per visit than control.'})
+  list.unshift({...draft,id,comparison:input.comparison,signal,baselineRows,proposal:input.proposal,stop:'Stop on tracking problems, duplicate orders or lower net income per visit than control.'})
   log('Recorded experiment baseline',id)
   return id
  }

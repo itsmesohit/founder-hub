@@ -110,6 +110,13 @@ The scorecard reader is local and read-only. Run node buildtools/pilot-audit.mjs
 * W7 and W8 · tests/typed.mjs ran two monitoring cycles and a measured synthetic cohort comparison. It rejected missing business data and an unrelated receipt. tests/memory.mjs checks duplicate feedback and contact masking with example labels. tests/autonomy.mjs verifies the company request totals in the seven-day simulation. These are request counts and do not establish the provider bill.
 * Rollback · stop affected goals, export unsaved buffers, preserve records and restore an independently verified paused copy. Disable monitored dispatch if a source or contract is disputed.
 
+## Proposal comparison and follow-up checks
+
+* [09b49c2 on Linux](https://github.com/itsmesohit/founder-hub/actions/runs/53156337713) passed 204 offline tests, the separate crash test and the desktop review. The installer check matched all 15,394 files. The outbound measurement comparison ran on loopback.
+* W7 and W8 · src/lib/insights.ts ranks founder estimates. src/lib/work.ts rechecks the proposal, orders, visits and previous result before saving. src/lib/intelligence.ts links the measurements. The dashboard in src/app/command-center.tsx preserves the manual plan form.
+* The build and typecheck passed. Running `node --test tests/typed.mjs tests/autonomy.mjs tests/memory.mjs tests/recovery.mjs` passed all 54 tests. The growth test rejected stale input and an unmeasured dependency, then saved a different plan following a loss. The packaged Windows test in tests/checked-ui.cjs imported fourteen synthetic days, compared two estimates and verified the saved top option and 4% baseline. Studio and the checked research chain also passed in that session.
+* The score compares estimates only. No intervention ran and no business growth was established. If estimates are disputed, retain the record, withhold the trial and review the original inputs. Back up the current profile before reverting the application. Older versions may discard the new optional comparison fields.
+
 ## Current qualification status
 
 The [61cb3f3 regression](https://github.com/itsmesohit/founder-hub/actions/runs/53155484709) passed 204 Linux tests, the packaged portfolio, Studio, the four-job cited brief and the separate forced-exit run. Installer extraction matched all 15,394 files. The optional combined Windows browser run exposed 21 failures when a one-character FH_ test flag triggered secret redaction. Using FOUNDER_BROWSER_LAB=1 for the suite fixed the collision without changing the secret filter. Windows then passed 204 tests with one Bash-only skip, including the optional screenshot test. See BUILD.md for the combined command.

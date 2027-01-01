@@ -614,3 +614,34 @@ test('Seven simulated IST days keep eight companies running through one outage a
  assert.equal(days.filter(d=>d.summary[0].paused).length,1)
  assert.ok(days.every(d=>d.summary.every(c=>c.goals.every(g=>g.owner&&g.next&&g.reviewAt))))
 })
+
+test('Growth comparisons reject invented baselines and unmeasured dependencies, then replan after a loss',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-14T04:00Z')})
+ const {write,list,root}=await fixture(t)
+ const csv=(day,n)=>Array.from({length:n},(_,i)=>'2026-01-'+String(day+i).padStart(2,'0')+',INR,80,3,100,4').join('\n')
+ await write('metrics',{csv:csv(1,14)})
+ const options=[{proposal:'Restore the full form',effect:70,confidence:40,hours:8,unknown:'Repeat visits'},
+  {proposal:'Use one clear button',effect:50,confidence:60,hours:2,unknown:'Accessibility'}]
+ const comparison={options,baseline:'4.00%',visits:700,orders:28,after:'',reason:'Prior weekly orders show room to improve.'}
+ const plan={proposal:options[1].proposal,comparison,start:'2026-01-15'}
+ await assert.rejects(write('planTrial',{...plan,comparison:{...comparison,orders:90}}),/Baseline changed/)
+ await assert.rejects(write('planTrial',{...plan,proposal:options[0].proposal}),/ranked proposal/)
+ const id=await write('planTrial',plan)
+ t.mock.timers.tick(8*86400000)
+ await write('metrics',{csv:csv(15,8)})
+ const next={...plan,start:'2026-01-23',comparison:{...comparison,after:id}}
+ await assert.rejects(write('planTrial',next),/Measure the last/)
+ const result={control:{visits:100,orders:4,net:5000},variant:{visits:100,orders:3,net:4000},reference:'Test cohort 1',incident:false}
+ await write('measureTrial',{id,result})
+ await assert.rejects(write('planTrial',{...next,comparison}),/Measure the last/)
+ options[1].confidence=5
+ next.proposal=options[0].proposal
+ next.comparison.reason='Lower net income in the previous button test.'
+ await write('planTrial',next)
+ hub.close();hub.init(root)
+ const [follow,original]=(await list())[0].studio.experiments
+ assert.equal(follow.comparison.after,original.id)
+ assert.equal(follow.proposal,options[0].proposal)
+ assert.equal(original.comparison.options[1].confidence,60)
+ assert.ok(follow.stop&&follow.owner&&follow.end==='2026-01-29')
+})
