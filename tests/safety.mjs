@@ -48,7 +48,11 @@ test('Restricted model child is denied the owner vault, sibling data, policy edi
  `)
  const scope=resources(dir,c,{action:'model'},base)
  const child=launchWorker(process.execPath,entry,'--once',dir,safeEnv(),scope)
- const message=new Promise(resolve=>{child.on('message',resolve);child.on('close',()=>resolve(null))})
+ const message=new Promise(resolve=>{
+  let response
+  child.on('message',m=>{response=m})
+  child.on('close',code=>resolve(code===0?response:null))
+ })
  assert.deepEqual(await message,{blocks:Array(6).fill(true),ok:'a'})
  assert.throws(()=>resources(dir,{...c,workspace:base},{action:'read'},base))
 })
@@ -74,7 +78,7 @@ test('Emergency control kills the launched worker, persists across reopen and ta
  await assert.rejects(cleanupGuest(token,async()=>null))
 })
 test('Changing jobs cannot inherit a previous scope. Emergency reconciliation holds unclaimed work and blocks claimed work once',async t=>{
- const {base}=folders(t);hub.init(base);t.after(()=>hub.close())
+ t.after(()=>hub.close());const {base}=folders(t);hub.init(base)
  const get=async()=> (await(await hub.dispatch(new Request('fh://workspace/api/hub'))).json()).companies[0]
  const c=await get()
  for(let i=0;i<2;i++){

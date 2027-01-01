@@ -51,11 +51,18 @@ function fixtureProgram(){
 `.replace('DEFINITION',JSON.stringify(def))
 }
 function setup(t){
- const folderPath=folder(t),old=process.cwd(),command=join(folderPath,'openhuman-core')
- process.chdir(folderPath);t.after(()=>process.chdir(old))
+ const old=process.cwd();t.after(()=>process.chdir(old))
+ const folderPath=folder(t),command=join(folderPath,process.platform==='win32'?'openhuman-core.exe':'openhuman-core')
+ process.chdir(folderPath)
  const payload=fixtureProgram()
- writeFileSync(command,payload,{mode:0o700})
- return {...grant,openhuman:{...grant.openhuman,command,sha256:sha(payload)}}
+ if(process.platform==='win32'){
+  // Windows cannot launch the Unix shebang fixture. Package the identical
+  // script as a disposable Node single-executable application.
+  writeFileSync('fixture.cjs',payload.slice(payload.indexOf('\n')+1))
+  writeFileSync('fixture.json',JSON.stringify({main:'fixture.cjs',output:command}))
+  execFileSync(process.execPath,['--build-sea','fixture.json'],{stdio:'pipe',timeout:30000})
+ }else writeFileSync(command,payload,{mode:0o700})
+ return {...grant,openhuman:{...grant.openhuman,command,sha256:sha(readFileSync(command))}}
 }
 test('OpenHuman refuses cross-company, stale, automatic, wrong scope and unsupported work',async()=>{
  const invalid=[{...job(cat),business:'def'},{...job(cat),agent:'Reviewer'},{...job(cat),automatic:true},job({...cat,command:'other'}),job({...cat,confirmed:false}),job({...permit,specialist:'../bad'}),job({...permit,delegate:false}),job({...permit,prompt:'x'.repeat(4001)}),job({...cat,mode:'memory.learn'}),job({...search,region:'IN'},'code')]
@@ -108,7 +115,7 @@ test('No second dispatch after revocation, changed specialist, nested tools or w
  assert.deepEqual(attempts.at(-1),['agent.run_subagent',{agent_id:'advisor',prompt:'Summarize public fixture'}])
 })
 test('Every business, all starter profiles and added subagents have distinct scope and no implied permission',async t=>{
- const d=folder(t);hub.init(d);t.after(()=>hub.close())
+ t.after(()=>hub.close());const d=folder(t);hub.init(d)
  const all=(await(await hub.dispatch(new Request('fh://workspace/api/hub'))).json()).companies
  const ids=new Set()
  assert.equal(all.length,9)
@@ -148,7 +155,7 @@ test('Desktop permission flags allow exactly the reviewed executable and job sta
  }finally{scope.dispose();process.chdir(previous)}
 })
 test('Single grant, no private assignment context, quota accounting, review and no automatic delegates',async t=>{
- const d=folder(t);hub.init(d);t.after(()=>hub.close())
+ t.after(()=>hub.close());const d=folder(t);hub.init(d)
  const get=async()=>(await(await hub.dispatch(new Request('fh://workspace/api/hub'))).json()).companies[0]
  const post=async(op,payload,pass=true)=>{
   const c=await get()

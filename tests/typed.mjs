@@ -46,14 +46,18 @@ async function fixture(t){
   await invoke(e,'finish',{job:e.run,blocked:false,report:typeof text==='string'?text:JSON.stringify(text)})
   return job.agent
  }
- const sources=async (partial=false)=>{
+ const sources=async (partial=false,missing='',activity=[])=>{
   const e=await entry(),{job}=await invoke(e,'next')
   assert.equal(job.action,'research')
   const report=await runPlan(job,{business:job.business,agents:[{name:job.agent,tools:['research']}],researchOrigins:partial?[]:origins},{
    verify:()=>invoke(e,'check',{job:e.run}),
    save:research=>invoke(e,'check',{job:e.run,research}),
-   search:async q=>rows.filter(x=>x.query===research.queries.indexOf(q)&&(!partial||!x.query)).map(x=>({url:x.url,description:'snippet only'})),
-   read:async row=>({extract:rows.find(x=>x.url===row.url).claim,engine:'HTTPS'})
+   search:async q=>(activity.push(q),rows.filter(x=>x.query===research.queries.indexOf(q)&&(!partial||!x.query)).map(x=>({url:x.url,description:'snippet only'}))),
+   read:async row=>{
+    activity.push(row.url)
+    if(row.url===missing)throw Error('page offline')
+    return {extract:rows.find(x=>x.url===row.url).claim,engine:'HTTPS'}
+   }
   })
   if(partial)await assert.rejects(invoke(e,'finish',{job:e.run,blocked:false,report:'PASS'}),/Incomplete research evidence/)
   await invoke(e,'finish',{job:e.run,blocked:report.startsWith('NEEDS_'),report})
@@ -148,4 +152,55 @@ test('Pausing one company leaves the other queue runnable',async t=>{
  assert.equal(r.status,200)
  await hub.advanceMissions()
  assert.deepEqual((await hub.automaticQueue()).map(x=>x.business),[f.b.id])
+})
+
+test('A failed page resumes alone after restart and consumes one additional job',async t=>{
+ const f=await fixture(t),missing=rows[6].url
+ await f.sources(false,missing)
+ await hub.advanceMissions()
+ assert.match((await f.state()).issue,/9 of 10/)
+ assert.equal(await hub.advanceMissions(),0)
+ await assert.rejects(f.write('retrySources',{id:f.id,authorize:true,origins:['https://else.example']}))
+ hub.close();hub.init(f.root)
+ await f.write('retrySources',{id:f.id,authorize:true})
+ const calls=[]
+ await f.sources(false,'',calls)
+ assert.deepEqual(calls,[missing])
+ await f.model(plan);await f.model(citations);await f.model({decision:'PASS',ids:rows.map(x=>x.id)})
+ await hub.advanceMissions()
+ const m=await f.state()
+ assert.equal(m.used,5)
+ assert.ok(m.receipt)
+ await f.write('acceptCycle',{id:f.id})
+ const brief={id:f.id,goal:'Review the same competitors again',authorize:true}
+ await assert.rejects(f.write('repeatChecked',{...brief,team:['Untrusted']}))
+ await f.write('repeatChecked',brief)
+ const e=await f.entry(),{job}=await f.invoke(e,'next')
+ assert.deepEqual(job.params,research)
+ await f.write('checkedDispatch',{enabled:false})
+ await assert.rejects(f.invoke(e,'check',{job:e.run}))
+ assert.equal((await f.state()).unknown,e.run)
+ await assert.rejects(f.write('mission',goal),/disabled/)
+ await f.write('checkedDispatch',{enabled:true})
+ assert.deepEqual(await hub.automaticQueue(),[])
+})
+test('Checked claims atomically reserve one call, one lease and the exact task',async t=>{
+ const f=await fixture(t)
+ await f.sources()
+ const e=await f.entry()
+ const counts=()=>['job_leases','checked_claims'].map(table=>hub.database().prepare('SELECT count(*) n FROM '+table).get().n)
+ assert.deepEqual(counts(),[0,0])
+ const failed=await hub.work(f.a.id,'next',{},[],'',e.run,undefined,e.run)
+ assert.equal(failed.status,409)
+ assert.deepEqual(counts(),[0,0])
+ const {job}=await f.invoke(e,'next')
+ assert.deepEqual(counts(),[1,1])
+ const claim=()=>hub.database().prepare('SELECT * FROM checked_claims WHERE run=?').get(e.run)
+ assert.equal(claim().artifact,job.task);assert.equal(claim().reserved,1)
+ await assert.rejects(f.invoke(e,'finish',{job:e.run,report:'PASS',blocked:false}),/not confirmed/)
+ await f.invoke(e,'check',{job:e.run,reserveModel:true})
+ assert.equal(claim().reserved,0)
+ await assert.rejects(f.invoke(e,'check',{job:e.run,reserveModel:true}),/used or expired/)
+ await f.invoke(e,'finish',{job:e.run,report:JSON.stringify(plan),blocked:false})
+ assert.deepEqual(counts(),[0,0])
 })

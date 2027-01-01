@@ -28,6 +28,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
   if(done){form.reset();describe('');enable(false);form.closest('details')?.removeAttribute('open')}
  }
  const goals=s.missions||[]
+ const previous=goals.find(m=>m.typed&&m.receipt&&m.phase==='stopped'&&m.issue==='Completed'&&m.expires>Date.now())
  return <article className="opcard">
   <div className="subhead"><h2>{c.name}</h2><span className="tag">{s.paused||c.stage==='Paused'?'Paused':goals.filter(m=>m.phase!=='stopped').length+' active goals'}</span></div>
   <p className="intro">{score.summary}</p>
@@ -62,6 +63,23 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     <button className="primary" disabled={busy||roles.length<3||manager===reviewer}>Start goal</button>
    </form>
   </details>
+  {goals.some(m=>m.typed)&&<details><summary>Checked research settings</summary>
+    <p>Disabling checked research revokes active checked goals for {c.name}. Existing records remain available. Check any interrupted request before starting again.</p>
+    <button className="secondary" disabled={busy} onClick={()=>run('checkedDispatch',{enabled:!!s.checkedDisabled},s.checkedDisabled?'Checked research enabled':'Checked goals revoked')}>{s.checkedDisabled?'Enable checked research':'Disable and stop checked goals'}</button>
+  </details>}
+  {!s.checkedDisabled&&previous?.research&&<details><summary>New brief with last approved sources</summary>
+   <form className="form" key={previous.id} onSubmit={async e=>{
+    e.preventDefault()
+    const form=e.currentTarget,data=new FormData(form)
+    if(await run('repeatChecked',{id:previous.id,goal:data.get('brief'),authorize:data.has('authorize')},'New brief queued'))form.reset()
+   }}>
+    <p>{previous.manager} → {previous.team[0]} → {previous.reviewer} · {previous.budget} jobs maximum · {previous.research.target} sites</p>
+    <p>Queries · {previous.research.queries.join(' · ')}</p><p>Origins · {previous.research.origins.join(' · ')}</p>
+    <label>Research brief<textarea required minLength={5} maxLength={1600} name="brief"/></label>
+    <label className="tick"><input name="authorize" type="checkbox" required/>Authorize these searches and model calls for one day. Usage may be billed. The brief cannot change the search scope.</label>
+    <button className="primary" disabled={busy||s.paused}>Start checked brief</button>
+   </form>
+  </details>}
   <details><summary>Knowledge and lessons</summary>
     <label>Find related work<input type="search" value={term} onChange={e=>search(e.target.value)} placeholder="Traffic, failed tests, costs…"/></label>
     {findRelated(c,term).slice(0,6).map(r=><button className="taskRow" key={r.task!.id} onClick={()=>open(c,r.task!.id)}>{r.task!.title} · {r.label}</button>)}
@@ -126,7 +144,8 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     return t&&<button key={id} className="taskRow" onClick={()=>open(c,t.id)}><span className="flex1">{t.title}<small>{t.assignee} · {t.by}</small></span><span>{t.status}</span></button>
    })}
    {m.steps.filter(x=>!x.id).map(x=><p key={x.task}>{x.role} waiting for {[x.after,...x.also||[]].filter(Boolean).join(', ')} · {x.task}</p>)}
-   {m.typed&&m.phase==='decision'&&!m.receipt&&<button disabled={busy} className="secondary" onClick={()=>run('retryReview',{id:m.id},'Requested another review')}>Retry review only · 1 job</button>}
+   {m.typed&&m.phase==='decision'&&!m.review&&<button disabled={busy||s.paused} className="secondary" onClick={()=>run('retrySources',{id:m.id,authorize:true},'Resuming missing evidence')}>Authorize retry of missing sources · usage may be billed</button>}
+   {m.typed&&m.phase==='decision'&&m.review&&!m.receipt&&<button disabled={busy} className="secondary" onClick={()=>run('retryReview',{id:m.id},'Requested another review')}>Retry review only · 1 job</button>}
    {m.phase==='decision'&&(!m.typed||m.receipt)&&<details><summary>Read final report</summary><div className="pre">{c.tasks.find(t=>t.id===m.review)?.evidence}</div><button disabled={busy} className="primary" onClick={()=>run('acceptCycle',{id:m.id},'Cycle accepted')}>Accept cycle</button></details>}
    {m.phase!=='stopped'&&<button disabled={busy} className="secondary" onClick={()=>run('stopMission',{id:m.id},'Authorization revoked. Check in-flight activity in Agent logs.')}>Stop goal</button>}
   </section>)}

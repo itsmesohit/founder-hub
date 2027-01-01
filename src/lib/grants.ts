@@ -13,6 +13,11 @@ export function usePolicyVersion(resolver:Version){policy=resolver}
 export const schemaGrants=`
  CREATE TABLE IF NOT EXISTS model_attempts(day TEXT NOT NULL,business TEXT NOT NULL,task TEXT NOT NULL,attempts INTEGER NOT NULL,PRIMARY KEY(day,business,task));
  CREATE TABLE IF NOT EXISTS job_leases(run TEXT PRIMARY KEY,resource TEXT NOT NULL UNIQUE,until_ms INTEGER NOT NULL,FOREIGN KEY(run) REFERENCES run_grants(run) ON DELETE CASCADE);
+ CREATE TABLE IF NOT EXISTS checked_claims(
+  run TEXT PRIMARY KEY REFERENCES run_grants(run) ON DELETE CASCADE,
+  business TEXT NOT NULL, mission TEXT NOT NULL, artifact TEXT NOT NULL UNIQUE,
+  day TEXT NOT NULL, reserved INTEGER NOT NULL CHECK(reserved IN (0,1))
+ );
  CREATE TABLE IF NOT EXISTS local_identity(id INTEGER PRIMARY KEY,device TEXT NOT NULL);
  CREATE TABLE IF NOT EXISTS run_grants(run TEXT PRIMARY KEY,business TEXT NOT NULL,agent TEXT NOT NULL,task TEXT NOT NULL,action TEXT NOT NULL,device TEXT NOT NULL,issuer TEXT NOT NULL,grant_hash TEXT NOT NULL,expires INTEGER NOT NULL,turns INTEGER NOT NULL,used INTEGER NOT NULL DEFAULT 0);
 `
@@ -62,7 +67,7 @@ export function bindGrants(c:Business,before:Run[],a:Actor){
 }
 function allowanceHold(c:Business,r:Run,day:string){
  const profile=studio(c).profiles.find(x=>x.name===r.agent)!
- const usage=database().prepare('SELECT sum(attempts) total,sum(CASE WHEN business=? THEN attempts ELSE 0 END) company,sum(CASE WHEN business=? AND task=? THEN attempts ELSE 0 END) task FROM model_attempts WHERE day=?').get(c.id,c.id,r.task,day)!
+ const usage=database().prepare('SELECT sum(attempts) total,sum(CASE WHEN business=? THEN attempts ELSE 0 END) company,sum(CASE WHEN business=? AND task=? THEN attempts ELSE 0 END) task FROM (SELECT business,task,attempts FROM model_attempts WHERE day=? UNION ALL SELECT business,artifact,1 FROM checked_claims WHERE reserved=1 AND day=?)').get(c.id,c.id,r.task,day,day)!
  if(Number(usage.total)>=1000)return 'device_limit'
  if(Number(usage.company)>=(studio(c).dailyLimit??250))return 'business_limit'
  if(Number(usage.task)>=(profile.jobLimit??40))return 'task_limit'
@@ -87,19 +92,35 @@ export function pendingHold(c:Business,r:Run){
  if(database().prepare('SELECT 1 FROM job_leases WHERE resource=?').get(resourceId(c,r)))return 'leased'
  return limit(r)>0?allowanceHold(c,r,new Date().toISOString().slice(0,10)):''
 }
-export function checkGrant(c:Business,r:Run,charge=false){
+export function checkGrant(c:Business,r:Run,charge=false,finishing=false){
+ const goal=studio(c).missions?.find(m=>m.typed&&belongs(m,r.task))
  verifyGrant(c,r)
  const d=database()
- const tic=Date.now()
+ const tic=Date.now(),day=new Date(tic).toISOString().slice(0,10)
  if(!r.started){
   const resource=resourceId(c,r)
   requireIt(!d.prepare('SELECT 1 FROM job_leases WHERE resource=?').get(resource),'This resource is already in use. Inspect the running job.',409)
   d.prepare('INSERT INTO job_leases VALUES(?,?,?)').run(r.id,resource,tic+1800000)
+  if(goal){
+   // The artifact is the same company task the worker must finish. Its grant owns
+   // the reservation, so revoking an unconsumed claim releases capacity too.
+   const reserve=r.action==='model'
+   if(reserve)requireIt(!allowanceHold(c,r,day),'No remaining model capacity',409)
+   d.prepare('INSERT INTO checked_claims VALUES(?,?,?,?,?,?)').run(r.id,c.id,goal.id,r.task,day,Number(reserve))
+  }
  }else{
   requireIt(d.prepare('UPDATE job_leases SET until_ms=? WHERE run=? AND until_ms>?').run(tic+1800000,r.id,tic).changes===1,'Worker lease expired. Reconcile the result before retrying.',409)
  }
+ if(goal&&r.started){
+  const claim=d.prepare('SELECT reserved,day FROM checked_claims WHERE run=? AND business=? AND mission=? AND artifact=?').get(r.id,c.id,goal.id,r.task)
+  requireIt(claim,'Missing checked job reservation. Reconcile the job.',409)
+  if(charge){
+   requireIt(claim.reserved===1&&claim.day===day,'Reservation used or expired. Review the assignment.',409)
+   d.prepare('UPDATE checked_claims SET reserved=0 WHERE run=?').run(r.id)
+  }
+  if(finishing&&r.action==='model')requireIt(claim.reserved===0,'Model attempt not confirmed',409)
+ }
  if(charge){
-  const day=new Date(tic).toISOString().slice(0,10)
   d.prepare('DELETE FROM model_attempts WHERE day<?').run(day)
   const hold=allowanceHold(c,r,day)
   requireIt(hold!=='device_limit','Daily model allowance exhausted for this device.',409)

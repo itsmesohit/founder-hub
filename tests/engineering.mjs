@@ -77,8 +77,14 @@ test('Coding rejects arbitrary commands, unsafe paths, symlinks and role changes
  }
  await assert.rejects(codeJob({...job,id:randomUUID()},c,{verify,ask:turns({op:'shell',text:'exit 1'})}),/supported/)
  await assert.rejects(codeJob({...job,agent:'other'},c,{verify}),/Enable this role/)
- await symlink('../worker.json',join(repo.path,'src','pointer'))
- await git(repo.path,['add','.'])
+ if(process.platform==='win32'){
+  // A tracked symlink has mode 120000 even on Windows checkouts without link privileges.
+  const object=await git(repo.path,['hash-object','-w','--stdin'],{input:'../worker.json'})
+  await git(repo.path,['update-index','--add','--cacheinfo','120000,'+object+',src/pointer'])
+ }else{
+  await symlink('../worker.json',join(repo.path,'src','pointer'))
+  await git(repo.path,['add','.'])
+ }
  await git(repo.path,['-c','user.name=QA','-c','user.email=test@example.test','commit','-m','link'])
  await assert.rejects(codeJob(job,c,{verify}),/symlinks/)
 })

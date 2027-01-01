@@ -45,6 +45,8 @@ with TemporaryDirectory(dir='.') as folder:
   if p.is_symlink():raise ValueError('Unexpected symbolic link')
   if p.is_file():actual.add(p.relative_to(root))
  if actual!=set(wanted):
+  for name,items in [('Unexpected',actual-set(wanted)),('Missing',set(wanted)-actual)]:
+   for item in sorted(items)[:20]:print(name,repr(str(item)))
   raise ValueError(f'Installer has {len(actual-set(wanted))} unexpected and {len(set(wanted)-actual)} missing files')
  count=0
  for target,source in wanted.items():

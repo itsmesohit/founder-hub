@@ -56,12 +56,13 @@ const ids=(m:Mission)=>[...m.history,m.source,m.plan,...m.steps.map(s=>s.id),m.r
 export const belongs=(m:Mission,t:string)=>ids(m).includes(t)
 const result=(t?:Task)=>!!t&&['Done','In review'].includes(t.status)&&!!t.evidence.trim()
 export function invalidMission(c:Business,m:Mission){
- return m.expires<=Date.now()?'Mandate expired':sign(c,m)!==m.signature?'A role, input or endpoint changed':''
+ return m.typed&&studio(c).checkedDisabled?'Checked research disabled':m.expires<=Date.now()?'Mandate expired':sign(c,m)!==m.signature?'A role, input or endpoint changed':''
 }
 export function due(c:Business,m:Mission){
  if(m.phase==='stopped'||m.next>Date.now()&&m.phase==='sleep'&&!invalidMission(c,m))return false
  if(invalidMission(c,m)||m.phase==='sleep')return true
  const find=(id?:string)=>c.tasks.find(t=>t.id===id)
+ if(m.typed&&m.phase==='decision'&&!m.review)return find(m.source)?.status!=='Blocked'
  if(m.phase==='decision')return find(m.review)?.status!=='In review'
  const stale=(t?:Task)=>!t||['Cancelled','Blocked'].includes(t.status)||t.status==='To do'&&!runFor(c,t)
  if(m.phase==='plan'&&m.research&&!m.plan)return !m.source||result(find(m.source))||stale(find(m.source))
@@ -75,6 +76,24 @@ type Handlers={notify:(t:Task)=>void,search:(t:Task,plan:Plan)=>void,accept:(id:
 export function mission(c:Business,op:string,input:any,h:Handlers){
  const list=studio(c).missions??=[]
  const now=Date.now(),find=(id?:string)=>c.tasks.find(t=>t.id===id)
+ if(op==='checkedDispatch'){
+  const {enabled}=z.object({enabled:z.boolean()}).strict().parse(input)
+  studio(c).checkedDisabled=!enabled
+  if(!enabled)for(const active of list.filter(x=>x.typed&&x.phase!=='stopped')){
+   mission(c,'stopMission',{id:active.id},h)
+  }
+  h.log(enabled?'Enabled checked research':'Revoked checked research',c.id)
+  return c.id
+ }
+ if(op==='repeatChecked'){
+  const request=z.object({id:z.string(),goal:missionSchema.shape.goal,authorize:z.literal(true)}).strict().parse(input)
+  const previous=list.find(x=>x.id===request.id)
+  requireIt(previous?.typed&&previous.receipt&&previous.phase==='stopped'&&previous.issue==='Completed'&&
+   !invalidMission(c,previous)&&!studio(c).paused&&c.stage!=='Paused','Scope expired or changed. Set up a fresh research goal.')
+  // No paths, tools, private evidence or policy fields are accepted from the new brief.
+  const {manager,reviewer,team,research,budget}=previous
+  return mission(c,'mission',{goal:request.goal,authorize:true,typed:1,manager,reviewer,team,research,budget,expiresDays:1,repeat:'once'},h)
+ }
  if(op==='mission'){
   const p=missionSchema.parse(input)
   requireIt(new Set(p.inputs).size===p.inputs.length&&p.inputs.every(id=>{
@@ -82,6 +101,7 @@ export function mission(c:Business,op:string,input:any,h:Handlers){
    return t?.status==='Done'&&!!t.evidence.trim()&&!t.diagnostic
   }),'Select completed evidence from this business')
   if(p.typed){
+   requireIt(!studio(c).checkedDisabled,'Checked research disabled for this company')
    const r=p.research
    requireIt(r&&p.repeat==='once'&&!p.autopilot&&!p.delegation&&!p.director&&
     r.target<=Math.min(r.cap,r.queries.length*r.limit,new Set(r.origins.map(o=>new URL(o).hostname.replace(/^www\./,''))).size),
@@ -130,6 +150,18 @@ export function mission(c:Business,op:string,input:any,h:Handlers){
   m.phase='sleep';m.next=now+(m.repeat==='daily'?1:7)*86400000
   return m.id
  }
+ if(op==='retrySources'){
+  z.object({id:z.string(),authorize:z.literal(true)}).strict().parse(input)
+  const t=find(m.source)
+  requireIt(m.typed&&m.research&&m.phase==='decision'&&!m.plan&&!m.review&&!m.unknown&&m.used+4<=m.budget&&
+   !invalidMission(c,m)&&!studio(c).paused&&c.stage!=='Paused'&&t?.internalCycle&&t.status==='Blocked'&&
+   t.research&&!runFor(c,t),'Source retry unavailable. Check scope and budget.')
+  t.status='To do';t.reason=''
+  h.search(t,{...m.research,resume:true})
+  m.used++;m.phase='plan';m.issue=''
+  h.log('Authorized incomplete research only',m.source)
+  return m.id
+ }
  if(op==='retryReview'){
   requireIt(m.typed&&m.phase==='decision'&&!m.receipt&&!m.unknown&&!m.repaired&&m.used<m.budget&&
     !invalidMission(c,m)&&!studio(c).paused&&c.stage!=='Paused'&&find(m.review)?.internalCycle&&result(find(m.review)),
@@ -161,7 +193,15 @@ export function mission(c:Business,op:string,input:any,h:Handlers){
  if(m.typed&&m.source&&!m.plan){
   const a=find(m.source)?.research?.artifact
   const count=a?.rows.filter(x=>x.claim&&!x.failure&&x.method!=='Snippet').length||0
-  if(count<m.research!.target)return stop(count+' of '+m.research!.target+' inspected sites. Review missing origins or failed reads before authorizing another search.')
+  if(count<m.research!.target){
+   const why=count+' of '+m.research!.target+' inspected sites.'
+   if(a&&find(m.source)?.status==='Blocked'&&m.used+4<=m.budget&&
+       (a.done.length<m.research!.queries.length||a.rows.some(r=>!r.claim&&m.research!.origins.includes(new URL(r.url).origin)))){
+    m.issue=why+' Retry incomplete reads and unfinished searches within the original scope?'
+    m.phase='decision';h.log('Source decision required',m.id);return m.id
+   }
+   return stop(why+' Review missing origins or failed reads before authorizing another search.')
+  }
  }
  if(issue)return stop(diagnosis(issue)+' '+issue.title.slice(0,65))
  const proof=find(m.source)?.research?.artifact.rows.filter(x=>x.claim).map(x=>x.url+' '+x.claim).join('\n').slice(0,4000)
