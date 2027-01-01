@@ -2,7 +2,7 @@ import {dailyReport,documentation,findRelated,graph,feedbackSummary,observationT
 import React,{useState} from 'react'
 import {agents,canDraft,studio} from '@/lib/agents'
 import {sourceReview,supportedBrief} from '@/lib/research'
-import {pulse,weeklyExperiment} from '@/lib/insights'
+import {pulse,weeklyExperiment,trialStatus} from '@/lib/insights'
 import type {Business} from '@/lib/model'
 type Props={items:Business[],query:string,open:(c:Business,id:string)=>void,send:(c:Business,op:string,payload:any)=>Promise<void>}
 const when=(at:number)=>new Date(at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' IST'
@@ -108,16 +108,45 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     </details>
    <details><summary>Feedback themes</summary><label>One comment per line. Local analysis only.<textarea rows={4} maxLength={50000} value={raw} onChange={e=>feedback(e.target.value)}/></label><p>{feedbackSummary(raw)}</p><small>Keyword counts can overlap. The original text stays in this view.</small></details>
    <details><summary>Business metrics · {s.metrics?.length||0} days</summary>
-   {experiment?<section><strong>Experiment draft · {experiment.owner}</strong>
+   {s.experiments?.map(trial=><details key={trial.id}>
+    <summary>{trial.start} · {trialStatus(trial)}</summary>
+    <p>{trial.proposal} · {trial.owner} · {trial.start} to {trial.end}</p>
+    <p>Baseline {trial.baseline} · {trial.expected} vs control</p><small>{trial.stop}</small>
+    {trial.result?<section><p>Source · {trial.result.reference} · recorded {trial.recorded}</p>
+     {(['control','variant'] as const).map(key=>{const a=trial.result![key];return <p key={key}>{key} · {a.orders} orders / {a.visits} visits · {trial.baselineRows[0].currency} {(a.net/100).toFixed(2)} net</p>})}
+     <small>Reported observations only. Check cohort selection, statistical uncertainty and source records before acting.</small></section>
+     :trialStatus(trial)==='Measurement due'&&<form className="form" onSubmit={e=>{
+       e.preventDefault()
+       const d=new FormData(e.currentTarget)
+       const arm=(name:string)=>({visits:Number(d.get(name+'Visits')),orders:Number(d.get(name+'Orders')),net:Math.round(100*Number(d.get(name+'Net')))})
+       void run('measureTrial',{id:trial.id,result:{control:arm('Control'),variant:arm('Variant'),incident:d.has('incident'),reference:d.get('reference')}},'Result recorded')
+     }}>
+     {['Control','Variant'].map(name=><fieldset key={name}><legend>{name}</legend>
+      <label>Visits<input type="number" name={name+'Visits'} required min={1}/></label>
+      <label>Orders<input type="number" name={name+'Orders'} required min={0}/></label>
+      <label>Net after costs and refunds · {trial.baselineRows[0].currency}<input type="number" step="0.01" name={name+'Net'} required/></label>
+     </fieldset>)}
+     <label>Source reference<input name="reference" required minLength={3} maxLength={200}/></label>
+     <label className="tick"><input type="checkbox" name="incident"/>Tracking issue or duplicate order</label>
+     <button disabled={busy} className="secondary">Record final counts once</button>
+    </form>}
+   </details>)}
+   {experiment&&!s.experiments?.some(t=>t.end>=experiment.start)?<section><strong>Experiment draft · {experiment.owner}</strong>
     <p>{experiment.proposal}</p><p>{experiment.start} to {experiment.end} · Baseline {experiment.baseline} · {experiment.expected}</p>
-    <small>{experiment.stop}</small></section>:<small>Experiment pending · Supply 14 complete days with traffic in both weeks for an active company.</small>}
+    <small>Stop for tracking errors, duplicate orders or lower net income per visit than the control. Saving records a plan only.</small>
+    <form className="form" onSubmit={e=>{e.preventDefault();void run('planTrial',{proposal:new FormData(e.currentTarget).get('proposal'),start:experiment.start},'Baseline saved')}}>
+     <label>Hypothesis and test<textarea required name="proposal" minLength={5} maxLength={500} defaultValue={experiment.proposal}/></label>
+     <button disabled={busy} className="secondary">Save experiment plan</button></form>
+    </section>:experiment?null:<small>Experiment pending · Supply 14 complete days with traffic in both weeks for an active company.</small>}
+   {!!s.corrections?.length&&<details><summary>Previous daily values · {s.corrections.length}</summary>
+    {s.corrections.slice(-30).reverse().map(({previous:r,at},i)=><p key={i}>{r.day} · replaced {when(Date.parse(at))} · {r.currency} {((r.revenue-r.expense-(r.refunds||0))/100).toFixed(2)} net · {r.visits} visits · {r.orders} orders</p>)}</details>}
    <p className="pre">{observationText(c)||"Connect Google reporting from Local workers to add measured totals."}</p>
    <form className="form" onSubmit={async e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f);if(await run('metrics',{csv:d.get('csv'),replace:d.has('replace')},'Metrics saved'))f.reset()}}>
     <label>Paste daily CSV rows<textarea name="csv" required maxLength={75000} rows={4} placeholder={'day,currency,revenue,expense,visits,orders\n2026-12-01,INR,1200,450,300,9'}/></label>
     <small>Use a single currency in major units. For gross revenue, append a refunds column to the header and each row. Otherwise supply revenue after refunds. Comparisons require two complete weeks.</small>
     <label className="tick"><input type="checkbox" name="replace"/>Replace existing dates in this import</label>
     <button className="secondary" disabled={busy}>Import rows</button>
-    {s.metrics?.slice(0,14).map(r=><small key={r.day}>{r.day} · {r.currency} {(r.revenue/100).toFixed(2)} revenue · {(r.expense/100).toFixed(2)} expenses · {r.visits} visits · {r.orders} orders</small>)}
+    {s.metrics?.slice(0,14).map(r=><small key={r.day}>{r.day} · {r.currency} {(r.revenue/100).toFixed(2)} revenue · {((r.refunds??0)/100).toFixed(2)} refunds · {(r.expense/100).toFixed(2)} expenses · {r.visits} visits · {r.orders} orders</small>)}
    </form>
   </details>
   <details><summary>Human team · {c.members.length}</summary>
@@ -184,7 +213,9 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
   </section>)}
  </article>
 }
-type Briefing={day:string,at:string,summary:{id:string,name:string,metrics:string,paused:boolean,sources:{name:string,at:string,end:string}[],goals:{id:string,owner:string,phase:string,receipt:boolean,unknown:boolean,jobs:number,next:string}[]}[]}
+type Briefing={day:string,at:string,summary:{id:string,name:string,metrics:string,paused:boolean,
+ exceptions?:{id:string,owner:string,reason:string,due:string}[],trials?:{id:string,owner:string,end:string,outcome:string}[],
+ capacity?:{week:string,waiting:number,active:number,limit:number,roles:{name:string,open:number,blocked:number}[]},sources:{name:string,at:string,end:string}[],goals:{id:string,owner:string,phase:string,receipt:boolean,unknown:boolean,jobs:number,next:string,reviewAt?:string}[]}[]}
 function BriefingArchive(){
  const [days,setDays]=useState<Briefing[]>([]),[status,setStatus]=useState('')
  const refresh=async()=>{
@@ -203,8 +234,14 @@ function BriefingArchive(){
   {days.map(d=><details key={d.day}><summary>{d.day} · {d.summary.length} companies</summary>
    <small>Captured {when(Date.parse(d.at))}</small>
    {d.summary.map(c=><section key={c.id}><strong>{c.name}{c.paused?' · Paused':''}</strong><p>{c.metrics}</p>
+    {c.capacity&&<details><summary>Weekly resource review · {c.capacity.week}</summary>
+     <p>{c.capacity.active} running · {c.capacity.waiting} waiting · {c.capacity.limit} model requests allowed per day</p>
+     {c.capacity.roles.map(r=><p key={r.name}>{r.name} · {r.open} open · {r.blocked} blocked</p>)}
+    </details>}
+    {c.exceptions?.map(t=><p key={t.id}>{t.reason} · {t.owner} · {t.due} · {t.id.slice(0,8)}</p>)}
+    {c.trials?.map(t=><p key={t.id}>Experiment ending {t.end} · {t.owner} · {t.outcome}</p>)}
     {c.sources.map(x=><small key={x.name}>{x.name} through {x.end} · imported {when(Date.parse(x.at))}</small>)}
-    {c.goals.map(g=><p key={g.id}>{g.id.slice(0,8)} · {g.owner} · {g.phase} · {g.jobs} jobs · {g.next}{g.receipt?' · Coverage recorded':''}</p>)}
+    {c.goals.map(g=><p key={g.id}>{g.id.slice(0,8)} · {g.owner} · {g.phase} · {g.jobs} jobs · {g.next}{g.reviewAt&&g.phase!=='stopped'?' · Review by '+when(Date.parse(g.reviewAt)):''}{g.receipt?' · Coverage recorded':''}</p>)}
    </section>)}
   </details>)}
  </details>

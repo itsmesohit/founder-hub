@@ -155,3 +155,13 @@ In Team & agents, assign a daily limit across all tasks for each role. Requests 
 For weekly comparisons use checked findings, a fixed specialist, Weekly, a duration of at least eight days and the monitoring confirmation. The next cycle waits seven days after acceptance. Disable checked research to stop all active checked mandates in this company. Past receipts stay visible.
 
 The private review server now offers a web app manifest and a generic offline screen. Use a dedicated HTTPS origin with a trusted server certificate and an individually enrolled client certificate. End device session closes all current sessions for this certificate. Remove enrollment to prevent signing in again. The server does not accept decisions through the phone. Do not use an untrusted TLS bypass in deployment.
+
+### Measuring a weekly experiment
+
+In Operations open Business metrics. Import fourteen days using one currency and the displayed header. Add a refunds column for gross revenue. Record a hypothesis and the following week's dates before collecting data. This stores a plan without changing a website. After the window closes enter the two cohorts, their net amounts and a source reference. Final counts are recorded once. The comparison checks for a 0.5 percentage point increase in orders per visit and flags tracking issues, duplicate orders or lower net per visit. Statistical confidence and causal attribution still require human review.
+
+The daily briefing archive records task exceptions and experiment results. The first briefing of each IST week includes open assignments, blockers and capacity. The portable archive now carries refund corrections, experiment baselines and same-day local request counters. A restored business stays paused. Check usage on the provider account and any separate installations before enabling a restored profile.
+
+### Pilot evidence register
+
+Run node buildtools/pilot-audit.mjs PATH_TO_JSON. See the sample and register functions in tests/pilot-audit.mjs for the format. The measured record requires original, consecutive day reports plus an evidence object. Include source samples, material coverage, high-risk approval references, business comparisons, trust exceptions, engineering checks, the independent reviewer and recovery drill references. Each provider row uses integer minor units. Use disjoint used, reserved, failed and unknown amounts. Repeat the same shared account ceiling, currency and final remaining amount across affected rows. Keep raw private records outside this repository. A clean calculation still needs independent verification.

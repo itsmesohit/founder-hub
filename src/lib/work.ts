@@ -1,11 +1,11 @@
-import {metrics} from './insights'
+import {metrics,weeklyExperiment,outcome} from './insights'
 import {mission,belongs} from './missions'
 import {createHash} from 'node:crypto'
 import {canDraft,apiClaw,oldStarter,channels,canNotify,currentNotice,isAgent,agents,studio,formats,operations,runFor,reviewerFor,type Action,type Run,type Profile} from './agents'
 import {z} from 'zod'
 import {normalizeEntries,activeEntries,removePrivate} from './role-memory'
 import {planSchema,canContinue,checkArtifact} from './research'
-import {active,waiting,priorities,roles,stages,statuses,tags,type Business,type DocumentFile} from './model'
+import {today,active,waiting,priorities,roles,stages,statuses,tags,type Business,type DocumentFile} from './model'
 import {blank,now,task,uid} from './seed'
 export class Problem extends Error {code:number;constructor(message:string,code=400){super(message);this.code=code}}
 export function requireIt(test:unknown,message:string,code=400):asserts test{if(!test)throw new Problem(message,code)}
@@ -140,9 +140,40 @@ export function apply(c:Business,op:string,p:any,a:Actor){
    return t.id
  }
  switch(op){
+ case 'planTrial':{
+  admin()
+  const input=z.object({proposal:z.string().trim().min(5).max(500),start:z.string().date()}).strict().parse(p)
+  const s=c.studio??=studio(c),draft=weeklyExperiment(c),list=s.experiments??=[]
+  requireIt(draft&&input.start===draft.start,'Refresh the baseline and check fourteen days of metrics')
+  requireIt(list.length<260&&!list.some(r=>r.end>=draft.start),'An experiment already covers this week or the register is full')
+  const baselineRows=s.metrics!.filter(x=>x.day<draft.start).sort((a,b)=>b.day.localeCompare(a.day)).slice(0,7)
+  const id=uid()
+  list.unshift({...draft,id,baselineRows,proposal:input.proposal,stop:'Stop on tracking problems, duplicate orders or lower net income per visit than control.'})
+  log('Recorded experiment baseline',id)
+  return id
+ }
+ case 'measureTrial':{
+  admin()
+  const input=z.object({id:z.string(),result:outcome}).strict().parse(p)
+  const trial=studio(c).experiments?.find(v=>v.id===input.id)
+  requireIt(trial&&!trial.result&&trial.end<today(),'Results require a completed window and no previous measurement')
+  trial.result=input.result;trial.recorded=now()
+  log('Recorded controlled experiment result',trial.id)
+  return trial.id
+ }
  case 'metrics':{
   admin();const s=c.studio??=studio(c)
-  try{s.metrics=metrics(p.csv,s.metrics,p.replace===true)}catch(e){throw new Problem((e as Error).message)}
+  try{
+   const updated=metrics(p.csv,s.metrics,p.replace===true)
+   const byDay=new Map(updated.map(row=>[row.day,row]))
+   const before=(s.metrics||[]).filter(row=>JSON.stringify(row)!==JSON.stringify(byDay.get(row.day)))
+   if(before.length){
+    const history=s.corrections??=[]
+    requireIt(history.length+before.length<=3650,'Archive metric corrections before another replacement')
+    history.push(...before.map(previous=>({previous,at:now()})))
+   }
+   s.metrics=updated
+  }catch(e){throw new Problem((e as Error).message)}
   log('Updated daily business metrics')
   return c.id
  }

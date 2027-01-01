@@ -143,8 +143,8 @@ export async function recover(a:Actor,key:string,rev:number,id:string,name:strin
  copy.rev=0
  copy.stage='Paused'
  copy.members=[]
- copy.studio={paused:true,metrics:restoredStudio.metrics,runs:[],profiles:restoredStudio.profiles.map(p=>({...p,
-  tools:[],secret:'',endpoint:'',format:'ChatGPT',model:'',skills:p.skills?.map(k=>({...k,enabled:false}))}))}
+ copy.studio={paused:true,dailyLimit:restoredStudio.dailyLimit,carry:restoredStudio.carry,experiments:restoredStudio.experiments,corrections:restoredStudio.corrections,metrics:restoredStudio.metrics,runs:[],profiles:restoredStudio.profiles.map(p=>({...p,
+  checkedAt:undefined,tools:[],secret:'',endpoint:'',format:'ChatGPT',model:'',skills:p.skills?.map(k=>({...k,enabled:false}))}))}
  for(const f of copy.files){
   const original=current.files.find(x=>x.id===f.id)
   requireIt(original&&original.size===f.size,'File reference missing. Resolve attachments before recovery.')

@@ -32,3 +32,41 @@ test('Reject missing days, future days, omitted jobs, reused receipts, repeated 
  }
  assert.throws(()=>audit(sample(),Date.parse('2025-01-20')),/completed/)
 })
+
+function register(){
+ const log=sample()
+ log.companies.push('second')
+ log.days[0].runs[1].company='second'
+ log.evidence={
+  drills:{restoreMinutes:60,gapMinutes:1440,secondDevice:'restore',rollback:'rollback',rotation:'rotation',incidentResponse:'incident',independentReview:'review'},
+  samples:Array.from({length:50},(_,i)=>({id:'claim-'+i,passage:'archive/page-'+i,date:'2025-01-01',reviewer:'tester',supported:i<48,fabricated:false})),
+  materialClaims:70,covered:70,coverageRecord:'index',
+  loops:log.companies.map((company,i)=>({company,decision:'decision-'+i,intervention:'action-'+i,comparison:'comparison-'+i,result:i?'negative':'inconclusive'})),
+  usage:log.companies.map((company,i)=>({company,record:'ledger-'+i,provider:'mock',account:'shared',currency:'USD',limit:100,used:40,failed:1,unknown:0,reserved:4,remaining:10})),
+  trust:{record:'incident-log',crossCompany:0,unauthorizedCharges:0,unapprovedMessages:0,unapprovedDeployments:0},
+  changeRegister:'changes',candidateCount:1,candidates:[{base:'a'.repeat(40),sha:'b'.repeat(40),reviewer:'QA',author:'Engineer',receipt:'candidate-1',rollback:'rollback instructions',requiredPassed:true,reproducible:true,failingReproduction:'failed-run'}]
+ }
+ return log
+}
+test('The scorecard aggregates shared spend, source support, recovery, approval and negative outcomes without qualifying fixtures',()=>{
+ const log=register()
+ assert.deepEqual(audit(log).detail,{sampled:50,supported:48,accounts:1,companiesMeasured:2})
+ assert.equal(audit(log).issues.length,1)
+ for(const change of [
+  e=>e.usage[0].used++,e=>e.usage[0].unknown++,e=>e.samples[0].fabricated=true,e=>e.samples[0].supported=false,
+  e=>e.loops.pop(),e=>e.covered--,e=>e.drills.restoreMinutes++,e=>e.drills.gapMinutes++,
+  e=>e.trust.crossCompany++,e=>delete e.candidates[0].failingReproduction,e=>e.candidates[0].reviewer='Engineer'
+ ]){
+  const draft=structuredClone(log)
+  change(draft.evidence)
+  assert.ok(audit(draft).issues.length>1)
+ }
+ log.days[0].runs[0].risk='high-risk'
+ assert.ok(audit(log).issues.some(x=>x.includes('approval')))
+ log.days[0].runs[0].approval='decision-only-once'
+ assert.equal(audit(log).issues.length,1)
+ log.days[0].runs[1].state='paused';log.days[0].runs[1].next='operator'
+ assert.equal(audit(log).counts.paused,1)
+ log.days[1].record=log.days[0].record
+ assert.throws(()=>audit(log),/Reused daily/)
+})

@@ -69,16 +69,19 @@ export function bindGrants(c:Business,before:Run[],a:Actor){
 function allowanceHold(c:Business,r:Run,day:string){
  const profile=studio(c).profiles.find(x=>x.name===r.agent)!
  const usage=database().prepare('SELECT sum(attempts) total,sum(CASE WHEN business=? THEN attempts ELSE 0 END) company,sum(CASE WHEN business=? AND task=? THEN attempts ELSE 0 END) task FROM (SELECT business,task,attempts FROM model_attempts WHERE day=? UNION ALL SELECT business,artifact,1 FROM checked_claims WHERE reserved=1 AND day=?)').get(c.id,c.id,r.task,day,day)!
+ const carry=studio(c).carry
+ const prior=carry?.day===day?carry:undefined
+ const company=prior?.tasks.reduce((sum,item)=>sum+item.used,0)??0
  if(Number(usage.total)>=1000)return 'device_limit'
- if(Number(usage.company)>=(studio(c).dailyLimit??250))return 'business_limit'
+ if(Number(usage.company)+company>=(studio(c).dailyLimit??250))return 'business_limit'
  if(profile.roleLimit!==undefined){
   const count=database().prepare(`SELECT
    coalesce((SELECT attempts FROM role_attempts WHERE day=? AND business=? AND role=?),0)+
    (SELECT count(*) FROM checked_claims x JOIN run_grants g ON g.run=x.run
      WHERE x.reserved=1 AND x.day=? AND x.business=? AND g.agent=?) n`).get(day,c.id,r.agent,day,c.id,r.agent)!
-  if(Number(count.n)>=profile.roleLimit)return 'role_limit'
+  if(Number(count.n)+(prior?.roles.find(x=>x.name===r.agent)?.used??0)>=profile.roleLimit)return 'role_limit'
  }
- if(Number(usage.task)>=(profile.jobLimit??40))return 'task_limit'
+ if(Number(usage.task)+(prior?.tasks.find(x=>x.id===r.task)?.used??0)>=(profile.jobLimit??40))return 'task_limit'
  return ''
 }
 import {belongs,invalidMission} from './missions'

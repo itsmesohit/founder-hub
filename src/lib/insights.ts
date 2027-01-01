@@ -1,7 +1,14 @@
 import {active,today,type Business} from './model'
 import {activeEntries,type Entry} from './role-memory'
 import {studio} from './agents'
-export type Metric={day:string,currency:string,revenue:number,refunds?:number,expense:number,visits:number,orders:number}
+import {z} from 'zod'
+const cents=z.number().int().nonnegative().max(99999999999)
+const count=z.number().int().nonnegative().max(9999999999)
+const date=z.string().date()
+export const metricRow=z.object({day:date,currency:z.enum(['USD','GBP','INR','CAD','EUR','AUD','SGD','AED']),revenue:cents,expense:cents,refunds:cents.optional(),visits:count,orders:count})
+export const ledger=z.array(metricRow).max(3650).refine(rows=>new Set(rows.map(r=>r.currency)).size<=1&&new Set(rows.map(r=>r.day)).size===rows.length,'Mixed currency or duplicate dates')
+export type Metric=z.infer<typeof metricRow>
+export const correction=z.object({previous:metricRow,at:z.string().datetime()})
 // Money uses integer hundredths. Reject ambiguous thousands separators and repeated dates.
 export function metrics(csv:string,prior:Metric[]=[],replace=false){
  if(typeof csv!=='string'||csv.length>75000)throw Error('Use up to 75,000 characters')
@@ -9,7 +16,7 @@ export function metrics(csv:string,prior:Metric[]=[],replace=false){
  const extended=rows[0]?.trim()==='day,currency,revenue,expense,visits,orders,refunds'
  if(extended||rows[0]?.trim()==='day,currency,revenue,expense,visits,orders')rows.shift()
  if(!rows.length||rows.length>366)throw Error('Enter 1 to 366 daily rows')
- let unit=prior[0]?.currency
+ let unit:string|undefined=prior[0]?.currency
  const money=(value:string)=>{
   if(!/^\d{1,9}(\.\d{1,2})?$/.test(value))throw Error('Use positive amounts with up to two decimal places or zero')
   return Math.round(Number(value)*100)
@@ -22,7 +29,7 @@ export function metrics(csv:string,prior:Metric[]=[],replace=false){
   unit=currency
   if(seen.has(day)||map.has(day)&&!replace)throw Error('Repeated date. Confirm replacement to correct an existing day')
   if(![v,o].every(x=>/^\d{1,10}$/.test(x)))throw Error('Use whole numbers for visits and orders')
-  map.set(day,{day,currency,revenue:money(revenue),expense:money(expense),...(extended?{refunds:money(cells[6])}:{}),visits:+v,orders:+o})
+  map.set(day,{day,currency:currency as Metric['currency'],revenue:money(revenue),expense:money(expense),...(extended?{refunds:money(cells[6])}:{}),visits:+v,orders:+o})
   seen.add(day)
  }
  if(map.size>3650)throw Error('Daily ledger is full. Archive older data before importing.')
@@ -74,5 +81,26 @@ export function weeklyExperiment(c:Business,day=today()){
  const owner=studio(c).profiles.find(p=>!p.parent)?.name||'Founder'
  return {owner,baseline:now.rate,start:date(0),end:date(6),expected:'Increase orders per visit by 0.5 percentage points',
   proposal:'Test a shorter checkout on one consented cohort. Keep the existing flow as a control.',
-  stop:'Stop for missing tracking, a duplicate order or lower net income than the control.'}
+  stop:'Stop for missing tracking, a duplicate order or lower net income per visit than the control.'}
+}
+
+// Company-wide trends alone cannot measure a controlled trial. Keep both cohort counts.
+const arm=z.object({visits:count.positive(),orders:count,net:z.number().int().min(-99999999999).max(99999999999)}).strict()
+export const outcome=z.object({control:arm,variant:arm,reference:z.string().trim().min(3).max(200),incident:z.boolean()}).strict()
+export const experimentRecord=z.object({
+ id:z.string().min(1).max(100),owner:z.string().max(100),start:date,end:date,baseline:z.string().max(50),
+ proposal:z.string().min(5).max(500),expected:z.string().max(180),stop:z.string().max(220),
+ baselineRows:z.array(metricRow).length(7),result:outcome.optional(),recorded:z.string().datetime().optional()
+})
+export type Trial=z.infer<typeof experimentRecord>
+export function trialStatus(trial:Trial,day=today()){
+ const r=trial.result
+ if(!r)return day<trial.start?'Planned':day<=trial.end?'In progress':'Measurement due'
+ const {variant:v,control:c}=r
+ const change=100*(v.orders/v.visits-c.orders/c.visits)
+ // Compare exactly, including the boundary of half a percentage point.
+ const target=BigInt(200)*(BigInt(v.orders)*BigInt(c.visits)-BigInt(c.orders)*BigInt(v.visits))>=BigInt(v.visits)*BigInt(c.visits)
+ const loss=BigInt(v.net)*BigInt(c.visits)<BigInt(c.net)*BigInt(v.visits)
+ const verdict=r.incident?'Stopped · tracking or duplicate-order incident':loss?'Stopped · lower net per visit':target?'Observed target met':'Observed target missed'
+ return verdict+' · '+change.toFixed(3)+' percentage points vs control'
 }

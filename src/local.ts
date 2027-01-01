@@ -12,7 +12,7 @@ import * as attachment from './app/api/attachment/route'
 import {device} from './app/api/worker/route'
 import {prepareCopy} from './transfer'
 import {modelSupportsFiles} from './lib/attachments'
-import {grantInit,pendingHold} from './lib/grants'
+import {grantInit,pendingHold,schemaGrants} from './lib/grants'
 export {usePolicyVersion} from './lib/grants'
 let sqlite:DatabaseSync | undefined
 let generation=0
@@ -94,16 +94,34 @@ export function captureBriefing(at=Date.now()){
   const owner=await actor()
   if(!owner.owner)return false
   const companies=(await all(owner)).companies
+  const monday=new Date(Date.parse(day)-((new Date(day).getUTCDay()+6)%7)*86400000).toISOString().slice(0,10)
+  const weekly=!d.prepare('SELECT 1 FROM founder_days WHERE day>=? AND day<=? LIMIT 1').get(monday,day)
   const summary=companies.map(c=>{
    const s=studio(c),score=pulse(c,day)
-   const goals=(s.missions||[]).map(m=>({
-    id:m.id,owner:m.phase==='decision'?'Founder':m.phase==='review'?m.reviewer:m.manager,
+   const live=c.tasks.filter(t=>!['Done','Cancelled'].includes(t.status))
+   const exceptions=live.filter(t=>!t.assignee||t.status==='Blocked'||t.due&&t.due<day||t.status==='In review'&&!t.internalCycle).map(t=>({
+    id:t.id,owner:!t.assignee||t.status==='In review'?'Founder':t.assignee,
+    reason:!t.assignee?'Assign owner':t.status==='Blocked'?'Clear blocker':t.status==='In review'?'Review outcome':'Overdue',
+    due:t.due||day
+   }))
+   const trials=(s.experiments||[]).filter(t=>!t.result||t.recorded&&Date.parse(t.recorded)>at-7*86400000)
+    .map(t=>({id:t.id,owner:t.owner,end:t.end,outcome:trialStatus(t,day)}))
+   const capacity=weekly?{
+    week:monday,waiting:s.runs.filter(r=>!r.started).length,active:s.runs.filter(r=>r.started).length,
+    limit:s.dailyLimit??250,roles:s.profiles.map(p=>({name:p.name,open:live.filter(t=>t.assignee===p.name).length,
+     blocked:live.filter(t=>t.assignee===p.name&&t.status==='Blocked').length}))
+   }:undefined
+   const goals=(s.missions||[]).map(m=>{
+    const current=[m.source,m.plan,...m.steps.map(t=>t.id),m.review].map(id=>live.find(t=>t.id===id&&t.status!=='In review')).filter(Boolean)
+    return {
+    id:m.id,owner:m.unknown||m.phase==='decision'?'Founder':m.phase==='review'?m.reviewer:current[0]?.assignee||m.manager,
+    reviewAt:new Date(Math.min(m.expires,m.phase==='sleep'?m.next:at+86400000)).toISOString(),
     phase:m.phase,jobs:m.used,receipt:!!m.receipt,unknown:!!m.unknown,
     next:m.unknown?'Reconcile interrupted request':m.phase==='decision'?'Review evidence':
      m.phase==='stopped'?m.issue==='Completed'||m.issue==='Internal review passed'?'Closed':'Inspect blocker':
      m.phase==='sleep'?'Wait for schedule':'Check next assignment'
-   }))
-   return {id:c.id,name:c.name,paused:c.stage==='Paused'||!!s.paused,metrics:score.summary,
+   }})
+   return {id:c.id,name:c.name,exceptions,trials,capacity,paused:c.stage==='Paused'||!!s.paused,metrics:score.summary,
     sources:(s.observations||[]).map(x=>({name:x.source,at:x.at,end:x.end})),goals}
   })
   const result=await transaction(async()=>{
@@ -320,7 +338,7 @@ export const reconcileInterrupted=(id?:string,onlyRun?:string,readHeld?:(busines
 }))
 
 // No write or control endpoints are exported to a separate review process.
-import {pulse} from './lib/insights'
+import {pulse,trialStatus} from './lib/insights'
 type Teammate={user:string,role:'operator'|'reviewer'|'contributor',companies:string[],email?:string}
 type Company=import('./lib/model').Business
 type Assignment=import('./lib/model').Task
@@ -387,6 +405,7 @@ export async function restoreDrill(file:string,pass:string){
  const d=new DatabaseSync(':memory:',{allowExtension:false})
  try{
   d.exec('CREATE TABLE portfolio(id TEXT PRIMARY KEY,owner TEXT,revision INTEGER,data TEXT);CREATE TABLE blobs(id TEXT PRIMARY KEY, content BLOB);CREATE TABLE imports(source TEXT PRIMARY KEY,local TEXT)')
+  d.exec(schemaGrants)
   const receipt=await restorePortable(d,snapshot)
   for(const {copy} of snapshot.records){
    if(copy.stage!=='Paused'||!studio(copy).paused||studio(copy).runs.length||copy.members.length||studio(copy).profiles.some(p=>p.secret||p.endpoint||p.tools.length))throw Error('Unsafe restored identity')

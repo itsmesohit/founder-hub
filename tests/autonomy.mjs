@@ -504,3 +504,111 @@ test('Account aliases and shared sessions serialize across companies until the r
  assert.equal(pool.acquire(mail('e')),'')
  assert.equal(pool.acquire(mail('f')),'leased')
 })
+
+test('A controlled week pins a baseline, measures after close, preserves corrections and restores exact refunds',async t=>{
+ const {root,list,write}=await fixture(t)
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-14T06:30:00Z')})
+ const header='day,currency,revenue,expense,visits,orders,refunds\n'
+ const csv=header+Array.from({length:14},(_,i)=>'2026-01-'+String(i+1).padStart(2,'0')+',INR,50,15,100,4,2.01').join('\n')
+ await write('metrics',{csv})
+ const plan={proposal:'A shorter checkout increases successful orders.',start:'2026-01-15'}
+ const id=await write('planTrial',plan)
+ await assert.rejects(write('planTrial',plan),/already covers/)
+ await write('metrics',{csv:header+'2026-01-14,INR,50,15,100,2,4.02',replace:true})
+ const record={id,result:{control:{visits:200,orders:8,net:4500},variant:{visits:200,orders:9,net:4499},incident:false,reference:'lab-record-1'}}
+ await assert.rejects(write('measureTrial',record),/completed window/)
+ t.mock.timers.tick(8*86400000)
+ hub.close();hub.init(root)
+ await write('measureTrial',record)
+ await assert.rejects(write('measureTrial',record),/previous measurement/)
+ await hub.captureBriefing()
+ const [day]=await(await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+ assert.match(day.summary[0].trials[0].outcome,/Stopped .*lower net per visit.*0.500/)
+ const pass='example portable test passphrase only',file=join(root,'controlled.fhsafe')
+ await hub.encryptedBackup(file,pass)
+ await (await hub.openBackup(file,pass)).restore()
+ const companies=await list(),copy=companies[9].studio
+ assert.equal(copy.paused,true)
+ assert.equal(copy.metrics[0].refunds,402)
+ assert.equal(copy.corrections[0].previous.refunds,201)
+ assert.equal(copy.experiments[0].baselineRows[0].refunds,201)
+ assert.deepEqual(copy.experiments,companies[0].studio.experiments)
+})
+test('Weekly review catches up once after a missed Monday, preserving owners without task text',async t=>{
+ const {root,write}=await fixture(t)
+ const id=await write('task',{title:'Sensitive reason never included',assignee:'Engineer',due:'2025-01-01'})
+ await write('move',{id,status:'Blocked',reason:'Do not include this raw text'})
+ const start=Date.parse('2026-01-06T04:00:00Z')
+ for(const n of [0,1,6,7]){
+  await hub.captureBriefing(start+n*86400000)
+  hub.close();hub.init(root)
+ }
+ const days=await(await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+ assert.deepEqual(days.map(d=>d.summary[0].capacity?.week),[undefined,'2026-01-12',undefined,'2026-01-05'])
+ const sample=days[1].summary[0]
+ assert.equal(sample.capacity.roles.find(r=>r.name==='Engineer').blocked,1)
+ assert.equal(sample.exceptions.find(x=>x.id===id).owner,'Engineer')
+ assert.doesNotMatch(JSON.stringify(days),/Sensitive reason|raw text/)
+})
+
+test('Seven simulated IST days keep eight companies running through one outage and recover the ninth exactly once',async t=>{
+ const {root,list}=await fixture(t)
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-01T03:30Z')})
+ const change=async(c,op,payload)=>{
+  const res=await hub.dispatch(new Request('fh://workspace/api/hub',{method:'POST',headers:{'x-founder-hub':'1'},body:JSON.stringify({op,business:c.id,rev:c.rev,payload})}))
+  const data=await res.json()
+  assert.equal(res.status,200,data.error)
+  return data.company
+ }
+ const companies=await list(),scopes=new Map(),claims=new Set()
+ assert.equal(companies.length,9)
+ for(let c of companies){
+  if(c.stage==='Paused')c=await change(c,'editBusiness',{...c,stage:'Pilot'})
+  const key=crypto.randomUUID()
+  scopes.set(c.id,key)
+  await change(c,'mission',{...goal,goal:'Review local status '+key,team:['Engineer'],budget:3,expiresDays:10,repeat:'daily',autopilot:true})
+ }
+ for(let day=0;day<7;day++){
+  if(day)t.mock.timers.tick(86400000)
+  if(day===2||day===3)await change((await list())[0],'pauseJobs',{paused:day===2})
+  if(day===3){hub.close();hub.init(root)}
+  for(let step=0;step<3;step++){
+   await hub.advanceMissions()
+   const queue=await hub.automaticQueue()
+   assert.equal(queue.length,day===2?8:9,'day '+day+' step '+step)
+   for(const {business,run} of queue){
+    assert(!claims.has(run));claims.add(run)
+    const send=async(op,data={})=>{
+     const r=await hub.work(business,op,data,['FH_KEY_APICLAW'],'',run,undefined,run)
+     const body=await r.json()
+     assert.ok(r.ok,body.error)
+     return body
+    }
+    const {job}=await send('next')
+    const key=scopes.get(business)
+    assert.equal(job.agent,['General Manager','Engineer','Reviewer'][step])
+    assert.ok(job.brief.includes(key))
+    for(const [id,k] of scopes)if(id!==business)assert.ok(!job.brief.includes(k))
+    await send('check',{job:run,reserveModel:true})
+    const report=[JSON.stringify([{role:'Engineer',task:'Check scoped outcome',after:0}]),'Scoped result '+key,'PASS\nSimulated local review '+key][step]
+    await send('finish',{job:run,report,blocked:false})
+   }
+  }
+  await hub.advanceMissions()
+  assert.deepEqual(await hub.automaticQueue(),[])
+  assert.equal(await hub.captureBriefing(),true)
+  assert.equal(await hub.captureBriefing(),false)
+ }
+ assert.equal(claims.size,186)
+ const current=await list()
+ for(const [n,c] of current.entries()){
+  const m=c.studio.missions[0]
+  assert.equal(m.phase,'sleep')
+  assert.equal(m.round,n?7:6)
+  assert.equal(c.tasks.filter(t=>t.status==='Done').length,m.round*3)
+ }
+ const days=await(await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+ assert.equal(days.length,7)
+ assert.equal(days.filter(d=>d.summary[0].paused).length,1)
+ assert.ok(days.every(d=>d.summary.every(c=>c.goals.every(g=>g.owner&&g.next&&g.reviewAt))))
+})
