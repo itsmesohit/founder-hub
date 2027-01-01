@@ -209,7 +209,7 @@ test('Page evidence flags conflicting canonicals, robots, refresh and broken sit
  assert.equal(groups[0].volume,undefined)
  value.rows[0].method='Snippet'
  assert.throws(()=>mod.exports.checkArtifact(value,p))
- if(process.env.FH_BROWSER_LAB==='1'){
+ if(process.env.FOUNDER_BROWSER_LAB==='1'||process.env.FH_BROWSER_LAB==='1'){
   const inspect=html=>readApproved({url},origins,{dynamic:false},verify,{load:async()=>Buffer.from(html)})
   const bad=await inspect('<title></title><link rel="canonical" href="/wrong"><meta name="robots" content="noindex"><h1>One</h1><h1>Two</h1>')
   assert.equal(bad.seo.robots,'Noindex');assert.equal(bad.seo.headings,2)

@@ -78,3 +78,9 @@ Custom apps require enabled true and a manifest. Include operation (the alias), 
 OPENHUMAN CORE 2.10.1
 See openhuman-guide.txt for local registration, per-role grants, reviewed
 skills, research, code context, manual delegation and disconnection.
+
+Optional measurement worker
+The source repository includes buildtools/measurement-worker.mjs for a separate
+private service. It checks aggregate order and visit counts only. The desktop
+does not install, enroll or contact it. See the repository README for the
+mutual TLS requirements, scope, stop procedure and expired lease handling.

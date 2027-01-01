@@ -109,3 +109,24 @@ The scorecard reader is local and read-only. Run node buildtools/pilot-audit.mjs
 * W5 · tests/lab.mjs checks exclusive ownership, disconnect, reclaim and explicit resume at the state transition level. Real guest interruption, timeouts and physical takeover still need device testing.
 * W7 and W8 · tests/typed.mjs ran two monitoring cycles and a measured synthetic cohort comparison. It rejected missing business data and an unrelated receipt. tests/memory.mjs checks duplicate feedback and contact masking with example labels. tests/autonomy.mjs verifies the company request totals in the seven-day simulation. These are request counts and do not establish the provider bill.
 * Rollback · stop affected goals, export unsaved buffers, preserve records and restore an independently verified paused copy. Disable monitored dispatch if a source or contract is disputed.
+
+## Current qualification status
+
+The [61cb3f3 regression](https://github.com/itsmesohit/founder-hub/actions/runs/53155484709) passed 204 Linux tests, the packaged portfolio, Studio, the four-job cited brief and the separate forced-exit run. Installer extraction matched all 15,394 files. The optional combined Windows browser run exposed 21 failures when a one-character FH_ test flag triggered secret redaction. Using FOUNDER_BROWSER_LAB=1 for the suite fixed the collision without changing the secret filter. Windows then passed 204 tests with one Bash-only skip, including the optional screenshot test. See BUILD.md for the combined command.
+
+The new measurement controller and outbound worker use an operator-maintained list and reciprocal TLS identities. The Windows loopback test in tests/portal.mjs verified enrollment, capacity, a single rate comparison and receipt, restart, refusal of stale, unauthorized and duplicate work, draining, revocation and local closure of expired work. It also checked mobile scoping, logout and the separate offline shell. All 12 portal and channel tests passed. Stop the controller, revoke the certificate and inspect the jobs with status before resuming. Abandoning an expired claim never converts it to a successful receipt.
+
+| Milestone | Evidence boundary still open |
+| --- | --- |
+| W0 | Original private sources and binary, independent publisher pins, clean Windows install, upgrade and rollback. |
+| W1 | General objectives beyond the checked research chain, real provider reliability and interruptions under load. |
+| W2 | Cross-provider qualification across formats, cost calibration, portable specialist trials and measured relevance. |
+| W3 | Approved public sites, repeated online measurements and independent claim sampling. |
+| W4 | Actual product repositories, independent QA, partner CI and service-scoped draft review. |
+| W5 | Signed native routines, hardware sleep and interruption, physical takeover and seven device days. |
+| W6 | Real phone install and updates, push and device approvals, actual service enrollment and receipts. |
+| W7 | Consented reporting schedules, verified billing and actual controlled observations. |
+| W8 | Dedicated Linux device, load testing and staged adoption by one, three and nine eligible businesses. |
+| W9 | Thirty measured days, independent drills, second-device restore and publisher review. |
+
+No row grants live privileges or declares an entire milestone accepted.

@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {controller,overview,contact,once,compareRates,abandon} from '../buildtools/measurement-worker.mjs'
 import {server,portal} from '../buildtools/private-review.mjs'
 import {createHash} from 'node:crypto'
 import {request} from 'node:https'
@@ -49,7 +50,11 @@ test('Private review enforces company, step-up, replay, role and device revocati
 })
 test('Mutual TLS loopback server rejects a missing certificate and immediately revokes an enrolled test device',async t=>{
  const cwd=mkdtempSync(join(tmpdir(),'fh-tls-'))
- t.after(()=>rmSync(cwd,{recursive:true,force:true}))
+ let pool
+ t.after(async()=>{
+  if(pool?.listening)await new Promise(ok=>pool.close(ok))
+  rmSync(cwd,{recursive:true,force:true})
+ })
  const ssl=(...args)=>execFileSync('openssl',args,{cwd,stdio:['ignore','pipe','pipe']}).toString()
  ssl('req','-x509','-newkey','rsa:2048','-nodes','-subj','/CN=localhost','-keyout','key','-out','cert','-days','1','-addext','subjectAltName=IP:127.0.0.1')
  const fingerprint=ssl('x509','-in','cert','-noout','-fingerprint','-sha256').trim().split('=')[1]
@@ -60,7 +65,7 @@ test('Mutual TLS loopback server rejects a missing certificate and immediately r
  const get=auth=>new Promise((ok,fail)=>request({host,port:s.address().port,agent:false,ca:readFileSync(cert),...(auth?{cert:readFileSync(cert),key:readFileSync(key)}:{})},res=>{res.resume();ok(res.statusCode)}).on('error',fail).end())
  await assert.rejects(get(false))
  assert.equal(await get(true),200)
- if(process.env.FH_BROWSER_LAB==='1'){
+ if(process.env.FOUNDER_BROWSER_LAB==='1'||process.env.FH_BROWSER_LAB==='1'){
   const {chromium}=await import('../worker/node_modules/playwright/index.mjs')
   const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':'chrome',headless:true,chromiumSandbox:true})
   const origin='https://127.0.0.1:'+s.address().port
@@ -106,6 +111,58 @@ test('Mutual TLS loopback server rejects a missing certificate and immediately r
  }
  writeFileSync(devices,'{}')
  assert.equal(await get(true),403)
+ const jobs=join(cwd,'jobs'),database=join(cwd,'checks.sqlite')
+ const config={host,key,cert,ca:cert,devices,jobs,database}
+ const policy={companies:['demo'],until:'2099-01-01',drain:false}
+ const set=value=>writeFileSync(devices,JSON.stringify(value?{[fingerprint]:value}:{}))
+ const task=(id,business='demo')=>({operation:'compareRates',id,business,counts:[8,200,9,200],private:'never transmitted'})
+ writeFileSync(jobs,JSON.stringify([task('unrelated','another'),task('first'),task('second'),task('third')]))
+ let now=Date.now()
+ const start=async()=>{
+  const service=controller(config,()=>now)
+  await new Promise(resolve=>service.listen(0,host,resolve))
+  config.port=service.address().port
+  return service
+ }
+ pool=await start()
+ await assert.rejects(once(config),/denied/)
+ set(policy)
+ const first=await once(config)
+ assert.equal(first.id,'first')
+ assert.equal(overview(config,now).jobs[0].receipt,first.receipt)
+ await new Promise(resolve=>pool.close(resolve))
+ pool=await start()
+ now+=31000
+ assert.equal(overview(config,now).devices[0].state,'stale')
+ await assert.rejects(contact(config,'/claim'),/denied/)
+ await contact(config,'/heartbeat',{cores:4,freeMiB:512})
+ const second=await contact(config,'/claim')
+ assert.equal(second.job.id,'second')
+ assert.equal(second.job.private,undefined)
+ assert.deepEqual(await contact(config,'/claim'),{hold:true})
+ const proof={id:'second',lease:second.lease,result:compareRates(second.job)}
+ await assert.rejects(contact(config,'/finish',{...proof,result:{targetMet:false}}),/denied/)
+ set({...policy,drain:true})
+ assert.equal(overview(config,now).devices[0].state,'draining')
+ await assert.rejects(contact(config,'/claim'),/denied/)
+ assert.ok((await contact(config,'/finish',proof)).receipt)
+ await assert.rejects(contact(config,'/finish',proof),/denied/)
+ set(policy)
+ const third=await contact(config,'/claim')
+ set(null)
+ await assert.rejects(contact(config,'/finish',{id:'third',lease:third.lease,result:compareRates(third.job)}),/denied/)
+ assert.equal(overview(config,now).devices[0].state,'revoked')
+ assert.equal(overview(config,now+61000).jobs.find(j=>j.id==='third').state,'reconcile')
+ assert.equal(overview(config,now).jobs.length,3)
+ assert.throws(()=>abandon(config,'third',now))
+ now+=61000
+ abandon(config,'third',now)
+ assert.equal(overview(config,now).jobs.find(j=>j.id==='third').state,'abandoned')
+ set(policy)
+ assert.deepEqual(await once(config),{idle:true,hold:false})
+ assert.throws(()=>abandon(config,'third',now))
+ console.log('MEASUREMENT PASS · mutual TLS, outbound claim, restart, stale, drain, revocation and no replay')
+
 })
 test('Title requests recheck enrollment and snapshot even during a slow POST and across concurrent requests',async t=>{
  const spentDir=mkdtempSync(join(tmpdir(),'fh-revoke-'))

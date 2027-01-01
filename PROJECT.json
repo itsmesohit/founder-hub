@@ -336,6 +336,7 @@
         "worker/social.mjs",
         "buildtools/review-social.mjs",
         "buildtools/private-review.mjs",
+        "buildtools/measurement-worker.mjs",
         "app/conversations.cjs",
         "app/google-read.cjs",
         "app/team-sw.js",

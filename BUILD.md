@@ -29,3 +29,7 @@ Use the release instructions in README.md. Do not use development builds for liv
 Preserve earlier evidence under separate versioned archival folders. Stage the finished installer in a clean release directory. Run node buildtools/manifest.mjs then node buildtools/receipt.mjs release before packaging the delivery. A conflicting report stops generation. Run node --test tests/provenance.mjs for contradictory QA, mixed verification and changed payload. Publisher and pilot checks remain separate.
 
 For 7-Zip builds exposing Uninstall.exe, run makensis -V2 -DREFERENCE_BUILD setup.nsi first and extract only Uninstall.exe to release/reference from release/reference-setup.exe. Build the candidate separately with makensis -V2 setup.nsi. verify.py compares the two generated uninstallers as well as every other payload. Do not distribute the reference build.
+
+## Windows browser fixture suite
+
+Use FOUNDER_BROWSER_LAB=1 for the combined browser and offline suite. FH_CHROMIUM may point at the trusted system Edge executable for the optional screenshot comparison. Run node --test --test-concurrency=3 tests/*.mjs tests/local.cjs from a disposable workspace. Leave FH_BROWSER_LAB unset for combined runs. The older standalone browser switch remains recognized for compatibility. The worker redacts every FH_ value, including short strings in a developer environment. Use dedicated fixture processes without any live credentials.
