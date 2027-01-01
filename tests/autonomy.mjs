@@ -258,3 +258,62 @@ test('A goal uses selected completed work only. A HOLD raises one decision acros
  assert.deepEqual(await hub.automaticQueue(),[])
 })
 
+test('Nine company portfolio processes 45 unique jobs across four database restarts',async()=>{
+const root=mkdtempSync(join(tmpdir(),'hub-portfolio-check-'))
+const list=async()=> (await(await hub.dispatch(new Request('fh://workspace/api/hub'))).json()).companies
+async function change(c,op,payload){
+ const response=await hub.dispatch(new Request('fh://workspace/api/hub',{method:'POST',headers:{'x-founder-hub':'1','content-type':'application/json'},body:JSON.stringify({op,payload,business:c.id,rev:c.rev})}))
+ const data=await response.json()
+ assert(response.ok,data.error)
+ return data.company
+}
+try {
+ hub.init(root)
+ const companies=await list()
+ assert.equal(companies.length,9)
+ const controls=new Map()
+ for(let [n,c] of companies.entries()){
+  if(c.stage==='Paused')c=await change(c,'editBusiness',{...c,stage:'Pilot'})
+  const key=crypto.randomUUID()
+  controls.set(c.id,key)
+  await change(c,'mission',{goal:'Verify scoped business '+key,manager:'General Manager',reviewer:'Reviewer',team:['Engineer','Product & Growth'],budget:6,repeat:'once',expiresDays:2,authorize:true,autopilot:true})
+ }
+ const trace=new Set(),used=new Map()
+ for(const expected of [9,18,9,9]){
+  await hub.advanceMissions()
+  const pending=await hub.automaticQueue()
+  assert.equal(pending.length,expected)
+  await Promise.all(pending.map(async r=>{
+   assert(!trace.has(r.run))
+   trace.add(r.run)
+   const run=async(op,args={})=>{
+    const out=await hub.work(r.business,op,args,['FH_KEY_APICLAW'],'',r.run,undefined,r.run)
+    const body=await out.json();assert(out.ok,body.error);return body
+   }
+   const {job}=await run('next')
+   const key=controls.get(r.business)
+   assert(job.brief.includes(key))
+   for(const [id,other]of controls)if(id!==r.business)assert(!job.brief.includes(other))
+   await run('check',{job:r.run,reserveModel:true})
+   used.set(r.business,(used.get(r.business)||0)+1)
+   const report=job.agent==='General Manager'?JSON.stringify([{role:'Engineer',task:'Test first part',after:0},{role:'Product & Growth',task:'Test independent part',after:0},{role:'Engineer',task:'Test dependent part',after:1}]):job.agent==='Reviewer'?'PASS\nComplete scoped assessment '+key:'Synthetic result '+key
+   const result=await run('finish',{job:r.run,report,blocked:false})
+   assert(result.ok)
+  }))
+  hub.close();hub.init(root)
+ }
+ await hub.advanceMissions()
+ const final=await list()
+ assert(final.every(c=>c.tasks.length===5&&c.tasks.every(t=>t.status==='Done')&&c.studio.missions[0].phase==='stopped'&&used.get(c.id)===5))
+ assert.deepEqual(await hub.automaticQueue(),[])
+ assert.equal(hub.database().prepare('SELECT count(*) n FROM job_leases').get().n,0)
+ console.log('PASS 9 companies, '+trace.size+' unique model fixture jobs, 4 database restarts, no cross-scope token, 0 leases left.')
+ for(const [ram,free,cores] of [[16,6.7,28],[16,13,28],[64,55,32]]){
+  const p=new Pool(()=>({ram,free,disk:500,cores,load:20}))
+  const slots=p.snapshot()
+  assert.equal(slots.heavy,ram===64?8:free===13?4:2)
+  assert.equal(slots.browser,ram===64?13:free===13?7:3)
+ }
+}finally{hub.close();rmSync(root,{recursive:true,force:true})}
+})
+

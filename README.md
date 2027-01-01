@@ -88,3 +88,16 @@ node worker/self-check.mjs
 The packaged tests need matching Electron Linux and Windows builds. Run bash check-ui.sh first, then FOUNDER_DESKTOP_CRASH_TEST=1 node --test tests/crash-test.mjs under an isolated non-root Linux test account. These tests terminate disposable app instances and use fake providers. The optional OpenHuman archive test has separate prerequisites. No production accounts are needed.
 
 Read [AGENTS.md](AGENTS.md) and [PROJECT.json](PROJECT.json) first. Edit src/app and src/lib, then rebuild the generated bundles. Desktop process boundaries live in app, execution adapters in worker and offline verification under tests. Preserve the worker allowlist, database transactions, signature checks, permission expiry and the separation between draft evidence and external authority. See the third-party notices alongside the relevant packages.
+## Reproduce the portfolio check
+
+Run **node --test tests/autonomy.mjs** after building. The nine-company fixture submits 45 distinct jobs, reopens SQLite after each of four waves and checks that each role sees only its own business marker. The three loopback model workers are exercised separately in tests/crash-test.mjs.
+
+The scheduler tests include the following **simulated** conditions at 20% CPU use and 500 GB of free disk space. The columns describe separate workloads, so do not add them together.
+
+| Total RAM | Free RAM | CPU threads | Additional code or isolated jobs | Additional research jobs |
+| --- | --- | --- | --- | --- |
+| 16 GiB | 6.7 GiB | 28 | 2 | 3 |
+| 16 GiB | 13 GiB | 28 | 4 | 7 |
+| 64 GiB | 55 GiB | 32 | 8 | 13 |
+
+Live estimates under Local workers also account for existing reservations. Actual throughput depends on the model server, containers, data volume, storage and provider limits. Allowances, worker locks or a busy host can lower these numbers.
