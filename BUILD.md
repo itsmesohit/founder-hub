@@ -1,0 +1,21 @@
+# Building the public development edition
+
+## Recreate the toolchain
+
+The build used x86-64 Linux with Node 24.24.0, Git, Python 3, 7-Zip, NSIS 3.11 Unicode and Electron 45.8.3. Use the three lockfiles and review dependency upgrades. The public build uses a reserved, non-routable origin for the optional signed-in import. Review app/core.cjs and worker/worker.mjs before adapting it to a different owner.
+
+1. Install the pinned dependencies with the commands below. For the worker, keep the Windows x64 target even when building on Linux.
+2. Download Electron 45.8.3 for Windows x64 from the official release. Verify the zip against electron/SHASUMS256.txt before extraction to electron/win. Keep the original electron.exe. For the headless test only, place the matching Linux x64 distribution in electron/linux.
+3. Verify the official Node 24.24.0 win-x64/node.exe against node-checks and put it at package/bin/node.exe. Keep the supplied Node license. Install NSIS and put the Linux 7z plus 7z.so under deb/usr/lib/7zip for verify.py.
+4. Keep the vendor license files in place. Run the commands from this root. The headless test uses a disposable profile, simulated key storage where needed, a loopback model and a headless Linux test process. Its test-only flags must stay out of production.
+
+~~~sh
+(cd src && npm ci --ignore-scripts)
+(cd buildtools && npm ci --ignore-scripts)
+(cd worker && npm ci --ignore-scripts --os=win32 --cpu=x64)
+(cd src && node build.mjs && node_modules/.bin/tsc --noEmit)
+node --test tests/*.mjs tests/local.cjs
+node worker/self-check.mjs
+~~~
+
+Use the release instructions in README.md. Do not use development builds for live accounts.

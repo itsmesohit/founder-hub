@@ -1,0 +1,80 @@
+FOUNDER HUB LOCAL 2.1  |  Windows addendum
+
+Read Windows-guide.txt first. Node and worker modules are bundled. Choose
+Local workers > Workers > Policy folder for the selected business. Stop
+workers before editing worker.json. Configure keys only in Connections.
+Replace example paths with absolute Windows paths using forward slashes.
+Example Bash commands require a compatible shell such as Git Bash. In a
+temporary Git Bash window, you can set the bundled Node path with
+  export PATH="$(cygpath -u "$LOCALAPPDATA")/Programs/Founder Hub Local/resources/runtime:$PATH"
+Installed templates and utility scripts are under
+  %LOCALAPPDATA%\Programs\Founder Hub Local\resources\worker
+Review scripts before running any optional build, network or Docker step.
+No terminal actions are needed for the dashboard or a basic worker check.
+
+Founder Hub • Optional worker integrations
+
+Make any approved changes in the selected policy. Leave unused services off.
+
+Run node check-integrations.mjs from the installed worker module folder to check CodeGraph impact detection, all four local MCP tools and SpannerCG configuration generation using a temporary fixture. It makes no model, GitHub or cloud API calls.
+
+Research
+
+Build the optional offline renderer on the worker.
+  docker build -t fh-blood -f Dockerfile.blood .
+  docker image inspect --format '{{.Id}}' fh-blood
+Save the full sha256 ID as bloodImage at the top of worker.json. The worker fetches approved public HTTPS pages without cookies or redirects. The renderer receives HTML through stdin in an offline container. A failed render falls back to Playwright Chromium on the same approved URL. Without the image, Chromium is used directly. Install Chromium and set FH_KEY_SEARCH as in engineering-guide.txt.
+
+Engineering
+
+Merge these fields into a repository entry. Replace role and folder names with those in your project.
+  "maintenance": true,
+  "allowCodeGraph": true,
+  "reviewers": ["Reviewer"],
+  "requireReview": true,
+  "testRules": [
+    {"name":"cart","paths":["src/cart/","tests/cart.test.js"],"command":"node --test tests/cart.test.js"}
+  ]
+Enable maintenance only after setting up the guides in maintenance-guide.txt. CodeGraph works on a temporary copy of allowed, ordinary UTF-8 source files from the base. Select Local CodeGraph and enter a symbol on the job. Files over 180 KB and binary data are skipped. New files are covered by direct path rules. Impact estimates can miss dependencies. Required checks always run. Rules add fixed checks when changed files or graph-affected tests match. The selected checks run again before a draft PR. The review stays on disk until you remove it.
+
+For independent review choose another API agent, grant Review another agent’s code, add it to reviewers and select it on the job. requireReview enforces this on every change in that repository. Code or test output can leave your device for configured models. The reviewer receives the task title and details and a complete text diff up to 60 KB. Only a clean pass produces a candidate. Final authorization stays with the founder.
+
+MCP connections
+
+Enable Run an MCP tool on a profile. Open Worker setup and use MCP connections to export an entry. Merge it under mcpServers. For example
+  "mcpServers":{"utilities":{"builtin":"utilities","agents":["Engineer"],"tools":["format_json","compare_text"]}}
+Use node integrations.mjs to inspect permitted names. Use node integrations.mjs utilities to start that specific trusted server and read its tool schemas. The worker reports only aliases, tool names and allowed roles on check-in. Reopen Run agent after check-in. Select the server and tool and enter JSON arguments. Attachments go to the optional analysis model only.
+For a custom stdio server set command and cwd to absolute local paths, args to a fixed string array and secrets to a mapping such as {"API_KEY":"FH_KEY_MCP_EXAMPLE"}. It is a real local process with the account's access. Isolate it and review its capabilities first. Never supply arbitrary programs or shells from task data. Inspect server activity after any failure before retrying.
+
+Shared SpannerCG
+
+Use a separate instance and reader identity per business. IAM in this template grants instance-wide access. Only allow a role if the entire instance and repository are approved for its model. The query sends the supplied symbol and repository name. Shared code can be stale and can include files outside the editable set. Verify against the local checkout.
+Set allowSharedGraph to true on each participating repository. Merge a top-level spanner entry, replacing all example values
+  "spanner":{
+    "project":"example-project",
+    "instance":"graph-example",
+    "region":"regional-us-central1",
+    "createInstance":false,
+    "repos":["example/shop"],
+    "agents":["Engineer"],
+    "readers":["serviceAccount:reader@example-project.iam.gserviceaccount.com"],
+    "writers":["serviceAccount:writer@example-project.iam.gserviceaccount.com"],
+    "githubFederation":false
+  }
+Use a dedicated attached read-only identity or credentialsPath pointing to a local ADC configuration. No writer credentials on the worker. Run node spanner-plan.mjs to copy the pinned upstream Terraform module, schema files, license and validated inputs into spanner-BUSINESS. It refuses to overwrite a directory. No cloud commands run. Review the included README, IAM, project, region, state storage, quotas and costs. New instances require createInstance set explicitly to true. Optional GitHub federation grants CI write access to the graph for listed repositories. Leave it off unless independently approved.
+Have the authorized operator review and provision the infrastructure separately. Use the writer identity and pinned spannercg CLI on a clean checkout to index each repository, then grant the worker reader access. Verify registry visibility with that identity. Choose SpannerCG on a coding job only after indexing. No sync jobs, CI triggers or recurring charges are created by the generator.
+
+Desktop 2.8 · Operator review
+Dashboard decisions expire for reminders after 24 hours. A notification only tells you to open Decisions. Returning work or answering does not grant external effects. WhatsApp additionally needs whatsAppReview with template, recipient, language, price, maxCost and ISO expires. Confirm exact cost, account and approved template before enabling it.
+
+Gmail requires mailbox with test true, agents (role names) and email equal to the dedicated mailbox profile. Use minimum scopes for profile, headers and the exact selected operation. Restrict mailTo to exact recipients. For an offline local mail draft write a task or a note. Gmail draft creates an external record. Every selected attachment in a draft or send is included. Only reviewed plain text, JPEG, PNG or PDF up to 12 MB combined. The local effects folder keeps minimal receipts. If unconfirmed, reconcile in the mailbox. Never delete a receipt to retry.
+
+Open any ordinary task and expand Campaign drafts. Export one channel at a time. Check account, caption, media, claim evidence, rights and alternative text. Account-specific fields clear when switching. No uploads or scheduling are triggered. The reviewed publication path uses existing private YouTube videos or finished Instagram containers, or text for LinkedIn and X. Stage media, alt text and schedules separately using the official account UI. A local image preview is not evidence of the remote media. Compare the ID, caption and media manually.
+
+From developer source, node buildtools/review-social.mjs draft-X.json prints proposed params and a disabled apps entry. It writes no policy. First review YouTube in a dedicated test channel, then Instagram, LinkedIn and X separately. Verify API version, scopes for identity and receipt reads, quota and price in the provider account. Put the account key in Connections. The local operator must independently set the business ID, agents, current version when needed, owned true, positive units per dispatch, short ISO expires and enabled true after checking every field. Use the corresponding params as the connected app operation, without model analysis. Compare the account and price again before granting. Changes require a fresh proposal. If visibility cannot be verified, check the channel before further action. An unconfirmed response never authorizes a second post.
+
+Custom apps require enabled true and a manifest. Include operation (the alias), exact HTTPS destination without parameters or local with immutable module sha256, secretAlias (empty or FH_KEY_APP_...), scopes, dataClass public/internal/restricted, cost, audit receipt and rollback. input and output map required names to string, number or boolean. Extra fields are refused. For custom MCP configure contracts by tool name with the same fields, pinned program hash, args and secrets, plus reviews entries with the checksum of JSON.stringify(inputSchema), origin, version, license, jobs ["mcp"] and testsPassed true. Use only trusted locally reviewed executables in isolation. A manifest does not sandbox arbitrary third-party code.
+
+OPENHUMAN CORE 2.10.1
+See openhuman-guide.txt for local registration, per-role grants, reviewed
+skills, research, code context, manual delegation and disconnection.

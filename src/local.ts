@@ -1,0 +1,308 @@
+// This module runs in the desktop main process. No HTTP server, network listener or browser credentials.
+import {DatabaseSync} from 'node:sqlite'
+import {join} from 'node:path'
+import {mkdirSync,existsSync} from 'node:fs'
+import {seed} from './lib/seed'
+import {schema,trimRuns,logPage,trackRuns,step as recordStep} from './lib/runlog'
+import {automaticLane,localConfig,studio,pendingRun} from './lib/agents'
+import {all,actor,bad,trimActivity} from './lib/store'
+import * as hub from './app/api/hub/route'
+import * as admin from './app/api/admin/route'
+import * as attachment from './app/api/attachment/route'
+import {device} from './app/api/worker/route'
+import {prepareCopy} from './transfer'
+import {modelSupportsFiles} from './lib/attachments'
+import {grantInit,pendingHold} from './lib/grants'
+export {usePolicyVersion} from './lib/grants'
+let sqlite:DatabaseSync | undefined
+let generation=0
+export const changes=()=>generation
+let pending=Promise.resolve()
+export const database=()=>{if(!sqlite)throw Error('Local storage is closed');return sqlite}
+export function init(folder:string){
+ if(sqlite)throw Error('Already open')
+ mkdirSync(folder,{recursive:true,mode:0o700})
+ const d=sqlite=new DatabaseSync(join(folder,'portfolio.sqlite'),{allowExtension:false})
+ try {
+ d.exec('PRAGMA busy_timeout=5000; PRAGMA journal_mode=WAL; PRAGMA journal_size_limit=4194304; PRAGMA wal_autocheckpoint=512; PRAGMA synchronous=FULL; PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; BEGIN IMMEDIATE')
+ if((d.prepare('PRAGMA user_version').get() as any).user_version>1)throw Error('Newer database version')
+ d.exec('CREATE TABLE IF NOT EXISTS portfolio(id TEXT PRIMARY KEY,owner TEXT NOT NULL,revision INTEGER NOT NULL,data TEXT NOT NULL); CREATE TABLE IF NOT EXISTS blobs(id TEXT PRIMARY KEY,content BLOB NOT NULL); CREATE TABLE IF NOT EXISTS imports(source TEXT PRIMARY KEY,local TEXT NOT NULL); PRAGMA user_version=1')
+ if(!d.prepare("SELECT 1 FROM portfolio WHERE id='owner'").get()){
+  const add=d.prepare("INSERT INTO portfolio VALUES(?,'local',0,?)")
+  add.run('owner','{}')
+  for(const c of seed())add.run(c.id,JSON.stringify(c))
+ }
+ d.exec(schema)
+ grantInit(d)
+ d.exec('COMMIT')
+ } catch(e){close();throw e}
+}
+export function close(){sqlite?.close();sqlite=undefined}
+function serial<T>(fn:()=>Promise<T>):Promise<T>{
+ const p=pending.then(fn);pending=p.then(()=>{},()=>{});return p
+}
+async function transaction(doIt:()=>Promise<Response>){
+ const d=database()
+ d.exec('BEGIN IMMEDIATE')
+ try{
+  const res=await doIt()
+  d.exec(res.ok?'COMMIT':'ROLLBACK')
+  if(res.ok)generation++
+  return res
+ } catch(e){if(d.isTransaction)d.exec('ROLLBACK');throw e}
+}
+export function dispatch(req:Request){
+ return serial(async()=>{
+  try{
+   const u=new URL(req.url)
+   if(u.protocol!=='fh:'||u.host!=='workspace'||u.username||u.password) return new Response(null,{status:403})
+   if(u.pathname==='/api/runs'&&req.method==='GET')return logPage(u)
+   const route=u.pathname==='/api/hub'?hub:u.pathname==='/api/attachment'?attachment:u.pathname==='/api/admin'?admin:null
+   if(!route)return new Response(null,{status:404})
+   if(req.method==='GET')return route.GET(req)
+   if(req.method!=='POST')return new Response(null,{status:405})
+   return await transaction(()=>route.POST(req))
+  }catch(e){return bad(e)}
+ })
+}
+// The private worker entry is never in the renderer route table. The main process
+// checks each child message against the business and allowed mode before calling.
+export function work(business:string,op:string,extra:Record<string,unknown>={},keys:string[]=[],clawBlocker='',draftOnly:boolean|string=false,localAccess?:(name:string,tools:string[])=>string,expected?:string){
+ return serial(async()=>transaction(()=>{
+  return device(business,op,extra,keys,clawBlocker,draftOnly,localAccess,expected,op==='next'&&automaticPaused())
+ }))
+}
+// Only internal callers can append phase codes. No request bodies or tool
+// parameters are stored in the log. Preserve past runs across profile restarts.
+export const progress=(business:string,run:string,code:string)=>serial(async()=>recordStep(business,run,code))
+export const automaticPaused=()=>!!database().prepare("SELECT paused FROM run_settings WHERE id=1").get()?.paused
+export const pauseAutomatic=(paused:boolean)=>serial(async()=>database().prepare('UPDATE run_settings SET paused=? WHERE id=1').run(Number(paused)))
+import {due} from './lib/missions'
+export function advanceMissions(){
+ return serial(async()=>{
+  if(automaticPaused())return 0
+  const owner=await actor()
+  let n=0
+  for(let c of (await all(owner)).companies){
+   if(c.stage==='Paused'||studio(c).paused)continue
+   for(const m of studio(c).missions||[]){
+    if(!due(c,m))continue
+    try{
+     await transaction(async()=>{
+      const out=await mutate(owner,'advanceMission',c.id,c.rev,{id:m.id})
+      c=out.company
+      return Response.json({ok:true})
+     })
+     n++
+    }catch{
+     // Failed creation must not retry indefinitely. Revoke the mandate atomically.
+     await transaction(async()=>{
+      const out=await mutate(owner,'stopMission',c.id,c.rev,{id:m.id,systemFailure:true})
+      c=out.company
+      return Response.json({ok:true})
+     })
+     n++
+    }
+   }
+  }
+  return n
+ })
+}
+export function automaticQueue(){
+ return serial(async()=>{
+  if(automaticPaused()||!database().prepare("SELECT 1 FROM run_log WHERE automatic=1 AND started='' AND closed='' LIMIT 1").get())return []
+  const companies=(await all(await actor())).companies
+  return companies.flatMap(c=>automaticLane(c).map(r=>{
+   const p=studio(c).profiles.find(a=>a.name===r.agent)!
+   return {business:c.id,run:r.id,secret:r.action==='model'||r.analyse?p.secret:'',...(r.toolAuto&&(r.action==='research'||r.action==='code'&&!!r.params.query)&&r.params.engine!=='openhuman'?{research:true}:{})}
+  }))
+ })
+}
+// Expiring permission is a business-state change, separate from log retention.
+export function releaseExpired(){
+ return serial(async()=>{
+  const d=database(),at=Date.now()
+  const queued=d.prepare(`SELECT l.business,l.run FROM run_log l LEFT JOIN run_grants g
+   ON g.run=l.run AND g.business=l.business
+   WHERE l.started='' AND l.closed='' AND (g.run IS NULL OR g.expires<=?)`).all(at)
+  if(!queued.length)return 0
+  const service={...await actor(),agent:true,device:true}
+  let count=0
+  d.exec('BEGIN IMMEDIATE')
+  try{
+   for(const key of new Set(queued.map(x=>String(x.business)))){
+    const c=await read(service,key)
+    const runs=studio(c).runs.filter(r=>r.device&&!r.started&&queued.some(x=>x.business===key&&x.run===r.id)).map(r=>r.id)
+    if(!runs.length)continue
+    await mutate(service,'expireWaiting',key,c.rev,{runs})
+    count+=runs.length
+   }
+   d.exec('COMMIT')
+   if(count)generation++
+   return count
+  }catch(e){if(d.isTransaction)d.exec('ROLLBACK');throw e}
+ })
+}
+export function cleanup(){
+ return serial(async()=>{
+  const d=database()
+  d.exec('BEGIN IMMEDIATE')
+  try{
+   trimRuns()
+   await trimActivity(d)
+   d.exec('COMMIT')
+  }catch(e){if(d.isTransaction)d.exec('ROLLBACK');throw e}
+ })
+}
+export function restoreJournal(){
+ return serial(async()=>{
+  const companies=(await all(await actor())).companies
+  for(const c of companies)trackRuns(c,[],true)
+ })
+}
+export function draftBusinesses(){
+ return serial(async()=>(await all(await actor())).companies.filter(c=>pendingRun(c,true,automaticPaused())).map(c=>c.id))
+}
+export function configurations(){
+ return serial(async()=>(await all(await actor())).companies.map(c=>({name:c.name,paused:!!studio(c).paused,stagePaused:c.stage==="Paused",policy:localConfig(c)})))
+}
+export async function sanitizeSnapshot(d:DatabaseSync){d.exec(schema);if(d.prepare("SELECT 1 FROM sqlite_master WHERE name='run_grants'").get())d.exec('DELETE FROM run_grants');await trimActivity(d,true)}
+export function backup(dest:string){
+ return serial(async()=>{
+  if(existsSync(dest))throw Error('Choose a new filename')
+  database().prepare('VACUUM INTO ?').run(dest)
+  const d=new DatabaseSync(dest,{allowExtension:false})
+  try{
+   d.exec('PRAGMA trusted_schema=OFF; PRAGMA secure_delete=ON; DELETE FROM run_log')
+   await sanitizeSnapshot(d)
+   if(d.prepare('PRAGMA integrity_check').get()?.integrity_check!=='ok')throw Error('Backup incomplete')
+  }finally{d.close()}
+ })
+}
+export async function importOnline(data:unknown,getFile:(company:string,file:string)=>Promise<Uint8Array>){
+ // Pull and validate before starting the local write. The network reader is injected by the host.
+ const records=await prepareCopy(data,getFile)
+ return serial(async()=>{
+  const d=database()
+  let count=0
+  d.exec('BEGIN IMMEDIATE')
+  try{
+   for(const {source,copy,files} of records){
+    if(d.prepare('SELECT 1 FROM imports WHERE source=?').get(source)) continue
+    const next=JSON.stringify(copy)
+    if(Buffer.byteLength(next)>3800000)throw Error('Oversize record')
+    d.prepare("INSERT INTO portfolio VALUES(?,'local',0,?)").run(copy.id,next)
+    for(const f of files)d.prepare('INSERT INTO blobs VALUES(?,?)').run(copy.id+'/'+f.id,f.bytes)
+    d.prepare('INSERT INTO imports VALUES(?,?)').run(source,copy.id)
+    count++
+   }
+   d.exec(schema)
+ d.exec('COMMIT')
+   return count
+  }catch(e){if(d.isTransaction)d.exec('ROLLBACK');throw e}
+ })
+}
+
+import {createPortable,inspectPortable,restorePortable} from './recovery'
+export const encryptedBackup=(dest:string,pass:string)=>serial(async()=>{
+ const d=database()
+ const companies=(await all(await actor())).companies
+ return createPortable(d,companies,dest,pass)
+})
+export async function openBackup(file:string,pass:string){
+ const saved=await inspectPortable(file,pass)
+ return {date:saved.date,summary:saved.summary,restore:()=>serial(async()=>{
+  const receipt=await restorePortable(database(),saved)
+  generation++
+  return receipt
+ })}
+}
+
+// Scope is calculated on the main process. The claim rechecks exact identity
+// in its own transaction. Never silently select the next run after a race.
+import {waiting} from './lib/model'
+import {read,mutate} from './lib/store'
+import {currentNotice,reviewerFor} from './lib/agents'
+// Internal only. The renderer receives a single fixed code from the main process.
+export function queueStatus(id:string,run:string){
+ return serial(async()=>{
+  const c=await read(await actor(),id),s=studio(c)
+  const r=s.runs.find(x=>x.device&&x.id===run)
+  if(!r)return {code:'gone'}
+  if(r.started)return {code:'active'}
+  if(s.paused||c.stage==='Paused')return {code:'business_paused'}
+  const automatic=!!(r.automatic||r.toolAuto)
+  if(automatic&&automaticPaused())return {code:'auto_paused'}
+  const t=c.tasks.find(x=>x.id===r.task),p=s.profiles.find(x=>x.name===r.agent)
+  if(!p||!t||t.assignee!==p.name||t.status!=='To do')return {code:'assignment'}
+  if(waiting(t,c))return {code:'dependency'}
+  const code=pendingHold(c,r)
+  if(code)return {code}
+  const usesModel=r.action==='model'||r.analyse
+  if(usesModel&&!r.diagnostic&&!modelSupportsFiles(c,t,p))return {code:'file_type'}
+  const review=r.action==='code'&&r.params.reviewer
+  const reviewer=review?reviewerFor(c,t,r.params.reviewer):undefined
+  if(review&&!reviewer)return {code:'reviewer'}
+  const search=r.action==='research'||r.action==='code'&&!!r.params.query
+  const core=r.action==='openhuman'||search&&r.params.engine==='openhuman'
+  return {code:'',automatic,action:r.action,agent:r.agent,secrets:[usesModel?p.secret:'',reviewer?.secret].filter(Boolean),
+   search:search&&!core,core,delegate:r.action==='openhuman'&&r.params.mode==='delegate'}
+ })
+}
+export function nextScope(id:string,drafts:boolean|string){
+ return serial(async()=>{
+  return pendingRun(await read(await actor(),id),drafts,automaticPaused())
+ })
+}
+export const holdBusiness=(id:string,paused:boolean)=>serial(async()=>transaction(async()=>{
+ const owner=await actor(),c=await read(owner,id)
+ await mutate(owner,'pauseJobs',id,c.rev,{paused})
+ return Response.json({ok:true})
+}))
+export const reconcileInterrupted=(id?:string,onlyRun?:string,readHeld?:(business:string,run:string)=>string,onStop?:()=>void)=>serial(async()=>transaction(async()=>{
+ const owner=await actor()
+ let interrupted=0
+ for(let c of (await all(owner)).companies){
+  if(id&&c.id!==id)continue
+  for(const n of studio(c).alerts||[]){
+   if(!onlyRun&&n.status==='Sending'&&currentNotice(c,n)){
+    c=(await mutate({...owner,agent:true,device:true},'alertResult',c.id,c.rev,{id:n.id,ok:false})).company
+    interrupted++
+   }
+  }
+  for(const job of studio(c).runs){
+   if(!job.device||!job.started||onlyRun&&job.id!==onlyRun)continue
+   const report=job.diagnostic?'':readHeld?.(c.id,job.id)||''
+   c=(await mutate({...owner,held:{run:job.id,report}},'cancelJob',c.id,c.rev,{id:job.task})).company
+   interrupted++
+  }
+ }
+ if(interrupted&&onStop){onStop();database().exec('UPDATE run_settings SET paused=1 WHERE id=1')}
+ return Response.json({interrupted})
+}))
+
+// No write or control endpoints are exported to a separate review process.
+export const receiveFeedback=(business:string,payload:unknown)=>serial(async()=>transaction(async()=>{
+ try{
+  const owner=await actor(),c=await read(owner,business)
+  await mutate(owner,'feedback',business,c.rev,payload)
+  return Response.json({ok:true})
+ }catch(e){return bad(e)}
+}))
+export const reviewFeed=()=>serial(async()=>(await all(await actor())).companies.map(c=>({
+ id:c.id,name:c.name,items:c.tasks.filter(t=>t.status==='Blocked'||t.status==='In review'&&!t.internalCycle)
+  .map(({id,title,status,priority,updated})=>({id,title,status,priority,updated}))
+})))
+export async function restoreDrill(file:string,pass:string){
+ const snapshot=await inspectPortable(file,pass)
+ const d=new DatabaseSync(':memory:',{allowExtension:false})
+ try{
+  d.exec('CREATE TABLE portfolio(id TEXT PRIMARY KEY,owner TEXT,revision INTEGER,data TEXT);CREATE TABLE blobs(id TEXT PRIMARY KEY, content BLOB);CREATE TABLE imports(source TEXT PRIMARY KEY,local TEXT)')
+  const receipt=await restorePortable(d,snapshot)
+  for(const {copy} of snapshot.records){
+   if(copy.stage!=='Paused'||!studio(copy).paused||studio(copy).runs.length||copy.members.length||studio(copy).profiles.some(p=>p.secret||p.endpoint||p.tools.length))throw Error('Unsafe restored identity')
+  }
+  if(d.prepare('PRAGMA integrity_check').get()?.integrity_check!=='ok')throw Error('Restore validation failed')
+  return receipt
+ }finally{d.close()}
+}

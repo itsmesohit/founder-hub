@@ -1,0 +1,84 @@
+FOUNDER HUB LOCAL 2.1  |  Windows addendum
+
+Read Windows-guide.txt first. Node and worker modules are bundled. Choose
+Local workers > Workers > Policy folder for the selected business. Stop
+workers before editing worker.json. Configure keys only in Connections.
+Replace example paths with absolute Windows paths using forward slashes.
+Example Bash commands require a compatible shell such as Git Bash. In a
+temporary Git Bash window, you can set the bundled Node path with
+  export PATH="$(cygpath -u "$LOCALAPPDATA")/Programs/Founder Hub Local/resources/runtime:$PATH"
+Installed templates and utility scripts are under
+  %LOCALAPPDATA%\Programs\Founder Hub Local\resources\worker
+Review scripts before running any optional build, network or Docker step.
+No terminal actions are needed for the dashboard or a basic worker check.
+
+FOUNDER HUB  /  COMPUTER SETUP
+
+Choose the computer
+• Isolated computer runs a fresh offline Linux desktop in Docker on your worker laptop or server. It runs arbitrary Bash commands INSIDE that guest. The guest does not mount your laptop drive, accounts, Docker socket, clipboard, or everyday desktop. Terminal and vision agents use model APIs from the worker, outside the guest.
+• Browser session uses a separate Playwright browser for explicitly allowed online sites. See the main worker guide. Online browser sessions are separate from an offline desktop.
+• Local computer action starts a specific preconfigured program on the worker itself. Only a name travels from the hub. The actual program, working folder, permitted roles and arguments are configured by the local operator. No interactive login or elevation is provided.
+
+Use an unprivileged account per business and a dedicated VM for untrusted projects. Containers share a kernel. Do not rely on a container alone for hostile code. Use a managed server with rootless Docker or Docker Desktop with Linux containers on a laptop. Keep worker credentials, user data and private projects out of the guest. Review Docker licensing for your environment. Stop jobs before changing worker permissions. Terminating a queue record does not undo a running action.
+
+Use the Dockerfile in the installed worker module folder. Keep the policy in the separate Policy folder.
+
+Build in a Bash or compatible terminal on the worker
+  docker build --pull -t founder-desktop:local - < Dockerfile
+  docker image inspect --format '{{.Id}}' founder-desktop:local
+
+The build uses the Dockerfile as its entire context, so worker.json and secrets are excluded. Review the public package sources before building. Pin the resulting full sha256 image ID in worker.json. Replace only the desktop object as below. Each opted-in role needs "computer" in its tools. Remove it locally for any excluded role.
+
+  "desktop": {"enabled":true,"imageId":"sha256:REPLACE_WITH_64_HEX_CHARACTERS","maxSteps":8}
+
+Use a maxSteps value from 4 to 12 for the local smoke test. Check available memory before running two sessions. Each session is limited to 1.5 GiB and 1.5 CPU cores.
+  node check-computer.mjs
+
+The optional smoke test creates temporary guest desktops. Verify that Docker has enough memory and CPU. Use Workers > Check worker for a separate, lightweight connection test.
+
+First real task
+Assign a task to any role or sub-agent. Choose Run agent, then Isolated computer.
+1. Run an exact Bash command works with every profile and does not need an AI model call. Try this without sensitive data
+   pwd
+   ls -la input
+   python3 -c "print(sum(range(11)))"
+2. Agent controls the terminal requires a configured API model. Example instruction
+   Inspect the attached Python file in input. Run it with synthetic samples, explain the result and report failures with the commands you tried.
+3. Agent controls desktop and terminal requires a configured API model that accepts images and returns JSON. Example instruction
+   Open the attached plain text in Mousepad on the Linux guest. Check that the content displays correctly. Report any clipping and provide evidence.
+
+Only selected task files are copied into the temporary guest, under input/ with a numeric prefix and a sanitized name. Names are listed for the agent. The API model can see task context, guest command output, and in vision mode the guest screen. Sensitive information in the report or log is visible to that business team. Never type secrets. Model use may be billed. The default cloud ChatGPT profile supports exact scripts. To let a model choose actions, configure an API under Team & agents.
+
+The guest uses a read-only image, no external network, fresh temporary storage, a non-root user and no added capabilities. No container is shared between roles or jobs. Bash starts in /home/agent each turn. Commands have a 40 second budget. The worker checks cancellation between steps. A desktop lifetime is limited to six minutes, and each model run stops at the authorized turn limit. The final model answer consumes one turn. Outputs are bounded text reports, not a persistent workspace. Any guest file changes are discarded. To work with results, ask for short changes or a patch in the final report. Check the worker log if cleanup fails. Pause the queue and revoke access if the worker is lost.
+
+Named actions on a laptop
+Enable Local computer action in one profile. Refresh the local agent policy. Set routines in worker.json using real absolute paths on that machine, for example
+  "routines": {
+    "nodeVersion": {
+      "agents": ["Engineer"],
+      "program": "C:/Program Files/nodejs/node.exe",
+      "args": ["--version"],
+      "cwd": "C:/Projects/AgentTools"
+    }
+  }
+
+Check the executable and directory exist and are controlled by you. Restart the worker. In Run agent choose Local computer action and enter nodeVersion. Only the text result returns. The worker imposes a 60 second timeout on the direct process. Use short-lived, predictable tools that do not leave child processes running. Never use a shell, an interpreter that runs arbitrary input, a project script writable by an agent, a launcher with administrative rights or a command that exposes secrets. Keep the policy directory private. Local actions run as the worker user and can have lasting effects. They are not Docker jobs.
+
+Reference documentation
+https://docs.docker.com/engine/security/rootless/
+https://docs.docker.com/reference/cli/docker/container/run/
+https://docs.docker.com/engine/network/drivers/none/
+https://manpages.debian.org/trixie/xdotool/xdotool.1.en.html
+
+Windows 2.7+ restrictions
+The host runner now accepts only the signed, checksum-pinned FounderOperator.exe. Existing broad native aliases will stop. Source is in buildtools/windows. Publish win-x64 on Windows using the .NET 8 SDK, review dependency lock and warnings, sign the binary and verify Get-AuthenticodeSignature reports Valid with the expected signer. Use Get-FileHash -Algorithm SHA256 on the signed file. Install outside the workspace in an operator-controlled directory. Run under a standard user with network access denied for this executable. No shell or general host arguments. In the local routines entry set absolute program and dedicated cwd, agents, args ["inventory"] or ["editor-check"], network "none", signerReviewed true and lowercase sha256. A signed and compiled helper is not included. Keep this capability disabled until verified. The editor test needs a person to click Start. Stop on input, loss of focus, lock or unexpected prompts. Verify emergency stop and no child process remains. Only synthetic content belongs in the editor.
+
+Guest exports
+Set desktop.exportFolder to a dedicated empty folder outside app data. Authorize a single .txt or .md basename in the job. In guest Bash write that name inside /home/agent. Export accepts at most 65536 bytes of UTF-8 text and never replaces an existing file. Inspect text as untrusted content. Container removal cannot undo the export.
+
+Browser jobs
+Use browserOrigins and one HTTPS origin per job. Remove old browserState settings. Public reads are the default. An optional browserProfiles alias has business, agents, kind (staging or signed), account and origin. Enter that alias as profile and include the exact account in the operation JSON. Signed sessions also require an expires timestamp, cookie name and secret alias FH_KEY_BROWSER_... saved in that company's Connections. Only use an isolated low-privilege test session. Never use a personal login or put its value into a task. Only synthetic staging allows JavaScript, click and fill. All profiles block writes, forms, other origins and downloads. A site that needs these capabilities requires an attended handoff.
+
+OPENHUMAN CORE 2.10.1
+See openhuman-guide.txt for local registration, per-role grants, reviewed
+skills, research, code context, manual delegation and disconnection.

@@ -1,0 +1,111 @@
+import {createRequire} from 'node:module'
+const require=createRequire(import.meta.url)
+const test=require('node:test'),assert=require('node:assert/strict')
+const fs=require('node:fs'),path=require('node:path'),os=require('node:os')
+const hub=require('../app/local.cjs')
+const tmp=t=>{
+ const root=fs.mkdtempSync(path.join(os.tmpdir(),'hub-recovery-'))
+ t.after(()=>{hub.close();fs.rmSync(root,{recursive:true,force:true})})
+ hub.init(root)
+ return root
+}
+const list=async()=> (await (await hub.dispatch(new Request('fh://workspace/api/hub'))).json()).companies
+const headers={'x-founder-hub':'1'}
+async function change(c,op,payload){
+ const res=await hub.dispatch(new Request('fh://workspace/api/hub',{method:'POST',headers,body:JSON.stringify({op,business:c.id,rev:c.rev,payload})}))
+ assert.equal(res.status,200)
+ const update=await res.json()
+ Object.assign(c,update.company)
+ return update.id
+}
+const pass='fictional test passphrase only'
+test('Portable recovery on a fresh profile verifies binary content and retains records without operational grants',async t=>{
+ const root=tmp(t), file=path.join(root,'sample.fhsafe')
+ const [c]=await list()
+ const profile=c.studio.profiles[1]
+ await change(c,'profile',{...profile,edit:true,tools:['research'],memory:'unique memory fixture',skills:[{name:'Example',body:'Sample procedure',enabled:true}]})
+ const fd=new FormData(),body=Buffer.from([0,1,255,23,18,74])
+ fd.set('business',c.id);fd.set('rev',String(c.rev))
+ fd.set('assignment',JSON.stringify({title:'Synthetic task',assignee:profile.name,startDraft:true,attachments:[]}))
+ fd.append('file',new File([body],'sample.bin'))
+ const res=await hub.dispatch(new Request('fh://workspace/api/attachment',{method:'POST',headers,body:fd}))
+ assert.equal(res.status,200)
+ const before=await list()
+ assert.equal(before[0].studio.runs.length,1)
+ const saved=await hub.encryptedBackup(file,pass)
+ assert.deepEqual(saved,{businesses:9,tasks:1,ideas:8,notes:8,roles:36,files:1,bytes:6})
+ assert(!fs.readFileSync(file).includes('unique memory fixture'))
+ assert.deepEqual(await list(),before)
+ await assert.rejects(hub.encryptedBackup(file,pass),/EEXIST/)
+ hub.close();hub.init(path.join(root,'fresh'))
+ const source=await list()
+ const copy=await hub.openBackup(file,pass)
+ assert.deepEqual(copy.summary,saved)
+ assert.deepEqual(await list(),source)
+ assert.deepEqual(await copy.restore(),saved)
+ const after=await list()
+ assert.equal(after.length,18)
+ assert.deepEqual(after.slice(0,9),source)
+ for(const x of after.slice(9)){
+  assert.equal(x.stage,'Paused');assert(x.studio.paused)
+  assert.deepEqual(x.studio.runs,[]);assert.deepEqual(x.members,[])
+  assert(x.studio.profiles.every(a=>!a.endpoint&&!a.secret&&!a.tools.length&&!(a.skills||[]).some(k=>k.enabled)))
+ }
+ const restored=after[9]
+ assert.equal(restored.tasks[0].status,'Blocked')
+ assert.equal(restored.studio.profiles[1].memory,'unique memory fixture')
+ assert.equal(restored.tasks[0].queued,undefined)
+ const bytes=await hub.dispatch(new Request('fh://workspace/api/attachment?business='+restored.id+'&id='+restored.files[0].id))
+ assert.deepEqual(Buffer.from(await bytes.arrayBuffer()),body)
+ assert.deepEqual(await hub.automaticQueue(),[])
+ await assert.rejects(copy.restore(),/Already restored/)
+ assert.deepEqual(await list(),after)
+})
+test('Portable copies reject a wrong passphrase, modified or incomplete bytes and roll back a failed restore',async t=>{
+ const root=tmp(t), file=path.join(root,'sample.fhsafe')
+ await hub.encryptedBackup(file,pass)
+ const old=await list()
+ await assert.rejects(hub.openBackup(file,pass+'x'))
+ const copy=await hub.openBackup(file,pass)
+ hub.database().exec("CREATE TRIGGER abort_restore BEFORE INSERT ON portfolio WHEN (SELECT count(*) FROM portfolio)>11 BEGIN SELECT RAISE(ABORT,'fixture'); END")
+ await assert.rejects(copy.restore(),/fixture/)
+ const raw=fs.readFileSync(file)
+ raw[39]^=1
+ fs.writeFileSync(file,raw)
+ await assert.rejects(hub.openBackup(file,pass))
+ fs.truncateSync(file,10)
+ await assert.rejects(hub.openBackup(file,pass))
+ assert.deepEqual(await list(),old)
+})
+test('Sample Studio, Example Shop and Demo Press each survive a deliverable, blocker and separate paused restore',async t=>{
+ const root=tmp(t)
+ const cases=[
+ ['Sample Studio','Retry a synthetic round','Import ID 7 twice. One saved result remains.'],
+ ['Example Shop','Compare two basket totals','A 1000-cent basket minus 150 costs 850. Ten percent off costs 900. First offer wins by 50 cents.'],
+ ['Demo Press','Synthetic addition worksheet','2 + 5 = __ ; 4 + 4 = __ . Key 7 and 8. A4 and Letter require print checks.']]
+ for(const [name,title,report] of cases){
+  const c=(await list()).find(x=>x.name===name)
+  assert(c.goal&&c.measure)
+  for(const failed of [false,true]){
+   await change(c,'task',{title:title+(failed?' failure drill':''),assignee:'Engineer',startDraft:true})
+   const {job}=await(await hub.work(c.id,'next',{},['FH_KEY_APICLAW'])).json()
+   assert.equal(job.business,c.id)
+   assert((await hub.work(c.id,'finish',{job:job.id,report:failed?'NEEDS_INPUT Confirm synthetic fixture':report,blocked:failed})).ok)
+   Object.assign(c,(await list()).find(x=>x.id===c.id))
+   assert.equal(c.tasks[0].status,failed?'Blocked':'In review')
+  }
+ }
+ const file=path.join(root,'drill.fhsafe')
+ const result=await hub.encryptedBackup(file,pass)
+ assert.equal(result.tasks,6)
+ assert.deepEqual(await hub.restoreDrill(file,pass),result)
+ assert.equal((await list()).length,9)
+ await (await hub.openBackup(file,pass)).restore()
+ const restored=(await list()).slice(9)
+ for(const [,,report] of cases){
+  const c=restored.find(b=>b.tasks.some(t=>t.evidence===report))
+  assert(c&&c.stage==='Paused'&&c.studio.paused)
+  assert(c.tasks.some(t=>t.status==='Blocked'))
+  assert.equal(c.studio.runs.length,0)
+ }
+})

@@ -1,0 +1,100 @@
+name: Deploy reviewed image to ECS production
+on:
+  workflow_dispatch:
+    inputs:
+      image_digest:
+        description: Reviewed sha256 digest already present in the configured ECR repository
+        required: true
+        type: string
+permissions:
+  id-token: write
+  contents: read
+concurrency:
+  group: founder-hub-production
+  cancel-in-progress: false
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      APPROVED_COMMIT: ${{ vars.APPROVED_COMMIT }}
+      APPROVED_DIGEST: ${{ vars.APPROVED_DIGEST }}
+      ORIGIN: ${{ vars.SERVICE_ORIGIN }}
+      CLUSTER: ${{ vars.ECS_CLUSTER }}
+      SERVICE: ${{ vars.ECS_SERVICE }}
+      CONTAINER: ${{ vars.ECS_CONTAINER }}
+      IMAGE: ${{ vars.ECR_IMAGE }}
+      DIGEST: ${{ inputs.image_digest }}
+    steps:
+      - name: Check inputs
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_SHA" = "$APPROVED_COMMIT" && test "$DIGEST" = "$APPROVED_DIGEST" || exit 1
+          test -n "$CLUSTER" && test -n "$SERVICE" && test -n "$CONTAINER" && test -n "$IMAGE" || exit 1
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: ${{ vars.PRODUCTION_ROLE_ARN }}
+          aws-region: ${{ vars.AWS_REGION }}
+          role-session-name: founder-hub-${{ github.run_id }}
+      - name: Register task definition and wait for the exact revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          service() { aws ecs describe-services --cluster "$CLUSTER" --services "$SERVICE" --query "services[0].$1" --output text; }
+          old=$(service taskDefinition)
+          test "$(service deploymentController.type)" = ECS
+          test "$(service desiredCount)" -gt 0
+          echo "Previous task definition $old" >> "$GITHUB_STEP_SUMMARY"
+          aws ecs describe-task-definition --task-definition "$old" --include TAGS > current.json
+          jq -e --arg name "$CONTAINER" --arg img "$IMAGE@$DIGEST" '
+            .tags as $tags | .taskDefinition |
+            if ([.containerDefinitions[] | select(.name==$name)]|length)!=1 then error("unknown container") else . end |
+            (.containerDefinitions[] | select(.name==$name).image)=$img |
+            del(.taskDefinitionArn,.revision,.status,.requiresAttributes,.compatibilities,.registeredAt,.registeredBy,.deregisteredAt) |
+            .tags=($tags // [] | map(select(.key | startswith("aws:") | not)))' current.json > next.json
+          test "$(service taskDefinition)" = "$old"
+          prior=$(jq -er --arg name "$CONTAINER" '.taskDefinition.containerDefinitions[]|select(.name==$name)|.image' current.json)
+          [[ "$prior" == "$IMAGE@"* && "${prior##*@}" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$prior" != "$IMAGE@$DIGEST" ]]
+          [[ "$ORIGIN" =~ ^https://[a-zA-Z0-9.-]+$ ]]
+          probe() {
+            local route response
+            for route in health version smoke; do
+              response=$(curl -fsS --max-time 10 --max-filesize 16384 "$ORIGIN/$route") || return 1
+              jq -e --arg d "$1" --arg r "$route" 'if $r=="version" then .digest==$d else .ok==true end' <<<"$response" >/dev/null || return 1
+              if [[ "$route" = health ]]; then
+                if [[ -z "${baseline:-}" ]]; then
+                  baseline=$(jq -er '.errorRate | select(type=="number" and .>=0 and .<=1)' <<<"$response") || return 1
+                fi
+                jq -e --argjson b "$baseline" '.errorRate | type=="number" and .>=0 and .<=($b+0.005)' <<<"$response" >/dev/null || return 1
+              fi
+            done
+          }
+          rollout() {
+            aws ecs update-service --cluster "$CLUSTER" --service "$SERVICE" --task-definition "$1" >/dev/null &&
+              aws ecs wait services-stable --cluster "$CLUSTER" --services "$SERVICE" &&
+              test "$(service taskDefinition)" = "$1" &&
+              probe "$2"
+          }
+          probe "${prior##*@}"
+          test "$(service taskDefinition)" = "$old"
+          new=$(aws ecs register-task-definition --cli-input-json file://next.json --query taskDefinition.taskDefinitionArn --output text)
+          test "$(service taskDefinition)" = "$old"
+          if ! rollout "$new" "$DIGEST"; then
+            current=$(service taskDefinition)
+            if [[ "$current" == "$new" ]]; then
+              rollout "$old" "${prior##*@}" || { echo 'Rollback unconfirmed. Inspect service.'; exit 2; }
+            elif [[ "$current" == "$old" ]]; then
+              probe "${prior##*@}" || exit 2
+            else
+              echo 'Unexpected revision. Stop for operator review.'
+              exit 2
+            fi
+            echo "Prior version verified $old" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+          echo "Verified $new $DIGEST" >> "$GITHUB_STEP_SUMMARY"

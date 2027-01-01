@@ -1,0 +1,64 @@
+import {active,today,type Business} from './model'
+import {activeEntries,type Entry} from './role-memory'
+import {studio} from './agents'
+export type Metric={day:string,currency:string,revenue:number,expense:number,visits:number,orders:number}
+// Money uses integer hundredths. Reject ambiguous thousands separators and repeated dates.
+export function metrics(csv:string,prior:Metric[]=[],replace=false){
+ if(typeof csv!=='string'||csv.length>75000)throw Error('Use up to 75,000 characters')
+ const rows=csv.trim().split(/\r?\n/),map=new Map(prior.map(x=>[x.day,x])),seen=new Set<string>()
+ if(rows[0]?.trim()==='day,currency,revenue,expense,visits,orders')rows.shift()
+ if(!rows.length||rows.length>366)throw Error('Enter 1 to 366 daily rows')
+ let unit=prior[0]?.currency
+ const money=(value:string)=>{
+  if(!/^\d{1,9}(\.\d{1,2})?$/.test(value))throw Error('Use positive amounts with up to two decimal places or zero')
+  return Math.round(Number(value)*100)
+ }
+ for(const row of rows){
+  const cells=row.split(',').map(x=>x.trim())
+  const [day,currency,revenue,expense,v,o]=cells
+  if(cells.length!==6||!(/^\d{4}-\d\d-\d\d$/.test(day))||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day||day>today())throw Error('Check the date and six columns')
+  if(!/^(INR|USD|GBP|CAD|AUD|EUR|SGD|AED)$/.test(currency)||unit&&currency!==unit)throw Error('Use one supported currency per business')
+  unit=currency
+  if(seen.has(day)||map.has(day)&&!replace)throw Error('Repeated date. Confirm replacement to correct an existing day')
+  if(![v,o].every(x=>/^\d{1,10}$/.test(x)))throw Error('Use whole numbers for visits and orders')
+  map.set(day,{day,currency,revenue:money(revenue),expense:money(expense),visits:+v,orders:+o})
+  seen.add(day)
+ }
+ if(map.size>3650)throw Error('Daily ledger is full. Archive older data before importing.')
+ return [...map.values()].sort((a,b)=>b.day.localeCompare(a.day))
+}
+export function pulse(c:Business,day=today()){
+ const rows=studio(c).metrics||[]
+ const period=(offset:number)=>{
+  const set=rows.filter(x=>{const age=(Date.parse(day)-Date.parse(x.day))/86400000;return age>=offset&&age<offset+7})
+  const sum=(k:'visits'|'orders'|'expense'|'revenue')=>set.reduce((a,r)=>a+r[k],0)
+  const visits=sum('visits'),orders=sum('orders'),income=sum('revenue'),cost=sum('expense')
+  return {days:set.length,visits,orders,income,cost,net:income-cost,rate:visits?(100*orders/visits).toFixed(2)+'%':'—'}
+ }
+ const now=period(0),old=period(7),change=now.days===7&&old.days===7?now.net-old.net:null
+ const open=c.tasks.filter(active),late=open.filter(t=>t.due&&t.due<day).length,blocked=open.filter(t=>t.status==='Blocked').length
+ const money=(n:number)=>rows[0]?.currency+' '+(n/100).toFixed(2)
+ const issue=blocked?'Resolve '+blocked+' blocked tasks and identify missing inputs':
+  late?'Review '+late+' overdue commitments and agree on the next deliverable':
+  now.days<7?'Complete the last seven days of metrics before drawing a trend':
+  now.net<0?'Review the largest expenses and propose a break-even experiment':
+  change!==null&&change<0?'Investigate the seven-day decline in net income':
+  now.visits&&!now.orders?'Check conversion tracking and investigate the purchase funnel':
+  'Propose one measurable improvement for '+(c.measure||c.goal||c.name).slice(0,200)
+ const summary='As of '+day+' · '+blocked+' blocked · '+late+' overdue · '+now.days+'/7 days reported'+(now.days?' · Revenue '+money(now.income)+' · Expenses '+money(now.cost)+' · Net '+money(now.net)+' · Visits '+now.visits+' · Orders '+now.orders+' · Orders per visit '+now.rate:'')+(change===null?'':' · Net change vs prior week '+money(change))
+ return {now,old,change,blocked,late,summary,issue}
+}
+const terms=(s:string)=>Array.from(new Set(s.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu)||[]))
+// Retrieval never crosses a role. Rebuild on demand so expired entries disappear immediately.
+export function related(entries:Entry[],query:string){
+ const docs=activeEntries(entries).map(item=>({item,tokens:terms(item.source+' '+item.body)}))
+ const q=terms(query)
+ const counts=new Map<string,number>()
+ for(const d of docs)for(const t of d.tokens)counts.set(t,(counts.get(t)||0)+1)
+ const weight=(t:string)=>1+Math.log((docs.length+1)/(1+(counts.get(t)||0)))
+ const norm=(tokens:string[])=>Math.sqrt(tokens.reduce((sum,t)=>sum+weight(t)**2,0))||1
+ return docs.map(d=>{
+  const overlap=d.tokens.filter(t=>q.includes(t))
+  return {...d,overlap,score:overlap.reduce((s,t)=>s+weight(t)**2,0)/(norm(q)*norm(d.tokens))}
+ }).filter(row=>!q.length||row.score>0).sort((a,b)=>b.score-a.score)
+}

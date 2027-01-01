@@ -40,3 +40,10 @@ profiles/
 *.bundle
 */userData/
 .crash-check-*/
+
+# Built from reviewed TypeScript
+app/local.cjs
+app/portfolio.js
+app/portfolio.css
+*.png
+!app/logo.png

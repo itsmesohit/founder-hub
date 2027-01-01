@@ -1,0 +1,10 @@
+# Example for an npm project. Build with a minimal context containing ONLY
+# reviewed package.json and package-lock.json, no secrets or application source.
+FROM node:24-bookworm-slim
+WORKDIR /opt/checks
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund && npm cache clean --force \
+ && ln -s /opt/checks/node_modules /node_modules
+ENV PATH="/opt/checks/node_modules/.bin:${PATH}"
+USER 10001:10001
+WORKDIR /job

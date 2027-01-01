@@ -1,0 +1,92 @@
+[
+  {
+    "slug": "b01-example-shop",
+    "name": "Example Shop",
+    "category": "Demo workspace",
+    "goal": "Evaluate a new onboarding checklist.",
+    "measure": "How many example tasks reached review without a missing field?",
+    "test": "Audit a synthetic onboarding task",
+    "steps": "Use dummy records. Identify missing information, propose one improvement and explain how to test it.",
+    "limits": "Use synthetic data only. No external actions."
+  },
+  {
+    "slug": "b02-sample-desk",
+    "name": "Sample Desk",
+    "category": "Demo workspace",
+    "goal": "Evaluate a new onboarding checklist.",
+    "measure": "How many example tasks reached review without a missing field?",
+    "test": "Audit a synthetic onboarding task",
+    "steps": "Use dummy records. Identify missing information, propose one improvement and explain how to test it.",
+    "limits": "Use synthetic data only. No external actions."
+  },
+  {
+    "slug": "b03-demo",
+    "name": "Demo Press",
+    "category": "Demo workspace",
+    "goal": "Evaluate a new onboarding checklist.",
+    "measure": "How many example tasks reached review without a missing field?",
+    "test": "Audit a synthetic onboarding task",
+    "steps": "Use dummy records. Identify missing information, propose one improvement and explain how to test it.",
+    "limits": "Use synthetic data only. No external actions."
+  },
+  {
+    "slug": "b04-sample-studio",
+    "name": "Sample Studio",
+    "category": "Demo workspace",
+    "goal": "Evaluate a new onboarding checklist.",
+    "measure": "How many example tasks reached review without a missing field?",
+    "test": "Audit a synthetic onboarding task",
+    "steps": "Use dummy records. Identify missing information, propose one improvement and explain how to test it.",
+    "limits": "Use synthetic data only. No external actions."
+  },
+  {
+    "slug": "b05-demo",
+    "name": "Example 5",
+    "category": "Demo workspace",
+    "goal": "Evaluate a new onboarding checklist.",
+    "measure": "How many example tasks reached review without a missing field?",
+    "test": "Audit a synthetic onboarding task",
+    "steps": "Use dummy records. Identify missing information, propose one improvement and explain how to test it.",
+    "limits": "Use synthetic data only. No external actions."
+  },
+  {
+    "slug": "b06-demo",
+    "name": "Example 6",
+    "category": "Demo workspace",
+    "goal": "Evaluate a new onboarding checklist.",
+    "measure": "How many example tasks reached review without a missing field?",
+    "test": "Audit a synthetic onboarding task",
+    "steps": "Use dummy records. Identify missing information, propose one improvement and explain how to test it.",
+    "limits": "Use synthetic data only. No external actions."
+  },
+  {
+    "slug": "b07-demo",
+    "name": "Example 7",
+    "category": "Demo workspace",
+    "goal": "Evaluate a new onboarding checklist.",
+    "measure": "How many example tasks reached review without a missing field?",
+    "test": "Audit a synthetic onboarding task",
+    "steps": "Use dummy records. Identify missing information, propose one improvement and explain how to test it.",
+    "limits": "Use synthetic data only. No external actions."
+  },
+  {
+    "slug": "b08-demo",
+    "name": "Example 8",
+    "category": "Demo workspace",
+    "goal": "Evaluate a new onboarding checklist.",
+    "measure": "How many example tasks reached review without a missing field?",
+    "test": "Audit a synthetic onboarding task",
+    "steps": "Use dummy records. Identify missing information, propose one improvement and explain how to test it.",
+    "limits": "Use synthetic data only. No external actions."
+  },
+  {
+    "slug": "b09-demo",
+    "name": "Example 9",
+    "category": "Demo workspace",
+    "goal": "Evaluate a new onboarding checklist.",
+    "measure": "How many example tasks reached review without a missing field?",
+    "test": "Audit a synthetic onboarding task",
+    "steps": "Use dummy records. Identify missing information, propose one improvement and explain how to test it.",
+    "limits": "Use synthetic data only. No external actions."
+  }
+]

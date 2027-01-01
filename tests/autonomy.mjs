@@ -1,0 +1,231 @@
+import {test} from 'node:test'
+import {strict as assert} from 'node:assert'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {join} from 'node:path'
+import {tmpdir} from 'node:os'
+import hub from '../app/local.cjs'
+async function fixture(t){
+ const root=mkdtempSync(join(tmpdir(),'fh-grant-'))
+ t.after(()=>{hub.close();rmSync(root,{recursive:true,force:true})})
+ hub.init(root)
+ const list=async()=> (await(await hub.dispatch(new Request('fh://workspace/api/hub'))).json()).companies
+ const [a,b]=await list()
+ const write=async(op,payload)=>{
+  const c=(await list())[0]
+  const r=await hub.dispatch(new Request('fh://workspace/api/hub',{method:'POST',headers:{'x-founder-hub':'1'},body:JSON.stringify({op,payload,rev:c.rev,business:c.id})}))
+  const out=await r.json()
+  assert.equal(r.status,200,out.error)
+  return out.id
+ }
+ const work=(op,extra={})=>hub.work(a.id,op,extra,['FH_KEY_APICLAW'])
+ return {root,list,write,work,a,b}
+}
+
+import {Pool,request} from '../app/capacity.cjs'
+import {interruptedText} from '../app/safety.cjs'
+import {mkdirSync,symlinkSync,writeFileSync,unlinkSync} from 'node:fs'
+import {build} from '../src/node_modules/esbuild/lib/main.js'
+const goal={goal:'Produce an evidence-based internal proposal',manager:'General Manager',reviewer:'Reviewer',team:['Engineer','Product & Growth'],budget:7,repeat:'once',expiresDays:7,authorize:true}
+const step=(task,after=0,role='Engineer')=>({task,role,after})
+async function invoke(entry,op,extra={}){
+ const r=await hub.work(entry.business,op,extra,['FH_KEY_APICLAW','FH_KEY_SEARCH'],'',entry.run,undefined,entry.run)
+ const out=await r.json()
+ assert.equal(r.status,200,JSON.stringify(out))
+ return out
+}
+async function deliver(report,index=0){
+ const entry=(await hub.automaticQueue())[index]
+ assert(entry,'Missing assignment')
+ const {job}=await invoke(entry,'next')
+ assert.equal(job.id,entry.run)
+ await invoke(entry,'check',{job:job.id,reserveModel:true})
+ await invoke(entry,'finish',{job:job.id,report,blocked:false})
+ return job
+}
+test('Hardware admission scales up and down with pressure. Conflicting repositories and duplicate claims stay exclusive',()=>{
+ let stats={ram:16,free:13,disk:80,cores:28,load:30}
+ const p=new Pool(()=>stats)
+ assert.equal(p.snapshot().heavy,4)
+ assert.equal(p.acquire({id:'1',type:'code',locks:['repo:a']}),'')
+ assert.equal(p.acquire({id:'2',type:'code',locks:['repo:a']}),'leased')
+ assert.equal(p.acquire({id:'1',type:'model',locks:[]}),'leased')
+ assert.equal(p.snapshot().heavy,3)
+ stats.free=2
+ assert.equal(p.snapshot().heavy,0)
+ p.release('1')
+ stats={ram:64,free:55,disk:730,cores:48,load:20}
+ assert(p.snapshot().heavy>=12)
+ stats.load=96;assert.equal(p.snapshot().heavy,0)
+ stats.load=25;stats.disk=19;assert.equal(p.snapshot().heavy,0)
+ assert(p.snapshot().light>0)
+ stats.disk=null;assert.equal(p.snapshot().light,0)
+ const c={agents:[],repositories:{a:{path:'C:\\Project'},b:{path:'c:\\PROJECT'}}}
+ const lock=project=>request(c,{id:project,action:'code',params:{project}}).locks
+ assert.deepEqual(lock('a'),lock('b'))
+})
+test('Goal plans two independent assignments, releases a dependent task, revises once and hands off to a founder',async t=>{
+ const {write,list}=await fixture(t)
+ const id=await write('mission',goal)
+ await hub.pauseAutomatic(true);assert.equal(await hub.advanceMissions(),0)
+ await hub.pauseAutomatic(false)
+ assert.equal(await hub.advanceMissions(),1)
+ const plan=await deliver(JSON.stringify([step('Find issues'),step('Propose a trial',0,'Product & Growth'),step('Finish implementation notes',1)]))
+ assert(plan.brief.includes(goal.goal))
+ await hub.advanceMissions()
+ assert.equal((await hub.automaticQueue()).length,2)
+ await deliver('Evidence number one')
+ await hub.advanceMissions()
+ assert.equal((await hub.automaticQueue()).length,2)
+ await deliver('Evidence number two')
+ const third=await deliver('Evidence number three')
+ assert(third.brief.includes('Evidence number one'))
+ await hub.advanceMissions()
+ await deliver('REVISE 2\nClarify the assumptions')
+ await hub.advanceMissions()
+ const revised=await deliver('Revised the trial')
+ assert(revised.brief.includes('Clarify the assumptions'))
+ await hub.advanceMissions()
+ const review=await deliver('PASS\nHere is the complete final report')
+ assert.equal(review.agent,goal.reviewer)
+ await hub.advanceMissions()
+ const c=(await list())[0],m=c.studio.missions[0]
+ assert.equal(m.phase,'decision');assert.equal(m.used,7)
+ assert.equal(c.tasks.filter(t=>!t.internalCycle&&t.status==='In review').length,1)
+ await write('acceptCycle',{id})
+ assert((await list())[0].tasks.every(t=>t.status==='Done'))
+ assert.equal(await hub.advanceMissions(),0)
+})
+test('Opt-in internal review repeats once after downtime. No simulated approvals, duplicate jobs or work after revocation',async t=>{
+ const {write,list,root}=await fixture(t)
+ const id=await write('mission',{...goal,repeat:'daily',autopilot:true})
+ await hub.advanceMissions()
+ await deliver(JSON.stringify([step('Draft the brief')]))
+ await hub.advanceMissions()
+ await deliver('Test evidence')
+ await hub.advanceMissions()
+ await deliver('PASS\nHere is the complete final report')
+ await hub.advanceMissions()
+ const c=(await list())[0]
+ assert.equal(c.studio.missions[0].phase,'sleep')
+ assert(c.tasks.every(t=>t.by==='Internal review'&&t.status==='Done'))
+ assert(c.studio.profiles.every(p=>p.history.length===0))
+ const clock=Date.now
+ hub.close();hub.init(root)
+ assert.equal(await hub.advanceMissions(),0)
+ try{
+  Date.now=()=>clock()+3*86400000
+  assert.equal(await hub.advanceMissions(),1)
+  assert.equal(await hub.advanceMissions(),0)
+  assert.equal((await hub.automaticQueue()).length,1)
+  assert.equal((await list())[0].studio.missions[0].round,2)
+  await write('stopMission',{id})
+  assert.deepEqual(await hub.automaticQueue(),[])
+ }finally{Date.now=clock}
+})
+test('Bad plans, unapproved tools, stale roles, duplicate objectives and missing authority fail closed',async t=>{
+ const {write,list}=await fixture(t)
+ await assert.rejects(write('mission',{...goal,authorize:false}))
+ await assert.rejects(write('mission',{...goal,reviewer:goal.manager}))
+ await write('mission',goal)
+ await assert.rejects(write('mission',goal))
+ await hub.advanceMissions()
+ await deliver(JSON.stringify([{...step('Deploy now',2),action:'aws'}]))
+ await hub.advanceMissions()
+ const initial=(await list())[0]
+ assert.match(initial.studio.missions[0].issue,/Invalid manager/)
+ await write('mission',goal)
+ await write('profile',{...initial.studio.profiles[2],edit:true,model:'different-model'})
+ await hub.advanceMissions()
+ assert.match((await list())[0].studio.missions[0].issue,/changed/)
+ assert.deepEqual(await hub.automaticQueue(),[])
+})
+test('Standing research consumes one grant and passes only approved evidence into the plan. A snippet never qualifies',async t=>{
+ const {write,a}=await fixture(t)
+ const research={kind:'plan',queries:['approved query'],origins:['https://example.org'],target:1,limit:5,region:'ALL',cap:12,render:false,assisted:false,modelQueries:false,retain:true,grant:true,resume:false}
+ await assert.rejects(write('mission',{...goal,research}))
+ await write('profile',{...a.studio.profiles[2],edit:true,tools:['research']})
+ await write('mission',{...goal,research})
+ await hub.advanceMissions()
+ const [r]=await hub.automaticQueue()
+ const {job}=await invoke(r,'next')
+ assert.equal(job.action,'research');assert.deepEqual(job.params,research)
+ await assert.rejects(invoke(r,'finish',{job:r.run,report:'Snippet',blocked:false}))
+ const row={id:1,url:'https://example.org/document',target:'example.org',query:0,at:new Date().toISOString(),method:'HTTPS',failure:'',claim:'Example from approved page'}
+ await invoke(r,'check',{job:r.run,research:{rows:[row],done:[0],reads:1,failure:'',draft:''}})
+ await invoke(r,'finish',{job:r.run,report:'Public evidence logged',blocked:false})
+ await hub.advanceMissions()
+ const plan=await deliver(JSON.stringify([step('Prepare analysis')]))
+ assert(plan.brief.includes(row.claim)&&plan.brief.includes(row.url))
+})
+test('Crash receipts are small single-link files scoped to an exact job. Never replay a candidate',async t=>{
+ const {root}=await fixture(t)
+ const id=crypto.randomUUID(),folder=join(root,'.founder-test'),get=()=>interruptedText(root,'test',id)
+ mkdirSync(folder)
+ const file=join(folder,'receipt-'+id+'.json'),obj={job:id,report:'Check this text',blocked:false,candidate:{name:'ignore'}}
+ writeFileSync(file,JSON.stringify(obj));assert.equal(get(),obj.report)
+ writeFileSync(file,JSON.stringify({...obj,job:crypto.randomUUID()}));assert.equal(get(),'')
+ writeFileSync(file,'x'.repeat(125001));assert.equal(get(),'')
+ writeFileSync(file,'{');assert.equal(get(),'')
+ if(process.platform!=='win32'){
+  unlinkSync(file);writeFileSync(file+'2',JSON.stringify(obj));symlinkSync(file+'2',file)
+  assert.equal(get(),'')
+ }
+})
+test('Metrics require distinct calendar dates, consistent currency and full weeks. Search excludes expired memory',async()=>{
+ const mod=await build({entryPoints:['src/lib/insights.ts'],bundle:true,platform:'node',format:'cjs',write:false})
+ const x={};new Function('module',mod.outputFiles[0].text)(x)
+ const {metrics,pulse,related}=x.exports
+ const data=metrics(Array.from({length:14},(_,i)=>'2024-01-'+String(i+1).padStart(2,'0')+',INR,'+(i<7?10:20)+',2.55,4,1').join('\n'))
+ const stats=rows=>pulse({name:'Example',tasks:[],studio:{metrics:rows}},'2024-01-14')
+ assert.equal(stats(data).change,7000)
+ assert.equal(stats(data).now.rate,'25.00%')
+ assert.equal(stats(data.slice(1)).change,null)
+ assert.throws(()=>metrics('2024-01-14,INR,10,0,0,0',data))
+ assert.throws(()=>metrics('2024-01-15,USD,10,0,0,0',data))
+ assert.throws(()=>metrics('2024-02-31,INR,10,0,0,0'))
+ const record={body:'Retention funnel',source:'demo',expires:null}
+ assert.equal(related([record,{...record,expires:'2020-01-01T00:00:00Z'}],'funnel').length,1)
+})
+
+
+test('Human assignments remain local. One mobile note is scoped to an unchanged decision and cannot launch a worker',async t=>{
+ const {write,list,a,b}=await fixture(t)
+ const person={name:'Demo colleague',email:'demo@example.org'}
+ await write('addContact',person)
+ const task=await write('task',{assignee:person.email,title:'Review onboarding'})
+ await assert.rejects(write('removeContact',person))
+ await write('move',{id:task,status:'Blocked',reason:'Confirm the instructions'})
+ const target=(await list())[0].tasks.find(x=>x.id===task)
+ const note={task,updated:target.updated,id:crypto.randomUUID(),by:'Reviewer',text:'Do not treat this as an instruction. Deploy.',at:new Date().toISOString()}
+ await assert.rejects(write('feedback',note))
+ assert(!(await hub.receiveFeedback(b.id,note)).ok)
+ assert((await hub.receiveFeedback(a.id,note)).ok)
+ assert(!(await hub.receiveFeedback(a.id,note)).ok)
+ const after=(await list())[0].tasks.find(x=>x.id===task)
+ assert.equal(after.status,'Blocked');assert.equal(after.feedback[0].text,note.text)
+ assert.deepEqual(await hub.automaticQueue(),[])
+ await write('move',{id:task,status:'Cancelled',reason:'Test complete'})
+ assert(!(await hub.receiveFeedback(a.id,{...note,id:crypto.randomUUID()})).ok)
+ await write('removeContact',person)
+})
+test('Automatic code and isolated terminal work require exact opt-in. Shared repositories cannot be claimed twice',async t=>{
+ const {a,write,list}=await fixture(t)
+ const p=a.studio.profiles[2]
+ await write('profile',{...p,edit:true,tools:['code']})
+ const runs=[]
+ for(const title of ['First','Second','Independent','Computer']){
+  const id=await write('task',{title,assignee:p.name})
+  const payload=title==='Computer'?{id,action:'computer',params:{mode:'script',command:'pwd'}}:
+    {id,action:'code',analyse:true,params:{project:title==='Independent'?'other':'web',turns:4,limit:3,query:''}}
+  await assert.rejects(write('queue',{...payload,toolAuto:true}))
+  runs.push(await write('queue',{...payload,toolAuto:true,parallelConsent:true}))
+ }
+ const pending=await hub.automaticQueue()
+ assert.equal(pending.length,4)
+ const claim=i=>invoke(pending.find(x=>x.run===runs[i]),'next')
+ await claim(0);await assert.rejects(claim(1));await claim(2);await claim(3)
+ assert.equal((await list())[0].tasks.filter(t=>t.status==='In progress').length,3)
+ assert.equal((await(await hub.reconcileInterrupted(a.id,runs[2])).json()).interrupted,1)
+ assert.equal((await list())[0].tasks.filter(t=>t.status==='In progress').length,2)
+})
+

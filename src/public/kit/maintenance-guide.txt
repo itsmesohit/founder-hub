@@ -1,0 +1,32 @@
+Founder Hub • AI maintenance v1
+
+Each model assignment receives the same five practices. Agents retain separate memory, optional skills, tool grants and model connections. Reviewers get their own instructions and the assignment, diff and test receipts. Local scripts have no model prompt. Human users still need an accessible interface and clear error recovery.
+
+Adopt one repository at a time
+
+1. Work in a clean, dedicated branch with Node 24 and Git. Keep the unzipped worker outside the checkout. Run from the project root
+
+   node /path/to/worker/maintain.mjs init
+   node maintain.mjs find "checkout address"
+   node maintain.mjs check
+   node maintain.mjs check --strict
+
+2. Init creates AGENTS.md, PROJECT.json, MAINTENANCE.md and maintain.mjs. It only inspects tracked filenames. It refuses to replace existing files. For an existing AGENTS.md, generate the draft in a disposable checkout where the colliding guide has been moved aside. Review and merge the useful sections manually. Keep your existing rules.
+
+3. The inferred directory groups and tests need human or agent review. Replace REVIEW_ME fields. Group files by a user's task. Include each source and test path exactly as it appears in Git. Each area needs id, goal, entry, files, tests, guide, checks, risk and rollback. Use test paths for automated tests or a tracked, repeatable manual acceptance procedure. List commands as text. The locator never executes them. Split guides by feature as the repository grows. Keep synthetic examples, never customer data or credentials.
+
+4. Commit the four files and any guides or tests after review. In CI, run node maintain.mjs check --strict from a clean checkout before the normal suite. It verifies coverage of recognized source and test extensions, document presence, paths and completion. It cannot prove that an explanation is correct. Add coverage for new file types in isCode. Review the affected guide whenever behavior changes. Keep both a failure case and a recovery check.
+
+5. For an opted-in coding worker set maintenance to true in the repository policy. Allow AGENTS.md, PROJECT.json and relevant guides in paths alongside approved code. Treat the map and all allowed files as readable and editable by the assigned model. The map should hold public project information only. Full map validation belongs in trusted CI. Worker validation checks the permitted change set. Workers select only through allowed paths, use the task title to prioritize up to three areas and never execute map instructions.
+
+Example change
+
+A shopper cannot remove the last cart item. Start at CartControls, follow removeItem into the cart reducer, then check saved cart restoration and the empty-state UI. Reproduce with one item, test reload and a second user's cart, fix the smallest owner of the state, and update the cart guide if the behavior changes. Report exactly which tests passed, what still needs a browser check and how to restore the previous behavior.
+
+Keep the handoff short
+
+User outcome • Cause • Changed paths • Checks and results • Remaining risk • Rollback • Decision needed
+
+OPENHUMAN CORE 2.10.1
+See openhuman-guide.txt for local registration, per-role grants, reviewed
+skills, research, code context, manual delegation and disconnection.

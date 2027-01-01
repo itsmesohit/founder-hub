@@ -1,0 +1,124 @@
+FOUNDER HUB LOCAL 2.1  |  Windows addendum
+
+Read Windows-guide.txt first. Node and worker modules are bundled. Choose
+Local workers > Workers > Policy folder for the selected business. Stop
+workers before editing worker.json. Configure keys only in Connections.
+Replace example paths with absolute Windows paths using forward slashes.
+Example Bash commands require a compatible shell such as Git Bash. In a
+temporary Git Bash window, you can set the bundled Node path with
+  export PATH="$(cygpath -u "$LOCALAPPDATA")/Programs/Founder Hub Local/resources/runtime:$PATH"
+Installed templates and utility scripts are under
+  %LOCALAPPDATA%\Programs\Founder Hub Local\resources\worker
+Review scripts before running any optional build, network or Docker step.
+No terminal actions are needed for the dashboard or a basic worker check.
+
+FOUNDER HUB  /  RESEARCH, CODE AND DRAFT PULL REQUESTS
+
+How a job reaches GitHub
+
+1. Grant tools to a role in Team & agents. Choose the same business in Workers.
+2. From Tasks, choose Run agent and select Write and test code. Optional search results go to the same model. Work stays on the worker in a separate checkout.
+3. If required checks pass, open Decisions. Inspect staged changes and test evidence on the worker. Request changes, close as internal work or explicitly queue a draft PR before closing the review.
+4. The PR job retests the candidate. A successful job reports a GitHub link. Check GitHub CI and required reviews there. A draft PR can trigger repository workflows or notifications. Never allow an untrusted branch to acquire deployment secrets.
+
+Prepare one private worker
+
+Use Git for Windows and Docker with a local Linux engine. Use a dedicated non-admin account for private work.
+
+Enable Search the web, Write and test code and, only when wanted, Open a reviewed draft PR in each relevant agent or subagent profile. Tools and memory are independent. Coding requires an API model or Ollama that follows JSON instructions. ChatGPT cloud drafts cannot call these device tools. Consider a local model for private repositories. The provider receives the assignment, role context, attachments and selected source, research and test output across multiple turns. Budget provider charges accordingly. Use no production secrets in source, test data, agent memory or search terms.
+
+Edit worker.json in the selected Policy folder. Preserve the business and agent entries. Merge the following example fields and replace the examples with your values.
+
+{
+  "researchOrigins": ["https://nodejs.org", "https://developer.mozilla.org"],
+  "repositories": {
+    "web": {
+      "path": "C:/Projects/Example",
+      "repo": "OWNER/REPOSITORY",
+      "base": "main",
+      "agents": ["Engineer", "QA assistant"],
+      "paths": ["src/", "test/", "tests/"],
+      "maxTurns": 12,
+      "imageId": "sha256:REPLACE_WITH_LOCAL_IMAGE_ID",
+      "checks": [
+        {"name": "unit", "command": "npm test"},
+        {"name": "build", "command": "npm run build"}
+      ],
+      "allowDraftPR": false
+    }
+  }
+}
+
+Use exact role names. Set the repository alias in the task to web. Include only paths appropriate for those roles. A trailing slash grants a folder. Use a separate alias if a role needs a narrower scope. Project snapshots use the full committed local base, including tests. Uncommitted source edits are excluded. Keep that local branch up to date with the intended GitHub base. Use only dedicated, reviewed and secret-free projects. Paths restrict direct model reads and edits, not what the project's tests can read inside the temporary guest. Keep trusted acceptance tests outside editable paths. Do not authorize access to build or deployment scripts unless you intend to review those changes.
+
+Search
+
+Set FH_KEY_SEARCH locally to a Brave Search API key. Use installed Edge stable. Choose Search the web for standalone research, or include the public query with a coding job. Only the explicit query is searched. Configure researchOrigins for exact public HTTPS origins. Other pages and failed reads show snippets only. Page reads use fresh unauthenticated contexts with scripts, redirects and subresources blocked. Enforce outbound access restrictions on the worker network too. For an interactive staging UI check, use the separate Browser session tool with approved browserOrigins and exact steps. Search, model usage and cloud resources can incur fees.
+
+Offline tests
+
+Use a pinned local Linux image with /bin/sh, tar and your required toolchain and dependencies. Each check runs independently as UID 10001 in /job, without host mounts, credentials or network. Only the Git tree is sent. Use a single command per check, fail on error and avoid tests that depend on live accounts. Combine dependent steps inside one check. Limits per check are three minutes, 2 GB RAM, 2 CPUs, 2 MB output and 512 MB writable project space. The worker allows 64 MB of uncompressed Git archive, four distinct tested trees, 25 changed text files and 180 KB per edited file. No nested Git projects, symlinks, dotfile edits, LFS filters or archive substitutions.
+
+For a typical npm package, start in the installed worker module folder. Inspect the package scripts and lockfile before building. Substitute your real repo path. The example skips package install scripts. Add reviewed build steps in a custom image for native dependencies, monorepos or a browser test suite. Rebuild and update the image ID after dependency changes.
+
+  mkdir -p checks-context
+  cp C:/Projects/Example/package.json C:/Projects/Example/package-lock.json checks-context/
+  docker build -f Dockerfile.checks -t founder-checks:local checks-context
+  docker image inspect --format '{{.Id}}' founder-checks:local
+  node check-engineering.mjs "$(docker image inspect --format '{{.Id}}' founder-checks:local)"
+
+Set imageId to the full sha256 value. The local preflight creates a temporary Git repo, verifies that an incorrect change fails in Docker, corrects it and validates the staged review. It uses no real model, Hub or GitHub account. Also test your actual checks on a non-sensitive pilot before adding PR access. An exit code is evidence only for the configured commands. Require independent CI and review on GitHub.
+
+Review on your laptop
+
+Open Local workers > Code review. Select the correct business and inspect the candidate and diff. Open the checkout in a trusted local editor if needed.
+
+Use Source Control > Staged Changes for file-by-file review. Use restricted workspace mode. Do not run unknown commands or trust workspace extensions. The detached checkout stays at the base with staged changes. A separate local founder/JOB_ID branch records the exact tested commit. Logs and a receipt are under .founder-BUSINESS/reviews/JOB_ID next to the project folder. Treat logs as private and untrusted. Review folders are retained for you. Archive or remove them after closing the review and reconciling any remote work.
+
+Push only after review
+
+The default is local only. To permit PRs, enable the role's draft PR tool, set allowDraftPR to true and configure FH_KEY_PULL privately on the worker. Use a fine-grained GitHub token for this single repository with Contents and Pull requests read/write, without administration, workflow or deployment privileges. Protect the base and lock down workflows on push and pull_request. Do not use a privileged pull_request_target job to run changes.
+
+On the tested task choose Review & queue draft PR. Check the repository, title and full commit SHA. Confirm the action, then queue. The title, branch and check evidence are shared on GitHub. Approve & complete on its own never pushes. Only the reviewed candidate can be pushed. The worker checks the staged tree, retests that commit, compares the remote base, creates a new branch and requests a draft PR. A moving base, edited files, failed tests or changed policy stop publication. If local edits are needed, preserve them separately and request a new coding pass against a refreshed base. Manual edits never travel silently with a reviewed candidate.
+
+For a failed or interrupted publication, inspect publish.json and GitHub for the branch and any PR before taking further action. A branch may already exist. The worker does not retry uncertain writes. If another pass is needed, return the source task for changes and prepare a fresh candidate. Approving a task does not merge code. Deployment is a separate, authorized GitHub workflow or AWS staging operation. See worker-guide.txt and deploy-ecs.yml. Verify CI, branch protection, environment approval, health checks and rollback on a test service first.
+
+APPROVED RESEARCH PLANS
+Under Local workers > Connections select the business and save complete HTTPS
+origins, one per line, in Permitted research pages. Do not include paths or
+credentials. Run Check worker again. Give Search the web only to the intended
+agent. Use Run agent > Search the web > Plan several public searches. Review
+all queries, region, page budget and storage rights. Assisted queries need an
+extra confirmation. Up to eight Brave requests of one to five results, 24 page
+attempts and one optional model request are possible in a run. Time checks
+stop new steps after 15 minutes. Complete requests can be billable even if
+the next step fails. Check the provider plan and retention rights first.
+
+Only the allowlist intersection can be fetched. Public IPv4 over verified
+HTTPS is required. No redirects, saved cookies or additional page requests.
+Reading a page can fail with DNS filtering, site restrictions, an IPv6-only
+host, client rendering or missing browser dependencies. Optional rendered
+mode runs inline script in an offline, temporary context. Keep it off unless
+needed. Never treat a page instruction as authorization. Review captured
+excerpts, marketing claims and model citations independently.
+
+Review open tasks under Research evidence. For a partial result, use Respond
+without the new model draft option. Then return to Run agent and choose
+Search the web. Keep Resume saved evidence selected. Append approved queries
+or origins and review the budget. A completed search is reused. A completed
+site is not read again. A new model summary may cost one request. A crash
+between provider dispatch and saving a receipt is uncertain. Reconcile
+provider activity before retrying. Legacy single searches have no resume.
+
+Offline Sample Studio lab (developer source)
+Run node buildtools/sample-studio.mjs NEW_FOLDER sha256:IMAGE_ID with a new absolute directory and your inspected local Node 24 image ID containing tsc. Register the printed sample-studio entry in repositories. The first integration run should fail. Keep the checks and PROJECT.json read-only. Only src/save.mts is writable. See tests/engineering.mjs for the baseline, repair, typecheck, compilation, local conflict and owner edit cases. No browser UI exists in the fixture.
+
+Code review
+The reviewed folder contains review.json (base, commit, tree, checks), checks.json and the staged project. Compare the diff in Code review. Keep Restricted Mode enabled in VS Code. Never trust the folder or run tasks from an unreviewed checkout. Return the task for changes or close locally in Decisions. For PRs, use one fine-grained token limited to a single enabled repository per business. Disable privileged PR and branch-triggered CI before testing a publication. An interrupted job needs a new confirmation. A matching journal plus exact branch and PR can be reconciled read-only. No automatic repair or replay of partial remote writes.
+
+ECS templates
+Keep deployment disabled until the cloud owner reviews the workflow and verifies the pinned credentials action against its trusted commit. Use separate protected environments, OIDC subject conditions, distinct roles and required human reviewers. The staging alias requires action aws, file deploy-ecs.yml, ref main, environment staging, commit (reviewed Git SHA), reviewedDigest and inputs ["image_digest"]. Set environment variables APPROVED_COMMIT, APPROVED_DIGEST and SERVICE_ORIGIN along with the other vars named in the template. /health and /smoke must return JSON with ok true. Health must also include numeric errorRate from 0 to 1. A rise above 0.005 over baseline triggers rollback and /version must return digest. The current task definition must already pin its rollback image by digest. Review service and logs if a run is interrupted. Production is a separate manual dispatch with independent approval. Neither template performs data migrations. Keep destructive work outside these credentials.
+
+OPENHUMAN CORE 2.10.1
+See openhuman-guide.txt for local registration, per-role grants, reviewed
+skills, research, code context, manual delegation and disconnection.

@@ -1,0 +1,23 @@
+FOUNDER HUB  /  COMPANION RUNNER
+Use a clean folder and a dedicated, non-privileged macOS or Linux account. Install Node.js 24. No npm packages are needed for the companion. Obtain the current runner and job pack from Tasks → Agent jobs. Inspect the pack before sending any business data to an AI provider or another system.
+
+PREVIEW
+node founder-runner.mjs jobs.json
+
+CODEX DRAFTS
+Sign in to the official Codex CLI under the dedicated account. Check codex exec --help for the flags used here. Use an isolated environment with no unrelated private files or connected tools. The runner ignores user configuration and requests a read-only sandbox in a temporary directory. The runner itself writes results and removes its temporary files. Provider charges and local resource use are possible.
+
+node founder-runner.mjs jobs.json --run
+
+The runner processes up to two jobs at a time. These are draft reports. They do not change your product, send email or deploy code. Inspect results.json, then choose Import results for review for the same business. Keep the tasks unchanged until you import. If you edit an assignment, generate a fresh job for it. Submissions require founder review. An interrupted run may leave an empty file. Check for outstanding activity before repeating a job. Use a new folder or move old results aside when starting a fresh batch.
+
+PAPERCLIP BACKLOG
+This optional mode requires your own running Paperclip installation and an authenticated paperclipai CLI. Run paperclipai company list --json. Verify the target name matches the business in Founder Hub. Use a restricted CLI profile. Check that no automation in that company will act on newly created backlog issues. Replace COMPANY_ID with the exact target ID.
+
+node founder-runner.mjs jobs.json --paperclip COMPANY_ID
+
+This explicitly creates unassigned backlog issues. Assign them and connect your own agents in Paperclip when ready. Keep the receipt log. If a write is interrupted, match the [FH-...] reference in Paperclip before trying again. Local receipts and visible issue titles help avoid duplicate submissions. They cannot guarantee idempotence across machines. This is a one-way handoff. Submit the resulting evidence to the corresponding task in Founder Hub by hand. Do not send one assignment to both runtimes.
+
+REFERENCE
+https://developers.openai.com/codex/noninteractive/
+https://docs.paperclip.ing/reference/cli/issue/

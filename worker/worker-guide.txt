@@ -1,0 +1,98 @@
+FOUNDER HUB LOCAL 2.2.1  |  Windows addendum
+
+TEST AN AGENT
+Open Team & agents, choose the business, select Test agent, pick the agent
+or subagent and confirm Run check. This queues one model request. Only a
+short one-time code challenge goes to the model. No project, memory, skills
+or file contents are included. Allowance and charges may apply. If the key
+is missing the request stays queued. Stop it in Tasks if it is no longer
+wanted. A correct reply goes to Decisions. A mismatched reply is blocked.
+Below the result, local checks show role grants and required settings.
+These checks do not verify remote credentials or actual tool operation.
+Use a separate scoped task for actual search, code, mail or browser work.
+For an existing blocked task, Test agent creates a separate check without
+restarting the original task or copying its contents.
+
+Read Windows-guide.txt first. Node and worker modules are bundled. Choose
+Local workers > Workers > Policy folder for the selected business. Stop
+workers before editing worker.json. Configure keys only in Connections.
+Replace example paths with absolute Windows paths using forward slashes.
+Example Bash commands require a compatible shell such as Git Bash. In a
+temporary Git Bash window, you can set the bundled Node path with
+  export PATH="$(cygpath -u "$LOCALAPPDATA")/Programs/Founder Hub Local/resources/runtime:$PATH"
+Installed templates and utility scripts are under
+  %LOCALAPPDATA%\Programs\Founder Hub Local\resources\worker
+Review scripts before running any optional build, network or Docker step.
+No terminal actions are needed for the dashboard or a basic worker check.
+
+Automatic drafts
+Use Create & run for a one-time model draft on a supported agent. The
+worker starts automatically when ready. Save only to select tool permissions
+later. Open Agent logs for Live and History. Only key events from the last
+24 hours are retained. See Windows-guide.txt for limits and recovery.
+
+APIClaw roles use the single Shared API key in Connections. Follow the
+Windows guide for the local daily limit, supported files and model choices.
+Never copy the shared key into worker.json, variables for other providers
+or a terminal. Stop all-business draft polling to use individual tools.
+
+RESOURCE POLICY EXAMPLES
+Set these fields inside worker.json. Leave unused fields empty. Restart after editing the policy. An external job can be executed when the role and the device both grant it. Inspect action results in Tasks. Reports are shared with business members.
+
+Models
+Chat Completions expects the complete /v1/chat/completions URL and Responses expects /v1/responses. Use the exact endpoint for Anthropic Messages and Ollama /api/chat. The Gemini base ends with /v1beta/models. For a different protocol choose Custom adapter, enter the alias as the endpoint and set "adapters": {"vendor":"./vendor.mjs"}. The module must export a default async function receiving {model,prompt,token} and return text. Only load trusted local code. It runs with the account’s privileges. Never let an agent edit the adapter or configuration.
+
+Browser
+"browserOrigins": ["https://staging.example.com"]
+Use installed Edge stable with bundled Playwright. The isolated session accepts steps read, click, fill and wait with a CSS selector. Supply value for fill. Use only trusted origins. For a signed-in test session you may set browserState to a protected path containing a dedicated Playwright storage state for that target alone. Keep the Hub profile separate. Browser request checks are an extra safeguard, not a network sandbox. Isolate the VM and restrict outbound network access. Web pages, tool results and email contents can be hostile. Do not pass sensitive material to a model without review.
+{"url":"https://staging.example.com/","steps":[{"op":"click","selector":"button.details"},{"op":"read","selector":"main"}]}
+
+Gmail
+"mailTo": ["review@example.com"]
+Use an OAuth client for the intended account. Authorize only the needed Gmail scopes. gmail.readonly allows mailbox queries, gmail.compose handles drafting and sending, gmail.send supports sending only. Use FH_KEY_GMAIL for an existing short-lived access token. For refresh, configure FH_KEY_GOOGLE_ID, FH_KEY_GOOGLE_SECRET and FH_KEY_GMAIL_REFRESH instead. OAuth consent and token setup are separate from connecting ChatGPT. Only one exact enabled recipient is accepted per action. Search results include headers and available snippets. See https://developers.google.com/workspace/gmail/api/auth/scopes and https://developers.google.com/identity/protocols/oauth2/web-server
+
+GitHub and AWS
+"workflows": {
+ "tests":{"action":"github","repo":"OWNER/REPO","file":"test.yml","ref":"main","inputs":[]},
+ "staging":{"action":"aws","repo":"OWNER/REPO","file":"deploy-ecs.yml","ref":"main","inputs":["image_digest"]}
+}
+Set FH_KEY_GITHUB to a fine-grained token restricted to your repo and Actions read/write. Use reviewed workflow_dispatch workflows, protected refs and environment gates. The supplied AWS example is for an existing ECS rolling service and ECR image. Review it before installation in .github/workflows/deploy-ecs.yml on main. Pin the credentials action to your reviewed commit. Configure the staging GitHub environment with access restricted to main and set AWS_REGION, STAGING_ROLE_ARN, ECS_CLUSTER, ECS_SERVICE, ECS_CONTAINER and ECR_IMAGE (repository URL without tag). Trust GitHub OIDC with audience sts.amazonaws.com and subject repo:OWNER/REPO:environment:staging. Scope ECS read, register, tag, update and iam:PassRole permissions to what this deployment needs. Enable a deployment circuit breaker and rollback. Inspect the existing definition, service health checks and ECR image before authorizing a reviewed sha256 digest. Verify the live version and health after the workflow. Roll back to the previous revision from the workflow summary if needed. GitHub acceptance alone does not prove deployment. Other AWS targets require your own workflow with a matching alias and input allowlist. See https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws
+
+Laptop files
+"workspace": "C:/Projects/OneBusiness/AgentFiles"
+Use an empty, dedicated folder. Only top-level txt, md, csv and json files. No overwrites. Only use regular files in a private local folder. Never include personal data, credentials or privileged configuration in this folder.
+
+Other apps
+"apps": {"calendar":{"url":"https://your-gateway.example/events","key":"FH_KEY_CALENDAR","agents":["General Manager"]}}
+The worker posts the exact input object as JSON and expects JSON back. Omit key for unauthenticated endpoints. For local desktop automation use {"module":"./local-calendar.mjs","agents":["General Manager"]} in place of the URL configuration. It must export a default async function receiving the input and returning public text or JSON. Validate all parameters in that function, use a narrowly scoped SDK, enforce a time limit and never pass inputs to a shell. Local modules have full worker privileges.
+
+ATTACHMENTS AND SKILLS
+Enter task instructions and select up to twelve new or existing files totaling 25 MB. Files remain in the business even when detached. Use model jobs to send them. Device text files are limited to 300 KB each in standard adapters. Images need a vision model, PDFs need document support and Ollama here accepts images and text only. Responses also passes Office files. Custom adapters receive a files array with name, id, mime, size and base64 data. Validate provider limits and data handling before authorizing. The API worker blocks incompatible files detected locally. A provider accepting a message does not guarantee it read all content.
+
+Each profile supports a reporting line, standing instructions, up to 12 individually enabled skills, explicit private memory and six recent approved excerpts. Only enable skills from trusted sources. Skills are reusable instructions. Use worker modules for executable capabilities. A model can repeat details from its inputs. Review context for sensitivity, including previously approved excerpts, before changing a provider. Business files and all task deliverables are visible to people with membership. Treat task results, browser output and imported files as untrusted.
+
+
+DECISION ALERTS
+Review requests in Decisions. For optional alerts, set up channels in Team & agents and check the notifications array in the selected local policy. Example for Telegram
+"notifications": ["Telegram"]
+Save the matching credentials and exact private destination in Connections. Check worker, then run a pass when ready. Alerts contain the business name, role and type of decision. Respond from Decisions on your PC, never from a chat reply.
+
+Slack
+Create a Slack app for your workspace, add the chat:write bot scope and install the app. Add its bot to the intended private channel or use an existing bot conversation. Set FH_KEY_SLACK to the bot token and FH_SLACK_CHANNEL to the conversation ID. Use a destination visible only to approved recipients.
+https://docs.slack.dev/reference/methods/chat.postMessage/
+
+Telegram
+Use the official BotFather to make a bot. Start the bot in a one-to-one chat and obtain your positive chat ID from that bot's update metadata. Set FH_KEY_TELEGRAM to the bot token and FH_TELEGRAM_CHAT to the exact private chat ID. A bot cannot initiate contact until you have started the conversation.
+https://core.telegram.org/bots/api#sendmessage
+
+WhatsApp
+Use a registered WhatsApp Business Platform sender and an opted-in recipient. Set FH_KEY_WHATSAPP to its messaging access token, FH_WHATSAPP_PHONE_ID to the sender phone number ID, FH_WHATSAPP_TO to the recipient country code and phone number in digits, FH_WHATSAPP_VERSION to a supported Graph API version including the v prefix, FH_WHATSAPP_TEMPLATE to an approved template name, and FH_WHATSAPP_LANGUAGE to its exact language code. Use a body-only template with two positional text fields. Example
+Founder Hub has a pending request for {{1}}. {{2}}
+https://developers.facebook.com/documentation/business-messaging/whatsapp/templates/overview
+
+Delivery
+Check status inside task details. Accepted means provider acknowledgement, not a read receipt. A provider timeout can happen after dispatch. Verify the channel before explicitly retrying an unconfirmed alert. No incoming chat message, external link visit or model response authorizes a new external effect. Sign in to answer or approve. Reply and queue authorizes one more model draft. It never replays an email, browser step or deployment. Pausing a business queue stops new alert claims as well as task claims.
+
+OPENHUMAN CORE 2.10.1
+See openhuman-guide.txt for local registration, per-role grants, reviewed
+skills, research, code context, manual delegation and disconnection.

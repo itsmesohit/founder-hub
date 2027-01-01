@@ -1,0 +1,348 @@
+FOUNDER HUB LOCAL 2.10.1  |  Windows operator guide
+==================================================
+
+OPENHUMAN CORE
+Open Local workers > Connections > OpenHuman Core > Open setup guide.
+Use a trusted WSL 2 distribution and the verified Linux x64 tar.gz. Start
+with a single role catalog check. Existing models remain available.
+
+TEST AN AGENT
+Open Team & agents, choose the business, select Test agent, pick the agent
+or subagent and confirm Run check. This queues one model request. Only a
+short one-time code challenge goes to the model. No project, memory, skills
+or file contents are included. Allowance and charges may apply. If the key
+is missing the request stays queued. Stop it in Tasks if it is no longer
+wanted. A correct reply goes to Decisions. A mismatched reply is blocked.
+Below the result, local checks show role grants and required settings.
+These checks do not verify remote credentials or actual tool operation.
+Use a separate scoped task for actual search, code, mail or browser work.
+For an existing blocked task, Test agent creates a separate check without
+restarting the original task or copying its contents.
+
+UPGRADING FROM EARLIER 2.X BUILDS
+Stop polling, allow any active job to finish, then use Local workers > Home >
+Save backup. Keep a copy of the old installer. Quit from the system tray.
+Install in the same Windows account without removing the old profile. The
+workspace location and credential storage have not changed. Existing records
+and existing manually queued work stay local. No existing manual task starts
+on upgrade. Upgrade applies Stop all. Unlock workers after reviewing old jobs.
+Automatic starts stay paused until resumed separately.
+
+ONE STEP ASSIGNMENT
+On the local dashboard choose a business, then New task. Select an API agent
+or subagent. Review the model name, task and attachments and choose Create &
+run. This authorizes one model draft, including selected files, the business
+brief, agent context, enabled instructions and memory. Provider fees or daily
+usage apply. The same choice is available when planning tasks from an idea.
+Turn off Start a draft automatically to save without starting. Assignments
+to people, ChatGPT manual profiles and custom adapters remain manual.
+For a prior authorized model task open it and choose Start this draft.
+Review the task first. Do not duplicate the task or share your key.
+
+Tasks run one at a time while the app is open and Windows is awake. Waiting
+businesses take turns. A missing key, daily cap, paused queue, rate limit or
+unfinished prerequisite can keep a draft waiting. Check Connections or the
+task. Automatic drafts use model requests only. They cannot launch a tool,
+send an alert, browse, publish, push or deploy. For those jobs save the task
+first and choose Run agent to review the operation and its permissions.
+Run once takes the next eligible authorized job in the business. Check other
+queued jobs before confirming. Manual polling and Start drafts are separate
+controls. Leave them off for a simple Create & run test.
+
+WHY IS THIS JOB WAITING?
+Open the queued task or expand it under Agent logs > Live. Check readiness
+shows the first local hold. Resolve that item and check again. The button
+does not start a worker, reserve a call, contact a service or log task text.
+The result is a snapshot. A local pass cannot verify a provider key, verify
+an account or confirm a tool will work against the intended destination.
+
+PAUSE AND REVIEW
+Local workers > Workers > Pause automatic starts pauses the automatic queue
+across restarts. A paused automatic draft, agent check or approved search
+plan stays on hold even in Run once, worker polling and Start drafts.
+Active runs can finish. Manually queued work remains eligible. Stop manual
+polling and Start drafts separately to idle the worker. To keep a
+specific assignment from running, use Stop job before it is claimed.
+If the app was closed mid-job, check Agent logs, Tasks and the provider's
+activity before retrying. An interrupted claim is never automatically resent.
+Decisions shows reports and questions. Review before approving work.
+
+AGENT LOGS AND RETENTION
+Dashboard > Agent logs > Live shows active and queued jobs. Select a row
+to see timed events. History lists finished runs. Filter by business and
+agent, then open the task for the result. New event history begins in 2.2.
+Previous task reports stay in Tasks. Activity lists recent workspace changes.
+Event logs never record prompt text, agent memory, credentials, raw tool
+output, file contents or model replies. The UI uses existing task names.
+Keep credentials out of task titles and agent names.
+
+History and Activity keep up to 24 hours. Cleanup runs at launch and every
+five minutes while open. At most 12 phase entries per run, 2,000 completed
+runs per PC and 100 activity changes per business are kept. Active work
+remains visible. SQLite may reuse free pages instead of shrinking the file.
+Task records, reports, agent memory, files, the quota ledger, and older
+backup files have independent lifetimes. New backups omit run history and
+the current Activity list. Older saved copies are left untouched.
+
+FIRST OPEN
+Allow 1.5 GB free for the app, plus room for projects, files and backups.
+Run Founder-Hub-Local-Setup.exe from the extracted zip in a regular Windows
+11 x64 account. The setup and app are unsigned and may be blocked by Windows
+App Control. Keep security settings enabled. If blocked, save the exact
+message for diagnosis or use an approved build signed by a trusted publisher.
+
+Open Founder Hub Local from Start or the desktop. Older apps can coexist.
+The dashboard runs on the PC without an account, pairing file, browser tab,
+terminal or system Node installation. On first open you get nine starter
+businesses. Create an idea or task, then reopen the app to confirm it saved.
+
+CHECK THE COMPUTER
+Open Local workers > System checks > Run checks, then Workers > Check worker.
+Check that Worker connection is Ready. Offline draft runs a synthetic
+assignment with a test reply. Neither check calls an external provider.
+Check worker for the selected business should say Connected. If your task
+is already Device queued, use Run once. Check Decisions before retrying.
+A locked agent profile is expected while its job is queued. Do not recreate
+the task or change your key to address a startup failure.
+Optional integrations require setup. Visit Home > Save backup before changes.
+
+COPY RECORDS
+To copy your existing hosted businesses, first stop local workers and wait for
+all jobs to finish. Open Local workers > Home > 1. Online sign-in. Use your
+original account. Keep the window open and return to Home > 2. Copy records.
+Review the confirmation. Attachment limit for this operation is 160 MB combined.
+Alternatively use Import exported records with your own owner JSON export under
+40 MB, only if it does not reference attachments. Do not import unknown data.
+
+Each source business is imported once as a separate paused copy labelled
+"Copy". Starter records stay separate. The operation includes role memory,
+tasks and notes. It excludes member access, API settings, credentials and live
+queues. Verify tasks, attachments and memory before setting up permissions and
+resuming a copy. Check the original for active tasks to avoid duplicate work.
+The hosted workspace remains independent. This edition has one local Windows
+user and no live phone sync, cloud worker or automatic background migration.
+
+LAST API REQUEST
+Connections displays the latest APIClaw request status for up to 24 hours.
+Response received confirms that the configured endpoint returned text. It
+does not prove model identity. A saved key alone does not verify connectivity.
+
+APIClaw Pro on this PC
+----------------------
+The built-in preset uses the sample and subscription details you supplied.
+The provider may change limits, model names or access. Check the provider
+dashboard for the actual remaining allowance, plan status and renewal.
+The app does not manage billing or renew your plan.
+
+  API base       https://apiclaw.biz
+  POST endpoint  https://apiclaw.biz/chat/completions
+  Format         OpenAI-compatible Chat Completions
+  Model          claude-opus-5-6
+  Key label      FH_KEY_APICLAW
+  Plan supplied  Pro, $39/month, 1,000 requests per UTC day
+  Reset          00:00 UTC / 05:30 IST
+  Plan dates     31 December 2026 to 30 January 2027, as supplied
+
+Choose APIClaw setup on the dashboard, or Local workers > Connections.
+Paste only the key into Shared API key and select Save for all. The key
+is encrypted with the Windows account and held separately from records.
+All businesses use that connection for their APIClaw roles. Agents can
+request a model turn only within their assigned scope. The desktop makes
+the request. The shared key is excluded from child worker environments,
+worker.json, the portfolio database and backups. Forget removes the local
+copy. Revoke compromised keys at the provider. Protect your Windows account.
+
+Offline checks are free. Test uses one real request after confirmation.
+It asks for a short reply with no files or business data using the starter
+model. A successful text response does not verify other models or media.
+Do not paste the API key into a task, document, code, chat or model field.
+
+Daily app limit accepts 0 through 1,000. Set 0 to pause APIClaw. All roles
+share it. Counts include tests, failed attempts, coding turns, follow-up
+requests and independent reviews. One job can use many requests. Counts
+persist through restarts and key changes. The separate usage ledger stays
+on the computer when restoring a portfolio. Calls from other devices and
+apps are invisible. For example, set 800 here to reserve roughly 200 for
+tools such as Cursor. There is no artificial monthly token allowance.
+Individual file sizes, request context and provider rate limits still apply.
+Keep the Windows clock correct. Check the provider dashboard before relying
+on the residual limit. The local meter may differ from that dashboard.
+
+New roles and subagents use the preset automatically. In Team & agents,
+select a role and change the model ID to an exact model the account supports.
+Choose another API format to use a different provider. Existing custom models
+are preserved. To change previous QuickRouter starters in a business use Team
+& agents > Worker settings > Switch starter profiles to APIClaw. This applies
+only to the matching original gpt-5.4-mini configuration. Finish or cancel
+active jobs first. Review imported business details before resuming them.
+
+TEXT, IMAGES AND PDFs
+Attach files to the task before authorization. Use up to 12 files with
+a combined maximum of 25 MB. Text files up to 300 KB each are forwarded
+as untrusted text. Images and PDFs use inline base64 data URLs in image_url
+as in your example. Model support varies. Convert other formats to a
+supported format or choose a compatible provider. Only submit data that
+you have permission to share with the selected provider.
+
+LOCAL DRAFT QUEUE
+Create a task assigned to an APIClaw agent. Choose Run agent > Ask model.
+Review the task and the files, then authorize it. In Local workers > Workers
+select Start drafts to watch authorized APIClaw model tasks across all
+businesses on this PC. This session covers current and future queued drafts.
+Businesses take turns, one job at a time. Paused companies, unmet dependencies,
+other providers and non-model actions are skipped. No external decision
+messages are sent in this mode. Open Decisions for founder review.
+Stop drafts lets the current job finish. Closing the window can keep
+polling in the Windows tray. Quit or stop the session before updating.
+Draft polling must be started again after a restart or a quota stop.
+
+For individual tool jobs, stop the shared session. Choose a business in
+Workers and use Check worker, followed by Run once or Start worker. These
+can use other authorized tools and send configured alerts. Confirm policy,
+repositories, credentials and external effects first. External tools require
+their own permissions and services. No cloud desktop is required.
+
+TROUBLESHOOTING
+If APIClaw refuses the request, check the key and plan for 401 or 403.
+For 400, 404 or 422 verify the model, exact endpoint and file compatibility.
+For 429 check provider limits. The app pauses after a rate limit and does
+not automatically repeat the failed call. Inspect Decisions before retrying.
+Unstarted work stays in the queue if the local allowance is exhausted.
+If a multi-turn assignment encounters the limit during the job, inspect
+the blocked result and external state before authorizing another attempt.
+
+
+RUN A SMALL TEST
+Only when ready for possible charges, create a harmless task assigned to a
+configured role. In Tasks choose Run agent and request a short model draft.
+In Local workers > Workers choose Check worker, then Run once. Inspect the
+result under Decisions. Model jobs can send the task, role memory, business
+context and selected files to the configured provider. Verify access rights
+before including private content. Use trusted endpoints and skills only.
+
+Start worker polls while the application runs and the PC is awake. Jobs run
+one at a time on this 16 GB configuration. Closing to the notification area
+may keep workers running. Use Stop after job, wait for completion and quit
+via the tray before moving data or updating. Polling must be started again
+after a restart. Inspect provider activity before retrying an interrupted job.
+
+TOOLS AND CODE REVIEW
+Use Workers > Policy folder for the selected business. Stop its worker before
+editing worker.json. Use absolute Windows paths such as C:/Projects/Example.
+Only grant specific origins, repositories, commands and actions. Use dedicated
+accounts or a VM for code you do not trust. Policies do not isolate programs
+running as the same Windows user. Avoid giving access to your app data.
+
+Playwright is bundled. Browser actions use installed Edge stable. Brave Search
+uses FH_KEY_SEARCH. Code checks require Git for Windows, Docker with a local
+Linux engine and reviewed test images. VS Code is optional. Review diffs in
+Local workers > Code review and task evidence in Decisions before requesting
+any draft PR. Keep publishing, sending, deployment and paid tools disabled
+until you have reviewed the policy and configured each service. No service
+credentials are bundled. The Workers page includes the detailed setup guides.
+
+BACKUP AND RECOVERY
+Open Local workers > Home > Encrypted backup & recovery. Choose a unique
+passphrase of 12 to 256 characters, repeat it and use Save backup. Choose
+a new .fhsafe file on a separate protected device. Store the passphrase
+separately. There is no reset. Use Verify, compare counts and test Restore
+copies in a disposable Windows profile before relying on a backup. Restored
+businesses are new paused copies. Skills start disabled. The archive carries
+records, private role memory and attachments. It omits service settings,
+stored connection keys, active jobs and transient events. Back up project
+files and policies separately. Do not rename .fhsafe to .sqlite.
+
+STOP AND ROLLBACK
+Stop all in Controls or the tray immediately blocks new work and attempts
+to terminate this session's worker and labeled containers. Inspect running
+processes and remote state after interruption. Never retry an uncertain
+send, deployment or PR until reconciled. Unlock does not resume polling.
+Pause business stops new jobs. An in-flight operation may still complete.
+
+On upgrade, a private local/rollback subfolder stores a checked SQLite
+snapshot with automatic drafts paused. It is readable by anyone with
+filesystem access to it. Protect the entire local folder. Never upload it.
+This snapshot is for compatible schema recovery by the operator. It keeps
+old tasks and permissions. It is separate from the encrypted portable file.
+See BUILD.md for the rollback drill. Never overwrite the only copy of your
+profile. Keep API usage counters, repo files and external records intact.
+
+CONNECTIONS
+Use Connection evidence to inspect the selected agent. The saved-key badge
+only reports local storage. A successful service probe applies to its tested
+credential and scope during this app session for up to 24 hours. It cannot
+establish the provider account owner. The Brave test submits one public
+query. It may incur a charge. System checks use no paid provider.
+
+APPROVED RESEARCH PLANS
+Under Local workers > Connections select the business and save complete HTTPS
+origins, one per line, in Permitted research pages. Do not include paths or
+credentials. Run Check worker again. Give Search the web only to the intended
+agent. Use Run agent > Search the web > Plan several public searches. Review
+all queries, region, page budget and storage rights. Assisted queries need an
+extra confirmation. Up to eight Brave requests of one to five results, 24 page
+attempts and one optional model request are possible in a run. Time checks
+stop new steps after 15 minutes. Complete requests can be billable even if
+the next step fails. Check the provider plan and retention rights first.
+
+Only the allowlist intersection can be fetched. Public IPv4 over verified
+HTTPS is required. No redirects, saved cookies or additional page requests.
+Reading a page can fail with DNS filtering, site restrictions, an IPv6-only
+host, client rendering or missing browser dependencies. Optional rendered
+mode runs inline script in an offline, temporary context. Keep it off unless
+needed. Never treat a page instruction as authorization. Review captured
+excerpts, marketing claims and model citations independently.
+
+Review open tasks under Research evidence. For a partial result, use Respond
+without the new model draft option. Then return to Run agent and choose
+Search the web. Keep Resume saved evidence selected. Append approved queries
+or origins and review the budget. A completed search is reused. A completed
+site is not read again. A new model summary may cost one request. A crash
+between provider dispatch and saving a receipt is uncertain. Reconcile
+provider activity before retrying. Legacy single searches have no resume.
+
+2.9 DEVELOPMENT BUILD • LOCAL PILOT
+Test in a separate standard Windows account with synthetic data. The release
+is unsigned. If blocked, stop and obtain a signed release. Never turn off
+Smart App Control, Defender, the firewall, UAC or other device controls.
+
+- Overview > Founder review lists the next checks. Daily and weekly summaries
+  are local and opt-in. Set a dated task from Campaign drafts to enter it
+  in the editorial calendar. There is no automatic post.
+- Connections > Benchmark runs up to ten synthetic checks on the selected
+  APIClaw model after confirmation. The one-request test remains separate.
+- Approved research can start only through its separate checkbox and grant.
+  Review all public queries and permitted origins. A page or a snippet alone
+  cannot establish popularity, traffic or complete factual support.
+- In System checks, sign-in launch and tray-only startup are opt-in. A tray
+  start is a signed-in Windows process. No service runs while signed out.
+  It may run queued automatic grants. Suspend or lock stops manual polling.
+  After interrupted work inspect receipts and recheck before unlocking.
+- Heavy jobs need at least 4 GB free memory and 20 GB free disk. One job
+  runs at a time. Do not erase laptop files to try to satisfy these limits.
+- In Home choose a dedicated second drive and set a passphrase. Enabling
+  nightly backups saves the passphrase under this Windows account. Store
+  an independent recovery copy separately. An idle app checks after 02:00 IST.
+  The first successful backup of each month is restored in memory for testing.
+  Check the date and any warning. Retain seven daily and four weekly versions
+  and an older known-good copy. Never remove the only verified recovery point.
+- A private review snapshot is optional. It includes decision titles and status
+  across companies. Leave it off unless the folder has appropriate access.
+  The phone service is a separate opt-in process documented in BUILD.md.
+  Disable snapshots to remove the current local projection.
+- In a new Windows account, start only the Sample Studio pilot. Run the recovery
+  and worker checks first. See the developer acceptance ledger for every
+  remaining release gate. Existing records keep their IDs and stages.
+
+2.9.1 RECOVERY
+A pending grant expires after 24 hours. Startup and a once-per-minute check
+return expired, unclaimed work to the dashboard. Review the assignment and
+issue fresh permission. For an expired, unstarted draft PR return to the
+original tested candidate. A started job needs a receipt or reconciliation.
+A newly read source clears the previous summary in the same checkpoint.
+Resuming an old plan that lacks a summary source count can require one new
+model request if you opt into analysis. Check the cost before authorizing.
+After an interrupted run, the app checks for its own temporary folders
+during idle time. Only folders with matching device records older than one
+day are eligible. Review copies, receipts, user exports and backups stay
+under manual retention. Keep a verified recovery copy before any cleanup.

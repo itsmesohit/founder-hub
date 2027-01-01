@@ -1,0 +1,118 @@
+FOUNDER HUB LOCAL 2.10.1  |  OPENHUMAN CORE
+===========================================
+This integration is optional. The Hub remains your task and approval system.
+Your APIClaw, Brave, code review, browser and Windows settings stay in place.
+Start with the catalog on one role. Leave paid delegation off.
+
+1. Prepare a separate test account on the Lenovo
+Keep Windows security on. Save a Hub backup, stop workers, quit the prior
+app and test this unsigned development build with synthetic data first.
+Check Windows version, local runtime, worker connection and offline draft
+under Local workers > System checks. Review old jobs before unlocking.
+No customer records, real accounts or personal files for this first run.
+
+2. Choose a local runtime
+Recommended test route for Windows 11 x64 is a trusted WSL 2 distribution
+such as Ubuntu with /usr/bin/python3, a standard non-root default user,
+and space for about 1 GB of temporary and installed files plus your WSL
+installation. Check the distribution name in PowerShell with wsl.exe -l -v.
+Windows setup information https://learn.microsoft.com/windows/wsl/install
+The Hub does not enable WSL, install a distro, change Windows protections
+or install a cloud desktop. The WSL account can still have access to host
+files and the internet. Use a dedicated, restricted account and review the
+runtime before trusting it. Folder separation is not an OS sandbox.
+
+Obtain the official Linux x64 Core archive separately and leave it compressed.
+https://github.com/tinyhumansai/openhuman/releases/tag/v0.64.15
+https://github.com/tinyhumansai/openhuman/releases/download/v0.64.15/openhuman-core-0.64.15-x86_64-unknown-linux-gnu.tar.gz
+Expected size 156391904 bytes. SHA-256
+f86ae0157b4ed28767c580c443e04027b62fe14e6f3260786f44cd265a242587
+The OpenHuman desktop MSI is a separate application. No OpenHuman binary,
+provider secret, license entitlement or specialist text ships in this ZIP.
+
+3. Connect the runtime
+Local workers > Connections > select business > OpenHuman Core > Register
+or change Core. Optionally check Register for all current businesses with
+delegation off. Enter the WSL distribution name exactly and select Choose
+verified Linux archive. Select the tar.gz and check the account and businesses
+in the native confirmation. Installation verifies the archive twice and
+installs the CLI plus bundled modules in ~/.founder-hub-core/0.64.15 in WSL.
+The launcher verifies the installed tree before use. Mismatches stop a job.
+No automatic downloads. An incomplete install needs inspection in WSL.
+Alternative for operators with a separately reviewed compatible native
+openhuman-core.exe only. Enter an independently verified SHA-256, then use
+Choose Core and verify. Only the native executable is pinned in this mode.
+Review companion files yourself. Never rename a desktop installer as Core.
+
+4. Grant each role separately
+Team & agents > agent or subagent > Device permissions > OpenHuman specialists.
+Save and run Check worker. Register new businesses separately after creation.
+Registration does not turn on any role, change a model or resume polling.
+Use one new attachment-free task, Run agent > OpenHuman specialists >
+List specialists and fingerprints. Read the confirmation, queue it, then
+Local workers > Workers > select business > Check worker > Run once.
+Check Agent logs for progress and Decisions for the result. A healthy
+worker alone does not prove that Core, a provider or web search works.
+
+5. Try a specialist guide before delegation
+On a new task use Read a specialist guide with an ID in that role's catalog,
+for example planner. Review all text as untrusted input. Only after review,
+mark the task Done and open that same role's Skills > OpenHuman specialist
+skills. Import it disabled. Inspect any license and data sharing terms.
+Choose allowed work (model, research, code, review or computer), save,
+reopen and enable only after review. Edits disable it until reviewed again.
+An enabled guide becomes instructions to the assigned model for the chosen
+job types, and can therefore go to that model provider. It cannot grant
+access. It never enables sending, publishing, deployment or auto-approval.
+Disabling Core does not remove imported skills. Disable these separately.
+
+6. Optional public research
+Run a trusted SearXNG instance with JSON responses at http://127.0.0.1:8080
+in the SAME WSL distribution, or locally on Windows for native Core.
+This service must be configured separately. It can query public engines.
+Enable Web search and OpenHuman specialists for the role. In Search the web
+or Write and test code, select OpenHuman · local SearXNG. Enter a public
+query and select up to five results. Use ALL for multi-query plans.
+Code work also requires its own repository, model and code permissions.
+Only search terms and result limit go to the Core search tool. No automatic
+switch to Brave. Page reads use the Hub's existing origin rules. Snippets
+remain labeled. A model summary is a separate provider request. Resume with
+the same engine. The Brave key test only tests Brave.
+First check with one public query and analysis off. Verify URLs, labels,
+limits, denial after revocation and expected cost before wider rollout.
+
+7. Optional manual specialist draft
+Use a separate test provider configured in Core's individual role profile.
+No Hub keys are copied into Core. Core may have independent usage costs.
+Register that ONE business again with Allow manual specialist requests.
+Review the exact specialist definition, purpose, provider and permissions.
+Only read_only definitions with an empty named tool list and zero child
+agents qualify. Most built-in specialists are guide-only. If no suitable
+specialist qualifies, use a reviewed guide with your usual Hub model.
+Request a specialist draft requires its exact ID, the displayed fingerprint,
+the complete approved prompt and confirmation. No task brief, private
+memory or attachment is automatically forwarded. Never paste secrets.
+The Hub reserves one delegation attempt. This is not a billing cap on any
+provider's internal calls. A changed definition fails before dispatch.
+Review the reply in Decisions. No auto retry. For a timeout stop and inspect
+provider activity before any new attempt. Local-only roles cannot delegate
+to a Core provider or use this external search route.
+
+8. Ownership and recovery
+The WSL profile is ~/.founder-hub-core/profiles/<role-key>/.openhuman.
+The role key is the first 32 hex digits of SHA-256 of UTF-8 JSON.stringify
+on [business ID,exact role name]. Each role has its own config.toml and
+workspace. Native profiles are under the business policy folder in
+.founder-<business ID>/openhuman/<role-key>/.openhuman. Protect these folders.
+New profiles request disabled usage analytics, sharing, conversation recall,
+scheduling and module downloads. Core can still use network services,
+including its own error reporting. Review its generated settings and network
+access first. The Hub leaves existing config.toml unchanged.
+Core profiles are outside the portable Hub backup. Back them up separately if needed.
+Use Stop all before changes. Cancel obsolete jobs. Disconnect per business
+under Connections and revoke permissions in Team & agents. Review or retire
+the Core profiles separately. Check running processes in WSL and check the
+provider before retrying interrupted external work. Disconnection preserves
+data. Event logs and work evidence have separate lifetimes. Check Core's
+own retention settings separately. Follow WINDOWS-PILOT.md for acceptance.
+

@@ -1,0 +1,465 @@
+{
+  "version": 1,
+  "product": "Founder Hub Local",
+  "users": "One founder operating multiple businesses on a private Windows account.",
+  "areas": [
+    {
+      "id": "portfolio",
+      "goal": "Open the offline dashboard. Find a business and manage tasks, ideas, plans, evidence and founder decisions.",
+      "entry": "src/app/workspace.tsx",
+      "files": [
+        "src/index.tsx",
+        "src/app/globals.css",
+        "src/lib/seed.ts",
+        "src/lib/ventures.json",
+        "src/lib/model.ts",
+        "src/lib/work.ts",
+        "src/app/api/hub/route.ts",
+        "app/portfolio.html",
+        "app/portfolio-preload.cjs",
+        "src/app/operations.tsx",
+        "buildtools/pilots.mjs"
+      ],
+      "tests": [
+        "tests/local.cjs",
+        "ui-test.cjs"
+      ],
+      "guide": "AGENTS.md",
+      "checks": [
+        "node --test tests/local.cjs",
+        "bash check-ui.sh"
+      ],
+      "risk": "A stale edit could replace a newer decision.",
+      "rollback": "Reload the latest revision and check the task history before resubmitting."
+    },
+    {
+      "id": "apiclaw",
+      "goal": "Connect the APIClaw Pro account, set a shared UTC quota and handle text, images and PDF requests for any agent. Test agent verifies one reply and lists local permissions without sharing business context.",
+      "entry": "app/apiclaw.cjs",
+      "files": [
+        "app/main.cjs",
+        "app/core.cjs",
+        "app/preload.cjs",
+        "app/ui.js",
+        "src/lib/agents.ts",
+        "src/lib/work.ts",
+        "src/app/agents.tsx",
+        "src/app/api/worker/route.ts",
+        "worker/worker.mjs",
+        "src/lib/model.ts",
+        "src/local.ts",
+        "src/app/workspace.tsx"
+      ],
+      "tests": [
+        "tests/apiclaw.mjs",
+        "tests/local.cjs",
+        "ui-test.cjs",
+        "tests/desktop.mjs"
+      ],
+      "checks": [
+        "node --test tests/apiclaw.mjs tests/local.cjs tests/desktop.mjs",
+        "bash check-ui.sh"
+      ],
+      "guide": "worker/Windows-guide.txt",
+      "risk": "A misrouted key or duplicate request could leak private data or consume provider allowance.",
+      "rollback": "Set the local APIClaw limit to zero and inspect provider activity. Preserve the daily ledger during recovery."
+    },
+    {
+      "id": "local-database",
+      "goal": "Save files and attachments, audit business revisions, create SQLite backups and recover snapshots.",
+      "entry": "src/local.ts",
+      "files": [
+        "src/lib/bindings.ts",
+        "src/lib/store.ts",
+        "src/lib/attachments.ts",
+        "src/app/api/attachment/route.ts",
+        "src/app/api/admin/route.ts",
+        "src/recovery.ts"
+      ],
+      "tests": [
+        "tests/local.cjs",
+        "ui-test.cjs",
+        "tests/recovery.mjs"
+      ],
+      "guide": "worker/Windows-guide.txt",
+      "checks": [
+        "node --test tests/local.cjs",
+        "bash check-ui.sh"
+      ],
+      "risk": "A partial write could separate attachment metadata from the file.",
+      "rollback": "Keep the complete original database and restore a verified backup while the app is closed."
+    },
+    {
+      "id": "import-records",
+      "goal": "Copy an online business or import a JSON export into a separate paused business.",
+      "entry": "src/transfer.ts",
+      "files": [
+        "app/host.cjs",
+        "src/lib/agents.ts"
+      ],
+      "tests": [
+        "tests/local.cjs",
+        "ui-test.cjs"
+      ],
+      "guide": "worker/Windows-guide.txt",
+      "checks": [
+        "node --test tests/local.cjs",
+        "bash check-ui.sh"
+      ],
+      "risk": "Imported tasks or grants could start unintended work.",
+      "rollback": "Leave the copy paused and check the original business and source files."
+    },
+    {
+      "id": "worker-queue",
+      "goal": "Run a scoped worker, check readiness, diagnose queued tasks in Agent logs, pause automatic starts across Run once and Start drafts, keep provider keys separate and stop polling.",
+      "entry": "app/main.cjs",
+      "files": [
+        "app/core.cjs",
+        "app/host.cjs",
+        "app/preload.cjs",
+        "src/app/runlog.tsx",
+        "src/lib/runlog.ts",
+        "worker/desktop-child.mjs",
+        "src/app/api/worker/route.ts",
+        "app/safety.cjs",
+        "src/lib/grants.ts",
+        "app/policy-version.cjs",
+        "src/lib/file-check.ts",
+        "app/continuity.cjs",
+        "app/portfolio-preload.cjs",
+        "src/local.ts",
+        "src/index.tsx",
+        "src/app/workspace.tsx",
+        "src/lib/agents.ts",
+        "src/lib/attachments.ts",
+        "app/capacity.cjs",
+        "tests/crash-driver.cjs"
+      ],
+      "tests": [
+        "tests/desktop.mjs",
+        "tests/local.cjs",
+        "ui-test.cjs",
+        "tests/safety.mjs",
+        "tests/grants.mjs",
+        "tests/crash-test.mjs",
+        "tests/autonomy.mjs"
+      ],
+      "guide": "AGENTS.md",
+      "checks": [
+        "node --test tests/desktop.mjs tests/local.cjs",
+        "bash check-ui.sh"
+      ],
+      "risk": "A worker could fail to connect, claim a second job or cross business boundaries. Reproduce launch failures with the release RunAsNode fuse disabled.",
+      "rollback": "Pause work and inspect receipts and the specific profile before enabling it again."
+    },
+    {
+      "id": "local-controls",
+      "goal": "Open Windows setup, diagnostics, policy folders, Connections, the worker selector or a code diff.",
+      "entry": "app/ui.js",
+      "files": [
+        "app/index.html",
+        "app/style.css",
+        "app/icons.js",
+        "app/host.cjs",
+        "app/package.json",
+        "app/evidence.cjs",
+        "app/continuity.cjs",
+        "app/model-lab.cjs"
+      ],
+      "tests": [
+        "tests/desktop.mjs",
+        "ui-test.cjs",
+        "tests/evidence.mjs",
+        "tests/operations.mjs"
+      ],
+      "guide": "worker/Windows-guide.txt",
+      "checks": [
+        "node --test tests/desktop.mjs",
+        "bash check-ui.sh"
+      ],
+      "risk": "A renderer must never receive a raw connection secret.",
+      "rollback": "Close the controls and restore the last verified application build."
+    },
+    {
+      "id": "agent-skills",
+      "goal": "Define roles, parent agents, memory, instructions, reusable skills and reporting permissions.",
+      "entry": "src/lib/agents.ts",
+      "files": [
+        "src/app/agents.tsx",
+        "src/lib/ecc.json",
+        "src/lib/maintenance.ts",
+        "src/lib/maintenance.json",
+        "worker/maintenance.json",
+        "src/app/role-memory.tsx",
+        "src/lib/role-memory.ts"
+      ],
+      "tests": [
+        "tests/local.cjs",
+        "tests/device.mjs",
+        "tests/memory.mjs"
+      ],
+      "guide": "AGENTS.md",
+      "checks": [
+        "node --test tests/local.cjs tests/device.mjs"
+      ],
+      "risk": "Private memory can enter a model request.",
+      "rollback": "Pause the role, remove untrusted instructions and review the provider and queued tasks."
+    },
+    {
+      "id": "model-actions",
+      "goal": "Execute permitted provider calls, browser actions, file analysis, Gmail, decision alerts or allowed workflows.",
+      "entry": "worker/worker.mjs",
+      "files": [
+        "worker/self-check.mjs",
+        "worker/deploy-ecs.yml",
+        "worker/worker-guide.txt"
+      ],
+      "tests": [
+        "tests/device.mjs",
+        "tests/local.cjs"
+      ],
+      "guide": "worker/worker-guide.txt",
+      "checks": [
+        "node --test tests/device.mjs tests/local.cjs"
+      ],
+      "risk": "External actions may be billed or sent before a local timeout.",
+      "rollback": "Suspend polling and verify the external record before authorizing a retry."
+    },
+    {
+      "id": "search-and-code",
+      "goal": "Search allowed sites, read sources, create a separate code checkout, run tests and request independent review.",
+      "entry": "worker/engineering.mjs",
+      "files": [
+        "worker/research.mjs",
+        "worker/blood.mjs",
+        "worker/Dockerfile.blood",
+        "worker/Dockerfile.checks",
+        "worker/check-engineering.mjs",
+        "src/lib/research.ts",
+        "worker/report.mjs",
+        "worker/public-page.mjs",
+        "worker/plan.mjs",
+        "buildtools/search-benchmark.mjs",
+        "buildtools/reader-trial.mjs",
+        "buildtools/sample-studio.mjs"
+      ],
+      "tests": [
+        "tests/engineering.mjs",
+        "tests/integrations.mjs",
+        "tests/research.mjs",
+        "tests/search-benchmark.mjs"
+      ],
+      "guide": "worker/engineering-guide.txt",
+      "checks": [
+        "node --test tests/engineering.mjs tests/integrations.mjs"
+      ],
+      "risk": "An untrusted repository or webpage could try to expand the assignment.",
+      "rollback": "Keep the local candidate isolated and request a fresh review against a clean base."
+    },
+    {
+      "id": "review-and-pull-request",
+      "goal": "Review staged changes locally in the app or VS Code. Retest a specific commit before a GitHub draft PR.",
+      "entry": "worker/review.mjs",
+      "files": [
+        "worker/engineering.mjs",
+        "app/ui.js",
+        "worker/deploy-production.yml"
+      ],
+      "tests": [
+        "tests/engineering.mjs",
+        "tests/review-fixture.cjs",
+        "tests/rollout.mjs"
+      ],
+      "guide": "worker/engineering-guide.txt",
+      "checks": [
+        "node --test tests/engineering.mjs"
+      ],
+      "risk": "The candidate may have changed after review.",
+      "rollback": "Reject a changed hash and inspect GitHub state before any subsequent push."
+    },
+    {
+      "id": "desktop-tools",
+      "goal": "Operate a separate Linux desktop in Docker or restrict local computer routines. Build and verify the Windows x64 FounderOperator helper, FlaUI editor test and native signature guard.",
+      "entry": "worker/desktop.mjs",
+      "files": [
+        "worker/Dockerfile",
+        "worker/check-computer.mjs",
+        "worker/native.mjs",
+        "worker/guarded-browser.mjs",
+        "buildtools/windows/global.json",
+        "buildtools/windows/Dependencies.json",
+        "buildtools/windows/README.md",
+        "buildtools/windows/Source/FounderOperator.csproj",
+        "buildtools/windows/Source/Program.cs",
+        "buildtools/windows/Source/NativeTrust.cs",
+        "buildtools/windows/Source/packages.lock.json"
+      ],
+      "tests": [
+        "tests/device.mjs",
+        "tests/boundaries.mjs",
+        "buildtools/windows/Tests/Checks.cs",
+        "buildtools/windows/Tests/Checks.csproj",
+        "buildtools/windows/Tests/Compatibility.mjs"
+      ],
+      "guide": "worker/computer-guide.txt",
+      "checks": [
+        "node --test tests/device.mjs",
+        "node buildtools/windows/Tests/Compatibility.mjs . buildtools/windows/Signing-input"
+      ],
+      "risk": "A local program runs with account access.",
+      "rollback": "Disable the grant and inspect the local host before resuming."
+    },
+    {
+      "id": "integrations",
+      "goal": "Scope MCP tools, CodeGraph, SpannerCG and utility access for each business and role.",
+      "entry": "worker/integrations.mjs",
+      "files": [
+        "worker/graph.mjs",
+        "worker/spanner-plan.mjs",
+        "worker/check-integrations.mjs",
+        "worker/utilities.mjs",
+        "src/app/campaign.tsx",
+        "worker/effects.mjs",
+        "worker/contracts.mjs",
+        "worker/social.mjs",
+        "buildtools/review-social.mjs",
+        "buildtools/private-review.mjs"
+      ],
+      "tests": [
+        "tests/integrations.mjs",
+        "tests/channels.mjs",
+        "tests/portal.mjs"
+      ],
+      "guide": "worker/integrations-guide.txt",
+      "checks": [
+        "node --test tests/integrations.mjs"
+      ],
+      "risk": "A tool may access undocumented resources.",
+      "rollback": "Remove the affected tool grant and review service access."
+    },
+    {
+      "id": "toolbox",
+      "goal": "Use local QR, CSV, PDF, image and diff utilities or open the external Jellykit site after confirmation.",
+      "entry": "src/app/toolbox.tsx",
+      "files": [
+        "src/lib/toolbox.ts",
+        "app/host.cjs"
+      ],
+      "tests": [
+        "ui-test.cjs"
+      ],
+      "guide": "AGENTS.md",
+      "checks": [
+        "node --test tests/map.mjs",
+        "bash check-ui.sh"
+      ],
+      "risk": "A document could contain private information.",
+      "rollback": "Retain originals and discard faulty output."
+    },
+    {
+      "id": "maintenance",
+      "goal": "Find files from a symptom, load project maps, bootstrap guides or prepare external runner handoffs.",
+      "entry": "src/app/maintenance.tsx",
+      "files": [
+        "worker/maintain.mjs",
+        "app/kit/maintain.mjs",
+        "app/kit/founder-runner.mjs",
+        "src/public/kit/founder-runner.mjs",
+        "PROJECT.json"
+      ],
+      "tests": [
+        "tests/integrations.mjs"
+      ],
+      "guide": "worker/maintenance-guide.txt",
+      "checks": [
+        "node --test tests/map.mjs tests/integrations.mjs"
+      ],
+      "risk": "An outdated guide can direct agents to the wrong module.",
+      "rollback": "Restore the last valid map and recheck all paths."
+    },
+    {
+      "id": "windows-package",
+      "goal": "Compile the dashboard, package Electron and Node, build the Windows installer and verify extracted files.",
+      "entry": "setup.nsi",
+      "files": [
+        "buildtools/pack.mjs",
+        "src/build.mjs",
+        "verify.py",
+        "check-ui.sh",
+        "app/upgrade.cjs",
+        "buildtools/manifest.mjs",
+        "buildtools/locks.json",
+        "buildtools/Verify-Release.ps1"
+      ],
+      "tests": [
+        "ui-test.cjs"
+      ],
+      "guide": "BUILD.md",
+      "checks": [
+        "node --test tests/map.mjs",
+        "bash check-ui.sh",
+        "node --test tests/upgrade.mjs tests/openhuman.mjs"
+      ],
+      "risk": "An unsigned or incomplete release may fail to launch.",
+      "rollback": "Keep data separate and revert to a verified compatible installer."
+    },
+    {
+      "id": "openhuman",
+      "goal": "Connect a pinned local OpenHuman Core to any business and role. Diagnose MCP catalog, guide import, specialist drafts, SearXNG searches, code context and role isolation.",
+      "entry": "worker/openhuman.mjs",
+      "files": [
+        "worker/openhuman-wsl.py",
+        "worker/openhuman-defaults.toml",
+        "src/lib/model.ts",
+        "worker/worker.mjs",
+        "worker/research.mjs",
+        "worker/plan.mjs",
+        "app/main.cjs",
+        "app/ui.js",
+        "app/core.cjs",
+        "app/safety.cjs",
+        "app/preload.cjs",
+        "app/policy-version.cjs",
+        "app/evidence.cjs",
+        "src/app/agents.tsx",
+        "src/app/workspace.tsx",
+        "src/lib/work.ts",
+        "src/lib/agents.ts",
+        "src/lib/research.ts",
+        "src/lib/grants.ts",
+        "src/local.ts"
+      ],
+      "tests": [
+        "tests/openhuman.mjs",
+        "ui-test.cjs"
+      ],
+      "guide": "worker/openhuman-guide.txt",
+      "checks": [
+        "node --test tests/openhuman.mjs",
+        "bash check-ui.sh"
+      ],
+      "risk": "An unreviewed external Core could expose private data, incur fees or run tools outside the Hub. Isolate its account and verify exact bytes.",
+      "rollback": "Disconnect Core for that business, revoke role permissions and check provider activity before retrying. Disable imported skills separately."
+    },
+    {
+      "id": "managed-goals",
+      "entry": "src/lib/missions.ts",
+      "goal": "Operations and recurring goal assignments with manager, specialists, independent review, scoped research and business metrics.",
+      "files": [
+        "src/app/command-center.tsx",
+        "src/lib/insights.ts",
+        "src/local.ts",
+        "src/lib/work.ts"
+      ],
+      "tests": [
+        "tests/autonomy.mjs"
+      ],
+      "guide": "AGENTS.md",
+      "checks": [
+        "node --test tests/autonomy.mjs"
+      ],
+      "risk": "A stale approval or re-used task could run unintended work.",
+      "rollback": "Stop this goal, pause workers, inspect outcomes and authorize a fresh scope."
+    }
+  ]
+}

@@ -1,0 +1,3 @@
+const {contextBridge,ipcRenderer}=require('electron')
+contextBridge.exposeInMainWorld('founder',Object.fromEntries(['openHumanLink','openHumanWSL','openHumanRemove','modelLab','nightly','reviewFeed','state','setOrigins','toolStatus','searchTest','emergency','unlock','businessPause','pauseAuto','draftStart','draftStop','clawSave','clawLimit','clawTest','clawForget','hub','backup','verifyBackup','restoreBackup','importFile','online','copyOnline','saveKey','forget','folder','check','run','stop','reviews','diff','editor','diagnose','guide','shortcut'].map(op=>[op,p=>ipcRenderer.invoke('fh-command',op,p)])))
+ipcRenderer.on('show-controls',(_,data)=>window.dispatchEvent(new CustomEvent('show-controls',{detail:JSON.stringify(data)})))

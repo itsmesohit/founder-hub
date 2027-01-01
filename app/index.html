@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Founder Hub Local · Controls</title><link rel="stylesheet" href="style.css"><script defer src="icons.js"></script><script defer src="ui.js"></script></head>
+<body>
+<aside>
+<div class="brand"><img src="logo.png" alt="" width="38" height="38">Hub Local</div>
+<div class="label">WORKSPACE</div>
+<nav id="nav"></nav>
+<div class="grow"></div>
+<button data-guide="Windows-guide"><i data-i="book-open"></i>Setup guide</button>
+<button data-do="hub"><i data-i="external-link"></i>Local dashboard</button>
+<div class="device"><span class="box"><i data-i="laptop"></i></span><div><b>This computer</b><small id="device">Desktop</small></div></div>
+</aside>
+<main>
+<header><strong id="crumb">Overview</strong><div class="grow"></div><span class="mini" id="capacity"></span><span class="dot"></span><span class="mini" id="summary"></span><button class="bad" id="panic" data-do="emergency">Stop all</button></header>
+<section id="page"></section>
+</main>
+<div role="status" id="toast" hidden></div>
+</body></html>

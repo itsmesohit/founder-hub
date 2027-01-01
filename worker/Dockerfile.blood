@@ -1,0 +1,5 @@
+FROM node:24-bookworm-slim
+ENV BLOOD_BROWSER_NO_UPDATE_NOTIFIER=1 CI=true HOME=/tmp
+RUN npm install --global --ignore-scripts --no-fund --no-audit @context-dot-dev/blood-browser@0.1.14 && \
+    blood-browser markdown --no-js --html '<main>render-ok</main>' | grep -q render-ok
+USER 10001:10001

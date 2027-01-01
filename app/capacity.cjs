@@ -1,0 +1,75 @@
+'use strict'
+const os=require('node:os')
+const {isHeavy}=require('./continuity.cjs')
+const GB=1073741824
+// Estimates are scheduling reservations. The OS and container limits are still authoritative.
+let sample,load
+function pressure(){
+ const at=Date.now()
+ if(!sample||at-sample.at>=800){
+  const next=os.cpus().reduce((a,c)=>({at,idle:a.idle+c.times.idle,
+    total:a.total+Object.values(c.times).reduce((s,v)=>s+v,0)}),{at,idle:0,total:0})
+  if(sample&&next.total>sample.total)load=Math.min(100,Math.max(0,Math.round(100*(1-(next.idle-sample.idle)/(next.total-sample.total)))))
+  sample=next
+ }
+ return load
+}
+function measure(disk){
+ const constrained=process.constrainedMemory?.()||Infinity
+ return {ram:Math.min(os.totalmem(),constrained)/GB,free:Math.min(os.freemem(),process.availableMemory?.()??Infinity)/GB,
+ load:pressure(),disk,cores:os.availableParallelism?.()||os.cpus().length}
+}
+function weight(type){
+ if(type==='Ollama')return {ram:5,cpu:4,disk:6}
+ if(['code','computer','pull'].includes(type))return {ram:3,cpu:3,disk:5}
+ return isHeavy(type)?{ram:1.75,cpu:2,disk:1}:{ram:0.75,cpu:1,disk:0.1}
+}
+function request(c,run){
+ const role=c.agents.find(x=>x.name===run.agent)
+ const type=role?.format==='Ollama'&&(run.action==='model'||run.analyse)?'Ollama':run.action
+ const locks=[]
+ if(run.action==='code')locks.push('repo:'+String(c.repositories?.[run.params.project]?.path||c.business+'/'+run.params.project).toLowerCase())
+ if(run.params.engine==='openhuman')locks.push('core:'+c.business+'/'+run.agent)
+ if(run.params.artifact)locks.push('export:'+String(c.desktop?.exportFolder).toLowerCase())
+ if(type==='Ollama')locks.push('model:'+new URL(role.endpoint).origin)
+ return {business:c.business,id:run.id,type,locks}
+}
+class Pool {
+ constructor(sample){this.sample=sample;this.jobs=new Map()}
+ canStart(item,m=this.sample(),running=[...this.jobs.values()]){
+  if(running.some(j=>j.id===item.id||j.locks.some(l=>item.locks.includes(l))))return 'leased'
+  if(![m.free,m.ram,m.disk,m.cores].every(n=>Number.isFinite(n)&&n>0))return 'resources'
+  const heavy=isHeavy(item.type)
+  if(m.load>=(heavy?90:97))return 'resources'
+  if(m.free<(heavy?4:1.5)||m.disk<(heavy?20:1))return heavy?'heavy':'resources'
+  const reserved=running.reduce((sum,j)=>{
+   const w=weight(j.type);return {ram:sum.ram+w.ram,cpu:sum.cpu+w.cpu,disk:sum.disk+w.disk}
+  },{...weight(item.type)})
+  const reserve=Math.max(1.5,m.ram*.16)
+  if(reserved.cpu>Math.max(3,Math.floor(m.cores*.82))||reserved.ram>m.ram-reserve||
+    reserved.ram>m.free-.6||reserved.disk>m.disk-.5)return 'resources'
+  return ''
+ }
+ acquire(item){
+  const why=this.canStart(item)
+  if(why)return why
+  this.jobs.set(item.id,item)
+  return ''
+ }
+ release(id){this.jobs.delete(id)}
+ snapshot(){
+  const m=this.sample()
+  const extra=type=>{
+   const running=[...this.jobs.values()]
+   let n=0
+   for(;;){
+    const next={id:'sample-'+n,type,locks:[]}
+    if(this.canStart(next,m,running))return n
+    running.push(next);n++
+   }
+  }
+  return {running:this.jobs.size,load:m.load,cores:m.cores,free:Math.floor(m.free*10)/10,disk:m.disk,ram:Math.round(m.ram),light:extra('model'),browser:extra('research'),heavy:extra('code')}
+ }
+}
+module.exports={Pool,request,measure,weight}
+

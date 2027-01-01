@@ -1,0 +1,39 @@
+# Dedicated role. No provider credential is supplied by the Hub.
+[observability]
+analytics_enabled = false
+share_usage_data = false
+[observability.agent_tracing]
+enabled = false
+capture_content = false
+[hooks]
+enabled = false
+[scheduler]
+enabled = false
+[cron]
+enabled = false
+[task_sources]
+enabled = false
+auto_proactive = false
+[memory.conversations]
+enabled = false
+[memory.recall]
+enabled = false
+[gitbooks]
+enabled = false
+[mcp_client]
+enabled = false
+[modules]
+enabled = true
+allow_download = false
+[search]
+enabled = true
+schema_version = 3
+[search.providers.exa]
+enabled = false
+route = "managed"
+[search.providers.gemini]
+enabled = false
+route = "managed"
+[search.providers.searxng]
+enabled = true
+route = "direct"

@@ -1,0 +1,226 @@
+[
+  {
+    "id": "FlaUI.Core",
+    "version": "5.0.0",
+    "license": "LICENSE.txt",
+    "sha512": "2cfe598ad671458e3639b559060944eb1f4e0bbff0b1d45692a21b0b42fc62271d6f29bf1e240370a1f12aaf78acc75da246d4c35c520c5f695eb1221264f525",
+    "notices": [
+      "FlaUI.Core-LICENSE.txt"
+    ]
+  },
+  {
+    "id": "FlaUI.UIA3",
+    "version": "5.0.0",
+    "license": "LICENSE.txt",
+    "sha512": "d2da26c0e788c17760a81c434763ad8e73106acaeb16d30a1b2475566aef1a76730fa1d0469d920c19767de958033e0697053bf69bed4c57ac976eae0c6380bd",
+    "notices": [
+      "FlaUI.UIA3-LICENSE.txt"
+    ]
+  },
+  {
+    "id": "Interop.UIAutomationClient",
+    "version": "10.19041.0",
+    "license": "LICENSE.txt",
+    "sha512": "6e2e16b4f72980495bd4026236b8f57ba505a0cdf5182e3196b1af52fd770d26fc6d0dcc2728456c5f1c6d78ff33412ac7ce6d606bd2ab249098ea6c9ce47834",
+    "notices": [
+      "Interop.UIAutomationClient-LICENSE.txt"
+    ]
+  },
+  {
+    "id": "Microsoft.AspNetCore.App.Runtime.win-x64",
+    "version": "8.0.34",
+    "license": "MIT",
+    "sha512": "113e510317e04ee5c39d1cc2b6a43fd23ef02a8cfc045d55f3698d95623cad24cd139c00594bc2657b8048104c43caed5c865429a13eaabe03e60fffd534f420",
+    "notices": [
+      "Microsoft.AspNetCore.App.Runtime.win-x64-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "Microsoft.NET.ILLink.Tasks",
+    "version": "8.0.34",
+    "license": "MIT",
+    "sha512": "9489c7be236e60d061b6b7554a5daa84bfdf92bed679ba8e5b2df8e4a07fd13d8a040d3414329b2cbac18c55419c39a2a7ef62171d104b0a44ed0594d8b42b79",
+    "notices": [
+      "Microsoft.NET.ILLink.Tasks-LICENSE.TXT",
+      "Microsoft.NET.ILLink.Tasks-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "Microsoft.NETCore.App.Host.win-x64",
+    "version": "8.0.34",
+    "license": "MIT",
+    "sha512": "2cbdbc0641932657038b2a06986d615a59aad3beef380f3be1ae0b566c292d55c64f00d1ba3ad8d5d471e7dcba03212dbe0baff703b6b8b03da3d016c9f90104",
+    "notices": [
+      "Microsoft.NETCore.App.Host.win-x64-LICENSE.TXT",
+      "Microsoft.NETCore.App.Host.win-x64-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "Microsoft.NETCore.App.Runtime.win-x64",
+    "version": "8.0.34",
+    "license": "MIT",
+    "sha512": "d83eea50837d4c99e0e2361a3ae1e3d167abb117c31c21f8fe242ece29e029ef7670268d4645e8acc1bab4c590d09e4b1351007586f02409dc95a43ca5958c6c",
+    "notices": [
+      "Microsoft.NETCore.App.Runtime.win-x64-LICENSE.TXT",
+      "Microsoft.NETCore.App.Runtime.win-x64-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "Microsoft.NETCore.Platforms",
+    "version": "5.0.0",
+    "license": "MIT",
+    "sha512": "8493fe11648c7ecc20b6530490d30fd63744961345c0501a7a10b11046661da09b783ddceb8b3208ae52a72a8a94cafdce8dc1bd6073c32081e30d0e7407f174",
+    "notices": [
+      "Microsoft.NETCore.Platforms-LICENSE.TXT",
+      "Microsoft.NETCore.Platforms-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "Microsoft.Win32.Registry",
+    "version": "5.0.0",
+    "license": "MIT",
+    "sha512": "471e66567ce59cc86475aece7815d05261264ce114e0c1688ba2551dd51494901fa72dd7a8f74f8e8f0f3dba74af8595f177552f3c06abb4bfce76692197076e",
+    "notices": [
+      "Microsoft.Win32.Registry-LICENSE.TXT",
+      "Microsoft.Win32.Registry-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "Microsoft.Win32.SystemEvents",
+    "version": "8.0.0",
+    "license": "MIT",
+    "sha512": "25016c508653fbf463c52d8fc3d2773b7c211c2402c4ea7b4aa987fb29c851d3f80c5e7abbcace2d4d5e061ae290524e8029afbc49a37d7e5186fe06aa4609b2",
+    "notices": [
+      "Microsoft.Win32.SystemEvents-LICENSE.TXT",
+      "Microsoft.Win32.SystemEvents-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "Microsoft.WindowsDesktop.App.Ref",
+    "version": "8.0.34",
+    "license": "MIT",
+    "sha512": "5084826e136048a0a6e3d00b4f11b63fb5e6400079cfec1919bbaf054f439bcc6b8d2d59bf573a8c7054ad17210cf0bf5095d7b7518a4db1f50bbbc942ee7604",
+    "notices": [
+      "Microsoft.WindowsDesktop.App.Ref-LICENSE"
+    ]
+  },
+  {
+    "id": "Microsoft.WindowsDesktop.App.Runtime.win-x64",
+    "version": "8.0.34",
+    "license": "MIT",
+    "sha512": "5a380e600d09cc8a5452042c491717c2d9be4e6f84687ed4b83f7b2b141f175efaa97833162f1698d510c30ef6e709020cd243a075987ccb5bbe3d8379d977d8",
+    "notices": [
+      "Microsoft.WindowsDesktop.App.Runtime.win-x64-LICENSE"
+    ]
+  },
+  {
+    "id": "System.CodeDom",
+    "version": "8.0.0",
+    "license": "MIT",
+    "sha512": "b86322c231f30477fb09f67314b0e4a03fd0efb6b5e242a68b6870ab0da5d8cb2d8c5a9f05740f317f37dbfd8d471d2afd1864d400d4105c2b331761c75d7593",
+    "notices": [
+      "System.CodeDom-LICENSE.TXT",
+      "System.CodeDom-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "System.Configuration.ConfigurationManager",
+    "version": "8.0.1",
+    "license": "MIT",
+    "sha512": "d2ed18b9582a7799ac73fc893399f3c6c546df857b15735363710599d21b08dd249235ff699bece5216eaa01387ba61c86c673c32081513d502d68be31d3647c",
+    "notices": [
+      "System.Configuration.ConfigurationManager-LICENSE.TXT",
+      "System.Configuration.ConfigurationManager-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "System.Diagnostics.EventLog",
+    "version": "8.0.1",
+    "license": "MIT",
+    "sha512": "2c636b40ec9c85aada16e64e3cfc407e78ffdf3862c86c154c861a50cf547de7bc1cfc985fad32afd32dc465a80c4e1e0316c93834d700a9745b68ca856c36da",
+    "notices": [
+      "System.Diagnostics.EventLog-LICENSE.TXT",
+      "System.Diagnostics.EventLog-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "System.Diagnostics.PerformanceCounter",
+    "version": "8.0.1",
+    "license": "MIT",
+    "sha512": "762d0f3df24c5a7775c3c66116dcd6f23bdd64e6e46464c6cbfbc09ab4e5417a81771afd0deaf146588c97691b40f469bea2703a6dc15bf628ba590f0f5380d1",
+    "notices": [
+      "System.Diagnostics.PerformanceCounter-LICENSE.TXT",
+      "System.Diagnostics.PerformanceCounter-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "System.Drawing.Common",
+    "version": "8.0.10",
+    "license": "MIT",
+    "sha512": "c701b44cf7554d0adc99f55b3c2749062840453e9a977c962bc34aedc034a21273d0e5700d5ae27f466c468bf8023898cc067d7aef23e5804ee35e7494a39ad5",
+    "notices": [
+      "System.Drawing.Common-LICENSE.TXT",
+      "System.Drawing.Common-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "System.Management",
+    "version": "8.0.0",
+    "license": "MIT",
+    "sha512": "a0491f0b442496e4274e6c18da87c8e31f471f4af908b45fd000fb9b58e1760c49b4232b0df9f0ce9e569fea2de968f0b2cc54cf7c53d6e67b46156fb100e9df",
+    "notices": [
+      "System.Management-LICENSE.TXT",
+      "System.Management-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "System.Security.AccessControl",
+    "version": "5.0.0",
+    "license": "MIT",
+    "sha512": "ae6b03ad029d3eb6818a6c8bb56cf4904013fa535a67b8e621b783a029dd88aa2e471e002cbc7d720381ad8bc8c6b93111a08f6ce2d271af6d974bf4d02b6c81",
+    "notices": [
+      "System.Security.AccessControl-LICENSE.TXT",
+      "System.Security.AccessControl-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "System.Security.Cryptography.ProtectedData",
+    "version": "8.0.0",
+    "license": "MIT",
+    "sha512": "86f71767f211f8a5f163d942f52da2cf0e7f7c6628383251dabf64412bece6ffc75009c146e61864f26b1f3693d02783449cc89bc04725bd59af01d0e7d8f7b9",
+    "notices": [
+      "System.Security.Cryptography.ProtectedData-LICENSE.TXT",
+      "System.Security.Cryptography.ProtectedData-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "System.Security.Permissions",
+    "version": "8.0.0",
+    "license": "MIT",
+    "sha512": "73139ece3fb123b2fda2e5519e712fe34fab264e39b31435825b44443da18d7ca29344c3a5e404d751a3723c015d465243c59097828d0fafa82b377d21a34101",
+    "notices": [
+      "System.Security.Permissions-LICENSE.TXT",
+      "System.Security.Permissions-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "System.Security.Principal.Windows",
+    "version": "5.0.0",
+    "license": "MIT",
+    "sha512": "44a920aaaf22b2172d41319bb57ab2b8e1a4531d5f02192a6f53a81d875125195b60ba0b5a44a45981d137fd7b0f3a65b12959b5fd97afc0578cd84ef27467cd",
+    "notices": [
+      "System.Security.Principal.Windows-LICENSE.TXT",
+      "System.Security.Principal.Windows-THIRD-PARTY-NOTICES.TXT"
+    ]
+  },
+  {
+    "id": "System.Windows.Extensions",
+    "version": "8.0.0",
+    "license": "MIT",
+    "sha512": "55597cbf11786a9daf2ac670f645acd89294b311eb8b6bfcad0e252cfd9e8af0c7a178aa606ec0493e967ba65eb959088122122b06c44ad32df4758816f0efc7",
+    "notices": [
+      "System.Windows.Extensions-LICENSE.TXT",
+      "System.Windows.Extensions-THIRD-PARTY-NOTICES.TXT"
+    ]
+  }
+]
