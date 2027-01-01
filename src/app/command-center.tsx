@@ -2,7 +2,7 @@ import {dailyReport,documentation,findRelated,graph,feedbackSummary,observationT
 import React,{useState} from 'react'
 import {agents,canDraft,studio} from '@/lib/agents'
 import {sourceReview} from '@/lib/research'
-import {pulse} from '@/lib/insights'
+import {pulse,weeklyExperiment} from '@/lib/insights'
 import type {Business} from '@/lib/model'
 type Props={items:Business[],query:string,open:(c:Business,id:string)=>void,send:(c:Business,op:string,payload:any)=>Promise<void>}
 const when=(at:number)=>new Date(at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' IST'
@@ -12,7 +12,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
  const [goal,describe]=useState(''),[research,enable]=useState(false)
  const [message,say]=useState(''),[busy,wait]=useState(false)
  const [term,search]=useState(''),[raw,feedback]=useState('')
- const score=pulse(c)
+ const score=pulse(c),experiment=weeklyExperiment(c)
  const run=async(op:string,payload:any,ok:string)=>{
   if(busy)return false
   wait(true);say('')
@@ -64,7 +64,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     <button className="primary" disabled={busy||roles.length<3||manager===reviewer}>Start goal</button>
    </form>
   </details>
-  {goals.some(m=>m.typed)&&<details><summary>Checked research settings</summary>
+  {(s.checkedDisabled||goals.some(m=>m.typed))&&<details><summary>Checked research settings</summary>
     <p>Disabling checked research revokes active checked goals for {c.name}. Existing records remain available. Check any interrupted request before starting again.</p>
     <button className="secondary" disabled={busy} onClick={()=>run('checkedDispatch',{enabled:!!s.checkedDisabled},s.checkedDisabled?'Checked research enabled':'Checked goals revoked')}>{s.checkedDisabled?'Enable checked research':'Disable and stop checked goals'}</button>
   </details>}
@@ -101,14 +101,17 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     {s.inbox?.map(m=><section key={m.id}><strong>{m.channel} · {when(m.at)} · {m.status||'Received'}</strong><p>{m.text}</p>
      {m.task?<button className="text" onClick={()=>open(c,m.task!)}>Inspect support draft</button>:!m.status&&<form className="form" onSubmit={e=>{e.preventDefault();const f=new FormData(e.currentTarget);void run('supportDraft',{id:m.id,role:f.get('role'),authorize:f.has('allow')},'Support draft queued')}}>
      <select name="role">{roles.map(r=><option key={r}>{r}</option>)}</select><label><input type="checkbox" name="allow" required/> Authorize model draft</label><button className="secondary" disabled={busy}>Draft reply</button></form>}
-     {m.reply&&<p>{m.reply}</p>}</section>)}
+     {m.reply&&<p>{m.reply}{m.receipt&&<small> · Provider receipt {m.receipt}</small>}</p>}</section>)}
     </details>
    <details><summary>Feedback themes</summary><label>One comment per line. Local analysis only.<textarea rows={4} maxLength={50000} value={raw} onChange={e=>feedback(e.target.value)}/></label><p>{feedbackSummary(raw)}</p><small>Keyword counts can overlap. The original text stays in this view.</small></details>
    <details><summary>Business metrics · {s.metrics?.length||0} days</summary>
+   {experiment?<section><strong>Experiment draft · {experiment.owner}</strong>
+    <p>{experiment.proposal}</p><p>{experiment.start} to {experiment.end} · Baseline {experiment.baseline} · {experiment.expected}</p>
+    <small>{experiment.stop}</small></section>:<small>Experiment pending · Supply 14 complete days with traffic in both weeks for an active company.</small>}
    <p className="pre">{observationText(c)||"Connect Google reporting from Local workers to add measured totals."}</p>
    <form className="form" onSubmit={async e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f);if(await run('metrics',{csv:d.get('csv'),replace:d.has('replace')},'Metrics saved'))f.reset()}}>
     <label>Paste daily CSV rows<textarea name="csv" required maxLength={75000} rows={4} placeholder={'day,currency,revenue,expense,visits,orders\n2026-12-01,INR,1200,450,300,9'}/></label>
-    <small>One currency per business. Enter amounts in major units. Comparisons require two complete weeks.</small>
+    <small>Use a single currency in major units. For gross revenue, append a refunds column to the header and each row. Otherwise supply revenue after refunds. Comparisons require two complete weeks.</small>
     <label className="tick"><input type="checkbox" name="replace"/>Replace existing dates in this import</label>
     <button className="secondary" disabled={busy}>Import rows</button>
     {s.metrics?.slice(0,14).map(r=><small key={r.day}>{r.day} · {r.currency} {(r.revenue/100).toFixed(2)} revenue · {(r.expense/100).toFixed(2)} expenses · {r.visits} visits · {r.orders} orders</small>)}
@@ -162,11 +165,37 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
   </section>)}
  </article>
 }
+type Briefing={day:string,at:string,summary:{id:string,name:string,metrics:string,paused:boolean,sources:{name:string,at:string,end:string}[],goals:{id:string,owner:string,phase:string,receipt:boolean,unknown:boolean,jobs:number,next:string}[]}[]}
+function BriefingArchive(){
+ const [days,setDays]=useState<Briefing[]>([]),[status,setStatus]=useState('')
+ const refresh=async()=>{
+  setStatus('Loading…')
+  try{
+   const r=await fetch('/api/briefings',{cache:'no-store'})
+   if(!r.ok)throw Error()
+   const rows:Briefing[]=await r.json()
+   setDays(rows);setStatus(rows.length?'':'No snapshots yet. Automatic work must be running.')
+  }catch{setStatus('Unable to load the briefing archive.')}
+ }
+ const gap=days.length?1+Math.round((Date.parse(days[0].day)-Date.parse(days[days.length-1].day))/86400000)-days.length:0
+ return <details onToggle={e=>{if(e.currentTarget.open)void refresh()}}>
+  <summary>Saved daily briefings</summary><p role="status">{status}</p>
+  {!!days.length&&<p>{days.length} days captured · {gap} missing between snapshots · First available turn each day, IST. Job counts do not measure business success.</p>}
+  {days.map(d=><details key={d.day}><summary>{d.day} · {d.summary.length} companies</summary>
+   <small>Captured {when(Date.parse(d.at))}</small>
+   {d.summary.map(c=><section key={c.id}><strong>{c.name}{c.paused?' · Paused':''}</strong><p>{c.metrics}</p>
+    {c.sources.map(x=><small key={x.name}>{x.name} through {x.end} · imported {when(Date.parse(x.at))}</small>)}
+    {c.goals.map(g=><p key={g.id}>{g.id.slice(0,8)} · {g.owner} · {g.phase} · {g.jobs} jobs · {g.next}{g.receipt?' · Coverage recorded':''}</p>)}
+   </section>)}
+  </details>)}
+ </details>
+}
 export function CommandCenter({items,query,open,send}:Props){
  const [focus,filter]=useState('all')
  const sorted=items.map(c=>({c,p:pulse(c)})).sort((a,b)=>b.p.blocked-a.p.blocked||b.p.late-a.p.late)
  const shown=sorted.filter(({c,p})=>(focus==='all'||focus==='issues'&&(p.blocked||p.late)||focus==='active'&&studio(c).missions?.some(m=>m.phase!=='stopped'))&&[c.name,p.issue,...(studio(c).missions||[]).map(m=>m.goal)].join(' ').toLowerCase().includes(query.toLowerCase()))
  return <div className="opcenter"><h2>Portfolio operations</h2><p className="intro">Blocked and overdue work comes first. Each company keeps its own goals, roles, metrics and permissions.</p>
+ <BriefingArchive/>
  <details className="callout"><summary>Daily consolidated report</summary><div className="pre">{dailyReport(items)}</div></details>
  <div className="line">{[['all','All'],['issues','Needs attention'],['active','Active goals']].map(([id,name])=><button key={id} className={focus===id?'primary':'secondary'} onClick={()=>filter(id)}>{name}</button>)}</div>
  {!shown.length&&<p>No businesses match these filters.</p>}

@@ -35,7 +35,16 @@ function request(c,run){
  return {business:c.business,id:run.id,type,locks}
 }
 class Pool {
- constructor(sample){this.sample=sample;this.jobs=new Map()}
+ constructor(sample){
+  this.jobs=new Map()
+  this.peaks={jobs:0,cpu:null,free:null,disk:null}
+  this.sample=()=>{
+   const m=sample(),p=this.peaks
+   if(Number.isFinite(m.load))p.cpu=Math.max(p.cpu??0,m.load)
+   for(const key of ['free','disk'])if(Number.isFinite(m[key]))p[key]=Math.min(p[key]??Infinity,m[key])
+   return m
+  }
+ }
  canStart(item,m=this.sample(),running=[...this.jobs.values()]){
   if(running.some(j=>j.id===item.id||j.locks.some(l=>item.locks.includes(l))))return 'leased'
   if(![m.free,m.ram,m.disk,m.cores].every(n=>Number.isFinite(n)&&n>0))return 'resources'
@@ -54,6 +63,7 @@ class Pool {
   const why=this.canStart(item)
   if(why)return why
   this.jobs.set(item.id,item)
+  this.peaks.jobs=Math.max(this.peaks.jobs,this.jobs.size)
   return ''
  }
  release(id){this.jobs.delete(id)}
@@ -68,7 +78,7 @@ class Pool {
     running.push(next);n++
    }
   }
-  return {running:this.jobs.size,load:m.load,cores:m.cores,free:Math.floor(m.free*10)/10,disk:m.disk,ram:Math.round(m.ram),light:extra('model'),browser:extra('research'),heavy:extra('code')}
+  return {peaks:{...this.peaks},running:this.jobs.size,load:m.load,cores:m.cores,free:Math.floor(m.free*10)/10,disk:m.disk,ram:Math.round(m.ram),light:extra('model'),browser:extra('research'),heavy:extra('code')}
  }
 }
 module.exports={Pool,request,measure,weight}

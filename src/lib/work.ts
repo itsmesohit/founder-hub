@@ -189,6 +189,7 @@ export function apply(c:Business,op:string,p:any,a:Actor){
    requireIt(p.status==='Reserved','This reply needs a reservation')
    msg.reply=z.string().trim().min(1).max(2800).parse(p.text)
   }else requireIt(msg.status==='Reserved'&&['Sent','Uncertain'].includes(p.status),'Check previous delivery')
+  if(p.status==='Sent')msg.receipt=z.string().regex(/^[A-Za-z0-9_.:=+\/-]{1,240}$/).parse(p.receipt)
   msg.status=p.status
   log('Reply · '+msg.channel+' · '+p.status)
   return msg.id
@@ -197,6 +198,15 @@ export function apply(c:Business,op:string,p:any,a:Actor){
   admin()
   const observation=z.object({source:z.enum(['Analytics','Search Console','AdSense']),start:z.string().date(),end:z.string().date(),at:z.string().datetime(),values:z.array(z.object({name:z.string().max(60),value:z.string().max(80)}).strict()).min(1).max(10)}).strict().parse(p)
   const s=c.studio??=studio(c)
+  requireIt(observation.start<=observation.end,'Reporting period is reversed')
+  const prior=s.observations?.find(v=>v.source===observation.source)
+  if(prior){
+   if(JSON.stringify(observation)===JSON.stringify(prior))return c.id
+   requireIt(Date.parse(observation.at)>Date.parse(prior.at),'Stale or conflicting observation')
+   const history=s.observationHistory??=[]
+   requireIt(history.length<1095,'Archive original reporting observations before importing more')
+   history.push(prior)
+  }
   s.observations=[observation,...(s.observations||[]).filter(v=>v.source!==observation.source)].slice(0,3)
   log('Imported read-only totals from '+observation.source)
   return c.id

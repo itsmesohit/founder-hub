@@ -174,10 +174,18 @@ test('Crash receipts are small single-link files scoped to an exact job. Never r
 test('Metrics require distinct calendar dates, consistent currency and full weeks. Search excludes expired memory',async()=>{
  const mod=await build({entryPoints:['src/lib/insights.ts'],bundle:true,platform:'node',format:'cjs',write:false})
  const x={};new Function('module',mod.outputFiles[0].text)(x)
- const {metrics,pulse,related}=x.exports
+ const {metrics,pulse,related,weeklyExperiment}=x.exports
  const data=metrics(Array.from({length:14},(_,i)=>'2024-01-'+String(i+1).padStart(2,'0')+',INR,'+(i<7?10:20)+',2.55,4,1').join('\n'))
  const stats=rows=>pulse({name:'Example',tasks:[],studio:{metrics:rows}},'2024-01-14')
  assert.equal(stats(data).change,7000)
+ const corrected=metrics('day,currency,revenue,expense,visits,orders,refunds\n2024-01-14,INR,20,2.55,4,1,3.50',data,true)
+ assert.equal(stats(corrected).change,6650)
+ const sample={name:'Demo',tasks:[],studio:{metrics:corrected,profiles:[{name:'Owner',parent:''}]}}
+ const experiment=weeklyExperiment(sample,'2024-01-14')
+ assert.equal(experiment.owner,'Owner');assert.equal(experiment.baseline,'25.00%')
+ assert.equal(experiment.end,'2024-01-21');assert.match(experiment.stop,/tracking/)
+ assert.equal(weeklyExperiment(sample,'2024-01-15'),null)
+ assert.throws(()=>metrics('day,currency,revenue,expense,visits,orders,refunds\n2024-01-15,INR,10,2,4,1,abc',corrected))
  assert.equal(stats(data).now.rate,'25.00%')
  assert.equal(stats(data.slice(1)).change,null)
  assert.throws(()=>metrics('2024-01-14,INR,10,0,0,0',data))
@@ -325,6 +333,10 @@ test('Business review includes selected reporting totals. Calendar creates seven
  const data={source:'Search Console',values:[{name:'clicks',value:'126'}],at:new Date().toISOString(),start:'2026-10-03',end:'2026-10-07'}
  await assert.rejects(write('observations',data))
  assert((await hub.recordTotals(a.id,data)).ok)
+ const updated={...data,at:new Date(Date.parse(data.at)+1).toISOString(),values:[{name:'clicks',value:'126'}]}
+ assert((await hub.recordTotals(a.id,updated)).ok)
+ await assert.rejects(hub.recordTotals(a.id,data),/Stale/)
+ assert.deepEqual((await list())[0].studio.observationHistory,[data])
  await write('calendar',{theme:'New product',assignee:'Engineer',start:'2027-01-20'})
  assert.equal(new Set((await list())[0].tasks.map(t=>t.due)).size,7)
  assert.deepEqual(await hub.automaticQueue(),[])
@@ -369,6 +381,11 @@ test('Signed incoming requests are deduplicated. Reply reservation prevents repl
  hub.close();hub.init(root)
  await assert.rejects(hub.chatWrite(a.id,'replyState',reserve))
  assert.equal((await hub.conversation(a.id))[0].status,'Reserved')
+ await assert.rejects(hub.chatWrite(a.id,'replyState',{id:msg.id,status:'Sent'}))
+ await hub.chatWrite(a.id,'replyState',{id:msg.id,status:'Sent',receipt:'212'})
+ hub.close();hub.init(root)
+ assert.equal((await hub.conversation(a.id))[0].receipt,'212')
+ await assert.rejects(hub.chatWrite(a.id,'replyState',reserve))
 })
 
 
@@ -431,3 +448,43 @@ try {
 }finally{hub.close();rmSync(root,{recursive:true,force:true})}
 })
 
+
+test('One through four mixed jobs preserve peak samples and release all locks after pressure',()=>{
+ let stats={free:22,ram:32,cores:16,disk:55,load:22}
+ const pool=new Pool(()=>stats)
+ const jobs=['model','research','code','computer'].map((type,i)=>({id:String(i),type,locks:['shared-'+i]}))
+ for(const [i,job] of jobs.entries()){
+  assert.equal(pool.acquire(job),'')
+  assert.equal(pool.snapshot().running,i+1)
+ }
+ assert.equal(pool.acquire({...jobs[2],id:'elsewhere'}),'leased')
+ stats={...stats,free:1,load:99,disk:18}
+ assert.equal(pool.snapshot().heavy,0)
+ for(const job of jobs)pool.release(job.id)
+ stats={...stats,free:28,load:3,disk:60}
+ assert.equal(pool.snapshot().running,0)
+ assert.deepEqual(pool.snapshot().peaks,{jobs:4,cpu:99,free:1,disk:18})
+ assert.equal(pool.acquire(jobs[2]),'');pool.release('2')
+})
+
+test('Nine company briefings survive restarts, catch up once and expose missing days without raw prompts',async t=>{
+ const {root,write}=await fixture(t)
+ await write('mission',{...goal,goal:'Private objective deliberately omitted'})
+ const start=Date.parse('2027-01-01T18:31:00Z'),day=86400000
+ const read=async()=> (await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+ await hub.pauseAutomatic(true);assert.equal(await hub.captureBriefing(start),false)
+ await hub.pauseAutomatic(false)
+ for(let n=0;n<7;n++){
+  if(n===2)continue
+  if(n===3){hub.close();hub.init(root)}
+  assert.deepEqual(await Promise.all([hub.captureBriefing(start+n*day),hub.captureBriefing(start+n*day)]),[true,false])
+ }
+ const days=await read()
+ assert.equal(days.length,6);assert.equal(days[0].day,'2027-01-08')
+ assert.ok(!days.some(x=>x.day==='2027-01-04'))
+ assert.ok(days.every(x=>x.summary.length===9))
+ assert.equal(days[0].summary[0].goals[0].owner,goal.manager)
+ assert.ok(!JSON.stringify(days).includes('Private objective'))
+ for(let n=7;n<39;n++)await hub.captureBriefing(start+n*day)
+ assert.equal((await read()).length,31)
+})

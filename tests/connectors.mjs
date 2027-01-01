@@ -31,9 +31,10 @@ test('Channel adapters reject altered signatures and route replies to the enroll
    calls++
    assert.equal(opt.redirect,'error')
    assert.equal(new URL(url).protocol,'https:')
-   return Response.json({ok:true,messages:[{id:'123'}]})
+   return Response.json({ok:true,channel:'C1',ts:'123',result:{chat:{id:54},message_id:123},messages:[{id:'123'}]})
   }
-  assert(await service.reply(m,'One response',v,post))
+  assert.equal(await service.reply(m,'One response',v,post),'123')
+  await assert.rejects(service.reply(m,'No proof',v,async()=>Response.json({ok:true})),/receipt/)
   await assert.rejects(service.reply({...m,recipient:'unknown'},'Second',v,post))
   assert.equal(calls,1)
  }

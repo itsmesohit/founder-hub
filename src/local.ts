@@ -33,6 +33,7 @@ export function init(folder:string){
   for(const c of seed())add.run(c.id,JSON.stringify(c))
  }
  d.exec(schema)
+ d.exec('CREATE TABLE IF NOT EXISTS founder_days(day TEXT PRIMARY KEY, at TEXT NOT NULL, summary TEXT NOT NULL)')
  grantInit(d)
  d.exec('COMMIT')
  } catch(e){close();throw e}
@@ -56,6 +57,11 @@ export function dispatch(req:Request){
   try{
    const u=new URL(req.url)
    if(u.protocol!=='fh:'||u.host!=='workspace'||u.username||u.password) return new Response(null,{status:403})
+   if(u.pathname==='/api/briefings'&&req.method==='GET'){
+    if(!(await actor()).owner)return new Response(null,{status:403})
+    const days=database().prepare('SELECT day,at,summary FROM founder_days ORDER BY day DESC LIMIT 31').all()
+    return Response.json(days.map(row=>({...row,summary:JSON.parse(String(row.summary))})),{headers:{'cache-control':'no-store'}})
+   }
    if(u.pathname==='/api/runs'&&req.method==='GET')return logPage(u)
    const route=u.pathname==='/api/hub'?hub:u.pathname==='/api/attachment'?attachment:u.pathname==='/api/admin'?admin:null
    if(!route)return new Response(null,{status:404})
@@ -78,6 +84,36 @@ export const progress=(business:string,run:string,code:string)=>serial(async()=>
 export const automaticPaused=()=>!!database().prepare("SELECT paused FROM run_settings WHERE id=1").get()?.paused
 export const pauseAutomatic=(paused:boolean)=>serial(async()=>database().prepare('UPDATE run_settings SET paused=? WHERE id=1').run(Number(paused)))
 import {due} from './lib/missions'
+// One actual snapshot on the first available turn. Missed days remain gaps.
+export function captureBriefing(at=Date.now()){
+ return serial(async()=>{
+  if(automaticPaused())return false
+  const day=new Date(at+330*60000).toISOString().slice(0,10)
+  const d=database()
+  if(d.prepare('SELECT 1 FROM founder_days WHERE day=?').get(day))return false
+  const owner=await actor()
+  if(!owner.owner)return false
+  const companies=(await all(owner)).companies
+  const summary=companies.map(c=>{
+   const s=studio(c),score=pulse(c,day)
+   const goals=(s.missions||[]).map(m=>({
+    id:m.id,owner:m.phase==='decision'?'Founder':m.phase==='review'?m.reviewer:m.manager,
+    phase:m.phase,jobs:m.used,receipt:!!m.receipt,unknown:!!m.unknown,
+    next:m.unknown?'Reconcile interrupted request':m.phase==='decision'?'Review evidence':
+     m.phase==='stopped'?m.issue==='Completed'||m.issue==='Internal review passed'?'Closed':'Inspect blocker':
+     m.phase==='sleep'?'Wait for schedule':'Check next assignment'
+   }))
+   return {id:c.id,name:c.name,paused:c.stage==='Paused'||!!s.paused,metrics:score.summary,
+    sources:(s.observations||[]).map(x=>({name:x.source,at:x.at,end:x.end})),goals}
+  })
+  const result=await transaction(async()=>{
+   d.prepare('INSERT INTO founder_days VALUES(?,?,?)').run(day,new Date(at).toISOString(),JSON.stringify(summary))
+   d.prepare('DELETE FROM founder_days WHERE day NOT IN (SELECT day FROM founder_days ORDER BY day DESC LIMIT 31)').run()
+   return Response.json({ok:true})
+  })
+  return result.ok
+ })
+}
 export function advanceMissions(){
  return serial(async()=>{
   if(automaticPaused())return 0

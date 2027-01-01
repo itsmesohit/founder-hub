@@ -534,6 +534,8 @@ async function inspectQueued(id,run){
 async function autoTurn(){
  if(gate.stopped||host.importing()||hub.automaticPaused()||exiting)return false
  if(seenChange===hub.changes()&&Date.now()<autoNext)return false
+ // A reporting fault must not starve other businesses of their next claim.
+ try{await hub.captureBriefing()}catch{stopWarning='Daily briefing unavailable. Check local storage.'}
  if(await hub.advanceMissions())host.changed()
  seenChange=hub.changes()
  autoNext=Date.now()+12000
@@ -634,9 +636,9 @@ async function command(op,p={}){
   available()
   const saved=await hub.chatWrite(id,'replyState',{id:item.id,text,status:'Reserved'})
   ensure(saved.ok,'Check the earlier attempt')
-  let status='Uncertain'
-  try{available();await service.reply(item,text,keys());status='Sent'}catch{}
-  await hub.chatWrite(id,'replyState',{id:item.id,status})
+  let status='Uncertain',receipt
+  try{available();receipt=await service.reply(item,text,keys());status='Sent'}catch{}
+  await hub.chatWrite(id,'replyState',{id:item.id,status,receipt})
   host.changed()
   return status==='Sent'?'Provider accepted the reply':'Check the provider. No automatic retry.'
  }

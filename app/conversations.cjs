@@ -71,8 +71,11 @@ async function reply(item,text,v,request=fetch){
  const response=await request(url,{method:'POST',redirect:'error',signal:AbortSignal.timeout(18000),headers:{'content-type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)})
  if(!response.ok)throw Error()
  const data=await response.json()
- if(!(channel==='WhatsApp'?data.messages?.[0]?.id:data.ok===true))throw Error()
- return true
+ const receipt=channel==='WhatsApp'?data.messages?.[0]?.id:
+  data.ok===true?(channel==='Slack'&&data.channel===recipient?data.ts:
+   channel==='Telegram'&&String(data.result?.chat?.id)===recipient?data.result?.message_id:undefined):undefined
+ if(!['string','number'].includes(typeof receipt)||!/^[A-Za-z0-9_.:=+/-]{1,240}$/.test(String(receipt)))throw Error('Missing provider receipt')
+ return String(receipt)
 }
 module.exports={parse,listen,reply}
 

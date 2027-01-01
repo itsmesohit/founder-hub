@@ -105,12 +105,12 @@ test('Invented PASS has no receipt',async t=>{
 test('Withdrawal prevents a queued claim',async t=>{
  const f=await fixture(t),e=await f.entry()
  await f.write('stopMission',{id:f.id})
- assert.ok(!(await f.invoke(e,'next').catch(()=>({}))).job)
+ assert.deepEqual(await f.invoke(e,'next'),{job:null})
  assert.deepEqual(await hub.automaticQueue(),[])
 })
 test('Wrong company cannot claim a scoped job',async t=>{
  const f=await fixture(t),e=await f.entry()
- assert.ok(!(await f.invoke(e,'next',{},f.b.id).catch(()=>({}))).job)
+ assert.deepEqual(await f.invoke(e,'next',{},f.b.id),{job:null})
  assert.equal((await f.invoke(e,'next')).job.id,e.run)
 })
 test('Interrupted claim remains unavailable after restart',async t=>{

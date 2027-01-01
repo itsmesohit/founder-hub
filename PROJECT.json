@@ -471,17 +471,20 @@
       "files": [
         "src/app/command-center.tsx",
         "src/lib/insights.ts",
+        "buildtools/pilot-audit.mjs",
         "src/local.ts",
         "src/lib/work.ts",
         "src/lib/intelligence.ts"
       ],
       "tests": [
         "tests/typed.mjs",
+        "tests/pilot-audit.mjs",
         "tests/autonomy.mjs"
       ],
       "guide": "AGENTS.md",
       "checks": [
         "node --test tests/typed.mjs",
+        "node --test tests/pilot-audit.mjs",
         "node --test tests/autonomy.mjs"
       ],
       "risk": "A stale approval or re-used task could run unintended work.",

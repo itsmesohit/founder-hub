@@ -1,12 +1,13 @@
 import {active,today,type Business} from './model'
 import {activeEntries,type Entry} from './role-memory'
 import {studio} from './agents'
-export type Metric={day:string,currency:string,revenue:number,expense:number,visits:number,orders:number}
+export type Metric={day:string,currency:string,revenue:number,refunds?:number,expense:number,visits:number,orders:number}
 // Money uses integer hundredths. Reject ambiguous thousands separators and repeated dates.
 export function metrics(csv:string,prior:Metric[]=[],replace=false){
  if(typeof csv!=='string'||csv.length>75000)throw Error('Use up to 75,000 characters')
  const rows=csv.trim().split(/\r?\n/),map=new Map(prior.map(x=>[x.day,x])),seen=new Set<string>()
- if(rows[0]?.trim()==='day,currency,revenue,expense,visits,orders')rows.shift()
+ const extended=rows[0]?.trim()==='day,currency,revenue,expense,visits,orders,refunds'
+ if(extended||rows[0]?.trim()==='day,currency,revenue,expense,visits,orders')rows.shift()
  if(!rows.length||rows.length>366)throw Error('Enter 1 to 366 daily rows')
  let unit=prior[0]?.currency
  const money=(value:string)=>{
@@ -16,12 +17,12 @@ export function metrics(csv:string,prior:Metric[]=[],replace=false){
  for(const row of rows){
   const cells=row.split(',').map(x=>x.trim())
   const [day,currency,revenue,expense,v,o]=cells
-  if(cells.length!==6||!(/^\d{4}-\d\d-\d\d$/.test(day))||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day||day>today())throw Error('Check the date and six columns')
+  if(cells.length!==(extended?7:6)||!(/^\d{4}-\d\d-\d\d$/.test(day))||!Number.isFinite(Date.parse(day))||new Date(day).toISOString().slice(0,10)!==day||day>today())throw Error('Check the date and columns against the header')
   if(!/^(INR|USD|GBP|CAD|AUD|EUR|SGD|AED)$/.test(currency)||unit&&currency!==unit)throw Error('Use one supported currency per business')
   unit=currency
   if(seen.has(day)||map.has(day)&&!replace)throw Error('Repeated date. Confirm replacement to correct an existing day')
   if(![v,o].every(x=>/^\d{1,10}$/.test(x)))throw Error('Use whole numbers for visits and orders')
-  map.set(day,{day,currency,revenue:money(revenue),expense:money(expense),visits:+v,orders:+o})
+  map.set(day,{day,currency,revenue:money(revenue),expense:money(expense),...(extended?{refunds:money(cells[6])}:{}),visits:+v,orders:+o})
   seen.add(day)
  }
  if(map.size>3650)throw Error('Daily ledger is full. Archive older data before importing.')
@@ -33,7 +34,8 @@ export function pulse(c:Business,day=today()){
   const set=rows.filter(x=>{const age=(Date.parse(day)-Date.parse(x.day))/86400000;return age>=offset&&age<offset+7})
   const sum=(k:'visits'|'orders'|'expense'|'revenue')=>set.reduce((a,r)=>a+r[k],0)
   const visits=sum('visits'),orders=sum('orders'),income=sum('revenue'),cost=sum('expense')
-  return {days:set.length,visits,orders,income,cost,net:income-cost,rate:visits?(100*orders/visits).toFixed(2)+'%':'—'}
+  const refunds=set.reduce((n,x)=>n+(x.refunds??0),0)
+  return {days:set.length,visits,orders,income,cost,refunds,net:income-cost-refunds,rate:visits?(100*orders/visits).toFixed(2)+'%':'—'}
  }
  const now=period(0),old=period(7),change=now.days===7&&old.days===7?now.net-old.net:null
  const open=c.tasks.filter(active),late=open.filter(t=>t.due&&t.due<day).length,blocked=open.filter(t=>t.status==='Blocked').length
@@ -45,7 +47,7 @@ export function pulse(c:Business,day=today()){
   change!==null&&change<0?'Investigate the seven-day decline in net income':
   now.visits&&!now.orders?'Check conversion tracking and investigate the purchase funnel':
   'Propose one measurable improvement for '+(c.measure||c.goal||c.name||'this business').slice(0,200)
- const summary='As of '+day+' · '+blocked+' blocked · '+late+' overdue · '+now.days+'/7 days reported'+(now.days?' · Revenue '+money(now.income)+' · Expenses '+money(now.cost)+' · Net '+money(now.net)+' · Visits '+now.visits+' · Orders '+now.orders+' · Orders per visit '+now.rate:'')+(change===null?'':' · Net change vs prior week '+money(change))
+ const summary='As of '+day+' · '+blocked+' blocked · '+late+' overdue · '+now.days+'/7 days reported'+(now.days?' · Revenue '+money(now.income)+(now.refunds?' · Refunds '+money(now.refunds):'')+' · Expenses '+money(now.cost)+' · Net '+money(now.net)+' · Visits '+now.visits+' · Orders '+now.orders+' · Orders per visit '+now.rate:'')+(change===null?'':' · Net change vs prior week '+money(change))
  return {now,old,change,blocked,late,summary,issue}
 }
 const terms=(s:string)=>Array.from(new Set(s.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu)||[]))
@@ -61,4 +63,16 @@ export function related(entries:Entry[],query:string){
   const overlap=d.tokens.filter(t=>q.includes(t))
   return {...d,overlap,score:overlap.reduce((s,t)=>s+weight(t)**2,0)/(norm(q)*norm(d.tokens))}
  }).filter(row=>!q.length||row.score>0).sort((a,b)=>b.score-a.score)
+}
+
+// A draft only. A zero-traffic baseline cannot justify a conversion target.
+export function weeklyExperiment(c:Business,day=today()){
+ const {now,old}=pulse(c,day)
+ if(c.stage==='Paused'||studio(c).paused||now.days!==7||old.days!==7||!now.visits||!old.visits)return null
+ const start=Date.parse(day)+86400000
+ const date=(offset:number)=>new Date(start+offset*86400000).toISOString().slice(0,10)
+ const owner=studio(c).profiles.find(p=>!p.parent)?.name||'Founder'
+ return {owner,baseline:now.rate,start:date(0),end:date(6),expected:'Increase orders per visit by 0.5 percentage points',
+  proposal:'Test a shorter checkout on one consented cohort. Keep the existing flow as a control.',
+  stop:'Stop for missing tracking, a duplicate order or lower net income than the control.'}
 }

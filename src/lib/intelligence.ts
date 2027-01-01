@@ -56,7 +56,7 @@ export function documentation(c:Business){
  return ['# '+c.name+' · '+today(),c.goal,pulse(c).summary,'## Outcomes and failures',...findRelated(c,'').map(({task:t})=>'- '+t!.title+' · '+t!.assignee+' · '+t!.status+' · '+t!.updated.slice(0,10)+'\n  '+(t!.status==='Blocked'?t!.reason:t!.evidence).slice(0,300)),'## Skill suggestions',...s.suggestions].join('\n\n')
 }
 export function observationText(c:Business){
- return (c.studio?.observations||[]).slice(0,3).map(o=>o.source+' '+o.start+' to '+o.end+' '+o.values.map(v=>v.name+' '+v.value).join(', ')).join('\n')
+ return (c.studio?.observations||[]).slice(0,3).map(o=>o.source+' '+o.start+' to '+o.end+' · imported '+o.at+(Date.parse(today())-Date.parse(o.end)>7*86400000?' · stale':'')+' '+o.values.map(v=>v.name+' '+v.value).join(', ')).join('\n')
 }
 export function dailyReport(items:Business[]){
  const companies=items.map(c=>({c,p:pulse(c)})).sort((a,b)=>b.p.blocked-a.p.blocked||b.p.late-a.p.late)
