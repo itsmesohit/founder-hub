@@ -4,6 +4,12 @@ Founder Hub is a local Windows desktop workspace for running multiple businesses
 
 **Development edition.** The public source uses examples and a reserved placeholder for the optional online import. Historical customer builds, personal portfolio data, live accounts, certificates, secrets and installers are excluded. No background service is installed by cloning this project.
 
+## Release review on 2 January 2027
+
+Open [Windows readiness, all 35 roadmap items and the acceptance checklist](PHASES-0-6.md) before installing or upgrading. This 3.1.1 development build adds paused rollback copies, narrower grants, provider-specific search evidence, workflow receipt checks and a per-business rollout review. Old pending jobs require a new authorization. Reconcile any unconfirmed operation first.
+
+Keep Windows protections enabled. Signing, a physical Windows trial and live account checks are pending. A local snapshot contains sensitive data. Keep a verified encrypted backup on a second device.
+
 ## Start from source on Windows 11 x64
 
 Use a disposable standard Windows account for initial testing. Keep a verified, encrypted backup before upgrading an existing workspace. Use Node.js 26.15.1 x64 on Windows (verify against node-windows-checks), npm, Git and a verified Electron 45.8.3 Windows distribution extracted to electron/win. Check its release zip against electron/SHASUMS256.txt. The optional native helper, Docker Desktop, WSL and remote review are separate components.
@@ -32,7 +38,7 @@ The dashboard is the Electron app. The worker scripts are internal components. T
 4. Use the default founder gate for the first run. Select up to three completed results to share evidence with this team. Open the final report before accepting. Optional automatic completion applies to internal drafts only. Stop goal revokes pending work. Emergency stop interrupts active processes. Check external receipts before retrying any operation.
 5. For a coding job configure a trusted repository and fixed checks. Select Run agent → Write and test code. Opt in to automatic start for this job if needed. Review the tested candidate locally before a separately authorized draft PR. See [engineering guide](worker/engineering-guide.txt).
 
-## 3.1.0 operating guide
+## 3.1.1 operating guide
 
 **Mission.** Give one founder a daily view of several companies. Let independent agents research, propose, test and verify work within an explicit mandate. Surface the decisions that need a person. This development release needs a Windows pilot before use on production businesses.
 

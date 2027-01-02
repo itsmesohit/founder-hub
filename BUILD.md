@@ -33,3 +33,7 @@ For 7-Zip builds exposing Uninstall.exe, run makensis -V2 -DREFERENCE_BUILD setu
 ## Windows browser fixture suite
 
 Use FOUNDER_BROWSER_LAB=1 for the combined browser and offline suite. FH_CHROMIUM may point at the trusted system Edge executable for the optional screenshot comparison. Run node --test --test-concurrency=3 tests/*.mjs tests/local.cjs from a disposable workspace. Leave FH_BROWSER_LAB unset for combined runs. The older standalone browser switch remains recognized for compatibility. The worker redacts every FH_ value, including short strings in a developer environment. Use dedicated fixture processes without any live credentials.
+
+## Two-version recovery regression
+
+Build the trusted prior public revision 7c8af5ee0b8c3da5846b7b625852c19761027409 in a separate checkout. Use the same locked build workflow, then set FOUNDER_PREVIOUS_APP to the absolute path of its app directory when running node --test tests/recovery.mjs in this checkout. The optional test executes the earlier reader and creates a fresh temporary SQLite profile, a file and one pending grant. It checks the upgrade, the downgrade refusal and the prior reader on the isolated rollback copy. Never point this variable at unreviewed code or a user data directory.

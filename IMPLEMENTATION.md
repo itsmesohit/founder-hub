@@ -1,6 +1,10 @@
 # Founder Hub implementation ledger
 
-1 January 2027 · Public development edition · W0 and W1 open
+## 2 January 2027 · 3.1.1 development candidate
+
+The [current phase ledger](PHASES-0-6.md) supersedes the historical verification counts below. The starting point is GitHub main 7c8af5ee0b8c3da5846b7b625852c19761027409. Checkpoints 0 through 6 are local. The 237 selected Linux regressions passed, including a separate build of the original 3.1.0 storage reader, a cross-version rollback test and a real local Chromium screenshot comparison. Packaged desktop checks and the separate forced-exit exercise passed. Use the ledger for the remaining Windows and account requirements. No live publication, account validation or production sign-off occurred.
+
+## Historical notes · 1 January 2027 · Public development edition
 
 The initial rows reference local development checkpoints. This branch consolidates them with neutral company examples. Evidence logs are retained locally.
 

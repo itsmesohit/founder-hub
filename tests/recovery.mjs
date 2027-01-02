@@ -206,3 +206,54 @@ test('Four distinct recent results back a local rollout review. Reopening eviden
  await copy.restore()
  assert((await list()).every(x=>!x.studio.pilot))
 })
+
+// Run only with an independently reviewed and locally built 3.1.0 app directory.
+// All database writes use a throwaway profile, never the previous installation.
+if(process.env.FOUNDER_PREVIOUS_APP)test('Real 3.1.0 store and reader preserve files across a 3.1.1 upgrade and a paused rollback',async t=>{
+ const app=process.env.FOUNDER_PREVIOUS_APP
+ assert(path.isAbsolute(app))
+ const previous=require(path.join(app,'package.json')).version
+ assert.equal(previous,'3.1.0')
+ const old=require(path.join(app,'local.cjs'))
+ const legacy=require(path.join(app,'upgrade.cjs'))
+ const current=require('../app/upgrade.cjs')
+ const base=fs.mkdtempSync(path.join(os.tmpdir(),'fh-previous-release-'))
+ t.after(()=>{old.close();hub.close();fs.rmSync(base,{recursive:true,force:true})})
+ const gate={stopped:false,block(){this.stopped=true}}
+ const read=async engine=>(await (await engine.dispatch(new Request('fh://workspace/api/hub'))).json()).companies
+ await legacy.openProfile(base,previous,old,gate)
+ const original=await read(old),c=original[0],bytes=Buffer.from('synthetic rollback sample')
+ const data=new FormData()
+ data.set('business',c.id);data.set('rev',String(c.rev))
+ data.set('assignment',JSON.stringify({title:'Upgrade fixture',assignee:'Engineer',startDraft:true,attachments:[]}))
+ data.append('file',new File([bytes],'fixture.txt'))
+ const added=await old.dispatch(new Request('fh://workspace/api/attachment',{method:'POST',headers,body:data}))
+ assert.equal(added.status,200)
+ const fileId=(await read(old))[0].files[0].id
+ assert.equal((await old.automaticQueue()).length,1)
+ old.database().exec("INSERT INTO model_attempts VALUES('2027-01-01','company','task',3)")
+ old.close()
+ const inspect=async engine=>{
+  const state=await read(engine)
+  assert.equal(state.length,original.length)
+  assert.equal(state[0].tasks[0].status,'Blocked')
+  assert.equal(state[0].tasks[0].queued,undefined)
+  assert.equal(engine.database().prepare('SELECT attempts FROM model_attempts').get().attempts,3)
+  assert.equal(engine.database().prepare('SELECT COUNT(*) AS n FROM run_grants').get().n,0)
+  assert(engine.automaticPaused())
+  assert.deepEqual(await engine.automaticQueue(),[])
+  const file=await engine.dispatch(new Request('fh://workspace/api/attachment?business='+c.id+'&id='+fileId))
+  assert.equal(file.status,200)
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()),bytes)
+ }
+ const receipt=await current.openProfile(base,require('../app/package.json').version,hub,gate)
+ assert.equal(receipt.from,previous);assert.equal(receipt.files,1);assert(gate.stopped)
+ await inspect(hub)
+ hub.close()
+ await assert.rejects(legacy.openProfile(base,previous,old,gate),/separate rollback/)
+ const root=path.join(base,'rollback'),dir=path.join(root,fs.readdirSync(root)[0])
+ current.checkSnapshot(path.join(dir,'portfolio.sqlite'),receipt.sha256)
+ await legacy.openProfile(dir,previous,old,{stopped:false,block(){this.stopped=true}})
+ await inspect(old)
+ old.close()
+})
