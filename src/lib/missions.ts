@@ -27,7 +27,7 @@ export function diagnosis(t:Task){
  if(/source|evidence|site|research/i.test(msg))return 'Missing evidence. Inspect the sources and allowed origins before resuming.'
  return 'The worker could not confirm the result. Inspect the blocked assignment and its logs.'
 }
-export type Mission=z.infer<typeof missionSchema>&{accepted?:{opportunity?:import('./insights').Signal,round:number,source:string,review:string,receipt:string,at:number}[],unknown?:string,receipt?:string,id:string,source:string,history:string[],prior:string,signature:string,expires:number,next:number,used:number,round:number,phase:'plan'|'work'|'review'|'decision'|'sleep'|'stopped',plan:string,review:string,steps:Step[],issue:string,repaired:boolean}
+export type Mission=z.infer<typeof missionSchema>&{engineering?:{task:string,run:string,receipt:string},accepted?:{opportunity?:import('./insights').Signal,round:number,source:string,review:string,receipt:string,at:number}[],unknown?:string,receipt?:string,id:string,source:string,history:string[],prior:string,signature:string,expires:number,next:number,used:number,round:number,phase:'plan'|'work'|'review'|'decision'|'sleep'|'stopped',plan:string,review:string,steps:Step[],issue:string,repaired:boolean}
 // The manager may confirm only this dependency chain. Inputs and authority stay local.
 const chain=z.object({version:z.literal(1),steps:z.tuple([
  z.object({tool:z.literal('publicResearch'),after:z.literal(0)}).strict(),
@@ -86,6 +86,18 @@ function reviewDigest(c:Business,m:Mission){
   }))return ''
   return createHash('sha256').update(JSON.stringify([m.signature,plan.id,plan.evidence,m.steps,items.map(t=>t!.evidence),review.id,review.evidence])).digest('hex')
  }catch{return ''}
+}
+export function engineeringBasis(c:Business,m:Mission){
+ if(!m.receipt||m.phase!=='stopped'||m.issue!=='Completed'||invalidMission(c,m)||studio(c).paused||c.stage==='Paused')return
+ const review=c.tasks.find(t=>t.id===m.review)
+ if(!review||review.status!=='Done'||!ids(m).filter(id=>id&&!m.history.includes(id)).every(id=>c.tasks.some(t=>t.id===id&&t.status==='Done')))return
+ if(m.contract&&reviewDigest(c,m)===m.receipt)return {summary:JSON.parse(review.evidence).summary as string}
+ if(m.typed!==2||checkedReceipt(c,m)!==m.receipt)return
+ const source=c.tasks.find(t=>t.id===m.source)
+ const rows=source?.research?.artifact.rows||[]
+ const report=supportedBrief(c.tasks.find(t=>t.id===m.steps[0]?.id)?.evidence||'',rows)
+ if(!report)return
+ return {summary:[report.proposal.test,report.proposal.metric,report.proposal.stop].join(' · ')}
 }
 function sign(c:Business,m:Mission){
  const roles=[m.manager,m.reviewer,...m.team].map(n=>agents(c).find(a=>a.name===n))

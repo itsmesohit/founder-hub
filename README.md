@@ -209,3 +209,9 @@ Choose Operations → New managed goal → Evidence-based local plan. Supply the
 The manager can use the selected evidence slots, baseline and trend once each as independent roots. Drafts reference earlier items. A separate reviewer must return an extract from every item. Local reads do not use model quota. No alias enables a browser, command, code push, publication or charge beyond the selected model jobs. A receipt proves matching extracts and requires founder review of their meaning.
 
 Knowledge search recognizes a small local English, Hindi and transliterated vocabulary. This is a lexical index. In a checked public research goal, open Compare sources for dated verbatim excerpts. The optional game discovery outline is a planning template. It does not establish market demand or execute experiments.
+
+### From an accepted result to a local change
+
+For a one-time cited brief or local evidence plan, configure an author with code access and a different reviewer with review access before the goal. Register the same roles and repository in the device policy. After founder acceptance, use Prepare local change from accepted work. Specify the project alias, exact change, checks and turn limit. The recommendation is context for the selected roles. Separate authorization queues one local job. The action stops at a candidate for inspection. Draft publication retains its own approval path.
+
+In Studio → Agent screen the frame age is shown with the agent and control state. The guest must be held and the window focused for input. A single frame permits one input and expires after five seconds. Stop selected guest interrupts only that active worker and requests guest cleanup. Check the local task and reconcile any work already attempted. Emergency stop remains available for the entire device.

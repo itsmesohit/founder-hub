@@ -11,7 +11,7 @@ const goal={typed:1,goal:'Compare ten daily puzzle competitors for Demo Studio',
 const rows=origins.map((o,i)=>({id:i+1,url:o+'/game',target:new URL(o).hostname,query:Math.floor(i/5),at:new Date().toISOString(),method:'HTTPS',failure:'',claim:'Puzzle '+i+' offers daily play.'}))
 const plan={version:1,steps:[{tool:'publicResearch',after:0},{tool:'analyze',after:1},{tool:'verify',after:2}]}
 const citations=rows.map(({id,claim})=>({id,claim}))
-async function fixture(t,typed=1,options={}){
+async function fixture(t,typed=1,options={},allowCode=false){
  const root=mkdtempSync(join(tmpdir(),'fh-typed-'))
  t.after(()=>{hub.close();rmSync(root,{recursive:true,force:true})})
  hub.init(root)
@@ -24,7 +24,8 @@ async function fixture(t,typed=1,options={}){
   assert.equal(r.status,200,out.error)
   return out.id
  }
- await write('profile',{...a.studio.profiles[2],edit:true,tools:['research']})
+ if(allowCode)await write('profile',{...a.studio.profiles[3],edit:true,tools:['review']})
+ await write('profile',{...a.studio.profiles[2],edit:true,tools:allowCode?['research','code']:['research']})
  const id=await write('mission',{...goal,typed,...options})
  const state=async()=>(await list())[0].studio.missions[0]
  const entry=async()=>{
@@ -330,4 +331,84 @@ test('A corrected draft needs two new jobs and a new review while retaining the 
  const company=(await f.list())[0]
  for(const id of [before.steps[0].id,before.review])assert.equal(company.tasks.find(t=>t.id===id).status,'Cancelled')
  assert.equal((await f.state()).issue,'Completed')
+})
+
+async function acceptedBasis(t){
+ const f=await fixture(t,2,{},true)
+ await f.sources();await f.model(plan);await f.model(brief);await f.model(assessment)
+ await hub.advanceMissions()
+ const m=await f.state()
+ const request={id:m.id,receipt:m.receipt,project:'web',assignee:'Engineer',reviewer:'Reviewer',turns:6,
+  objective:'Preserve a daily score on retry',accept:'Verify that the same round is counted once',authorize:true}
+ await assert.rejects(f.write('engineerOutcome',request))
+ await f.write('acceptCycle',{id:m.id})
+ await assert.rejects(f.write('engineerOutcome',{...request,authorize:false}))
+ await assert.rejects(f.write('engineerOutcome',{...request,receipt:'0'.repeat(64)}))
+ await assert.rejects(f.write('engineerOutcome',{...request,reviewer:'Engineer'}))
+ await assert.rejects(f.write('engineerOutcome',{...request,command:'not allowed'}))
+ const task=await f.write('engineerOutcome',request)
+ await assert.rejects(f.write('engineerOutcome',request))
+ hub.close();hub.init(f.root)
+ const entry=await f.entry()
+ return {f,task,entry,m}
+}
+test('Withdrawing the accepted source blocks the engineering handoff before a model call',async t=>{
+ const {f,entry,m}=await acceptedBasis(t)
+ await f.write('move',{id:m.source,status:'To do'})
+ await assert.rejects(f.invoke(entry,'next'))
+})
+test('An accepted cited opportunity produces an independently checked local Git candidate and no publication',async t=>{
+ const {codeJob,checkCandidate,git}=await import('../worker/engineering.mjs')
+ const {mkdirSync,writeFileSync,readFileSync,realpathSync}=await import('node:fs')
+ const {spawnSync}=await import('node:child_process')
+ const {createHash}=await import('node:crypto')
+ const {f,task,entry,m}=await acceptedBasis(t)
+ const old=process.cwd()
+ try{
+  process.chdir(realpathSync(f.root))
+  const {job}=await f.invoke(entry,'next')
+  assert.equal(job.task,task);assert.equal(job.action,'code')
+  assert.ok(job.brief.includes(brief.proposal.test)&&job.brief.includes(m.receipt))
+  const src=join(process.cwd(),'demo')
+  mkdirSync(src)
+  const original='export const add=(rows,id)=>rows.push(id)\n'
+  const edited='export const add=(rows,id)=>rows.includes(id)?rows.length:rows.push(id)\n'
+  writeFileSync(join(src,'save.mjs'),original)
+  const check="import {add} from './save.mjs';import assert from 'node:assert/strict';const a=[];add(a,2);add(a,2);assert.equal(a.length,1)"
+  const run=cwd=>spawnSync(process.execPath,['--input-type=module','-e',check],{cwd,encoding:'utf8',env:{PATH:process.env.PATH,SystemRoot:process.env.SystemRoot}})
+  assert.equal(run(src).status,1)
+  await git(src,['init','-b','main'])
+  await git(src,['add','save.mjs'])
+  await git(src,['-c','user.name=Local','-c','user.email=demo@example.invalid','commit','-m','before'])
+  const repo={repo:'sample/game',base:'main',path:src,agents:['Engineer'],reviewers:['Reviewer'],requireReview:true,
+   paths:['save.mjs'],imageId:'sha256:'+'1'.repeat(64),checks:[{name:'duplicate',command:'fixture'}]}
+  const config={business:job.business,repositories:{web:repo},agents:[{name:'Engineer',tools:['code']},{name:'Reviewer',tools:['review']}]}
+  const ops=[{op:'read',path:'save.mjs'},{op:'replace',path:'save.mjs',before:original.trim(),after:edited.trim()},{op:'finish'}]
+  let reviewed=false
+  const verify=()=>f.invoke(entry,'check',{job:job.id})
+  const report=await codeJob(job,config,{verify,ask:async(actor,c,prompt)=>{
+   await f.invoke(entry,'check',{job:job.id,reserveModel:true})
+   if(actor.agent==='Reviewer'){
+    assert.ok(prompt.includes('includes(id)'));reviewed=true
+    return JSON.stringify({verdict:'pass',findings:[]})
+   }
+   return JSON.stringify(ops.shift())
+  },checks:async cwd=>{
+   const file=readFileSync(join(cwd,'save.mjs'),'utf8').replaceAll('\r','')
+   assert.equal(file,edited)
+   const result=run(cwd);assert.equal(result.status,0,result.stderr)
+   return [{name:'duplicate',exit:0,digest:createHash('sha256').update(check+file).digest('hex'),log:'duplicate check passed'}]
+  }})
+  assert.ok(reviewed);assert.match(report,/Ready for local review/)
+  const candidate=job.candidate
+  const {cwd}=await checkCandidate(config,candidate)
+  assert.equal(await git(cwd,['remote']),'')
+  assert.equal(readFileSync(join(src,'save.mjs'),'utf8'),original)
+  await f.invoke(entry,'finish',{job:job.id,report,blocked:false,candidate})
+  hub.close();hub.init(f.root)
+  const saved=(await f.list())[0].tasks.find(t=>t.id===task)
+  assert.equal(saved.status,'In review');assert.equal(saved.candidate.sha,candidate.sha)
+  assert.equal(saved.candidate.reviewer,'Reviewer');assert.equal(saved.candidate.pullTask,undefined)
+  assert.deepEqual(await hub.automaticQueue(),[])
+ }finally{process.chdir(old)}
 })

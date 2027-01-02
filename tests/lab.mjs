@@ -61,3 +61,26 @@ test('A disconnected Studio keeps the checkpoint held and another window must re
  assert.ok(act('b','resume'))
  assert.equal(job.owned,'')
 })
+
+test('Guest frames expire after five seconds and authorize a single action by the current input owner only',()=>{
+ let now=100
+ const frames=studio.guestFrames(()=>now)
+ const c={held:true,owned:'a',abort:new AbortController()}
+ const create=(held=true)=>frames.record(c,'a','guest',now,held).token
+ const action=token=>frames.consume(c,'a','guest',token)
+ const valid=create()
+ assert.equal(action(valid),true);assert.equal(action(valid),false)
+ const old=create();now+=5000
+ assert.equal(action(old),false)
+ assert.equal(action(create(false)),false)
+ assert.equal(frames.consume(c,'b','guest',create()),false)
+ assert.equal(frames.consume(c,'a','changed',create()),false)
+ const disconnected=create()
+ studio.handoff(c,'a','disconnect')
+ assert.equal(action(disconnected),false)
+ studio.handoff(c,'b','take')
+ const takeover=frames.record(c,'b','guest',now,true)
+ c.abort.abort()
+ assert.equal(frames.consume(c,'b','guest',takeover.token),false)
+ assert.throws(()=>create())
+})

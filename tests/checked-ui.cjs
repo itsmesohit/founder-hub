@@ -14,6 +14,11 @@ async function check(){
  const c=await read()
  const profile=await hub.dispatch(new Request('fh://workspace/api/hub',{method:'POST',headers:{'x-founder-hub':'1'},body:JSON.stringify({op:'profile',business:c.id,rev:c.rev,payload:{...c.studio.profiles[1],tools:['research'],edit:true}})}))
  assert.equal(profile.status,200)
+ for(const [i,tool] of [[2,'code'],[3,'review']]){
+  const business=await read()
+  const r=await hub.dispatch(new Request('fh://workspace/api/hub',{method:'POST',headers:{'x-founder-hub':'1'},body:JSON.stringify({op:'profile',business:c.id,rev:business.rev,payload:{...business.studio.profiles[i],tools:[tool],edit:true}})}))
+  assert.equal(r.status,200)
+ }
  session.defaultSession.webRequest.onBeforeRequest({urls:['http://*/*','https://*/*']},(_,cb)=>cb({cancel:true}))
  protocol.handle('fh',req=>{
   const name=new URL(req.url).pathname.slice(1)||'portfolio.html'
@@ -144,12 +149,30 @@ async function check(){
  assert.equal((await goal()).phase,'stopped')
  assert.deepEqual(await hub.automaticQueue(),[])
  console.log('PLAN UI PASS · criteria, two local calculations, dependent draft, independent extracts, founder acceptance and reopen')
+ await wait(()=>go("!!document.querySelector('.opcard [name=project]')&&!document.querySelector('.opcard [name=project]').form.querySelector('button').disabled"))
+ await openSummary('Prepare local change')
+ await go("(()=>{const f=document.querySelector('.opcard [name=project]').form;f.elements.project.value='web';f.elements.objective.value='Preserve progress on reconnect';f.elements.accept.value='Keep exactly one copy of a repeated round';f.elements.authorize.click();f.requestSubmit()})()")
+ await wait(async()=>!!(await goal()).engineering)
+ const transfer=(await goal()).engineering
+ const pending=(await read()).studio.runs.find(r=>r.id===transfer.run)
+ assert.equal(pending.action,'code');assert.equal(pending.params.reviewer,'Reviewer')
+ assert.equal(pending.params.project,'web');assert.ok(pending.toolAuto)
+ assert.equal(pending.agent,'Engineer')
+ assert.equal((await hub.automaticQueue()).length,1)
+ console.log('HANDOFF UI PASS · founder scope, one local code task, project alias and separate reviewer')
  const {ipcMain}=require('electron')
  const channel='studio-'+require('node:crypto').randomUUID()
  const studio=new BrowserWindow({show:false,width:1350,height:850,webPreferences:{preload:path.join(archive,'studio-preload.cjs'),additionalArguments:['--fh-studio='+channel],sandbox:true,nodeIntegration:false,contextIsolation:true,backgroundThrottling:false}})
  const copies=[]
+ const guest={job:'example-guest',agent:'Local analyst',held:false,requested:false}
+ let watch=false,delivered=0
+ const screenshot=require('electron').nativeImage.createFromBitmap(Buffer.alloc(16,210),{width:2,height:2}).toDataURL()
  ipcMain.handle(channel,(_,p)=>{
-  if(p.op==='info')return {name:'Sample Studio',guests:[]}
+  if(p.op==='info')return {name:'Sample Studio',guests:watch?[guest]:[]}
+  if(p.op==='view')return {token:'current',age:30,url:screenshot}
+  if(p.op==='take'){guest.held=true;guest.requested=true;return 'Taking control'}
+  if(p.op==='key'&&p.frame==='current'&&guest.held){delivered++;return 'One key'}
+  if(p.op==='stopGuest'&&p.job===guest.job){watch=false;return 'Stopped'}
   if(p.op==='save'){copies.push(p.text);return 'Captured in fixture'}
   throw Error('Simulated guest unavailable')
  })
@@ -173,6 +196,18 @@ async function check(){
  await click('undo');await click('save')
  await click('redo');await click('save')
  assert.deepEqual(copies,['Edited one.html','two.html','Edited one.html','one.html','Edited one.html'])
+ watch=true
+ await run("document.querySelector('[data-tab=desktop]').click()")
+ await wait(()=>run("document.querySelector('#age').innerText.includes('Frame age')"))
+ assert.equal(await run("document.querySelector('#key').disabled"),true)
+ await click('take')
+ await wait(()=>run("!document.querySelector('#key').disabled"))
+ await click('key')
+ assert.equal(delivered,1)
+ await click('stopGuest')
+ await wait(()=>run("document.querySelector('#stopGuest').disabled&&!document.querySelector('#screen').hasAttribute('src')"))
+ assert.equal(watch,false)
+ console.log('GUEST UI PASS · synthetic feed, age, input hold, takeover and scoped stop')
  ipcMain.removeHandler(channel)
  studio.destroy()
  console.log('STUDIO UI PASS · file switching, diff, guest failure, undo and redo')

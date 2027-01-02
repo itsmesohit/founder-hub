@@ -42,6 +42,10 @@ function fingerprint(c:Business,r:Run){
  const actor=studio(c).profiles.find(a=>a.name===r.agent)
  requireIt(t&&actor&&t.assignee===r.agent&&r.device,'Task no longer belongs to this role',409)
  requireIt(r.action==='model'||r.action==='computer'||actor.tools.includes(r.action),'Tool no longer permitted',403)
+ const linked=studio(c).missions?.find(m=>m.engineering?.run===r.id)
+ const reviewer=linked?studio(c).profiles.find(p=>p.name===r.params.reviewer):undefined
+ if(linked)requireIt(linked.engineering?.task===r.task&&linked.receipt===linked.engineering.receipt&&
+  r.action==='code'&&reviewer?.tools.includes('review')&&engineeringBasis(c,linked),'Engineering source or review permission changed',409)
  const grants=policy(c.id,r.agent,r.action)
  requireIt(grants,'Local policy is missing. Check this business in Local workers.',409)
  const files=(t.attachments||[]).map(id=>{
@@ -51,7 +55,7 @@ function fingerprint(c:Business,r:Run){
   requireIt(bytes instanceof Uint8Array&&bytes.length===file.size,'Attachment size changed. Review the file again.',409)
   return [id,file.name,file.size,createHash('sha256').update(bytes).digest('hex')]
  })
- return hash([c.id,deviceId(),roleId(c.id,actor.name),r.id,t.id,t.title,t.details,files,r.agent,actor.format,actor.model,actor.endpoint,actor.secret,r.action,r.params,!!r.analyse,!!r.diagnostic,!!r.toolAuto,actor.inputTypes,actor.dataClass,actor.jobLimit,...(actor.roleLimit===undefined?[]:[actor.roleLimit]),grants])
+ return hash([c.id,deviceId(),roleId(c.id,actor.name),r.id,t.id,t.title,t.details,files,r.agent,actor.format,actor.model,actor.endpoint,actor.secret,r.action,r.params,!!r.analyse,!!r.diagnostic,!!r.toolAuto,actor.inputTypes,actor.dataClass,actor.jobLimit,...(actor.roleLimit===undefined?[]:[actor.roleLimit]),...(linked&&reviewer?[linked.engineering,reviewer.name,reviewer.format,reviewer.model,reviewer.endpoint,reviewer.secret,reviewer.instructions,reviewer.skills]:[]),grants])
 }
 export function bindGrants(c:Business,before:Run[],a:Actor){
  const d=database(),runs=studio(c).runs
@@ -84,7 +88,7 @@ function allowanceHold(c:Business,r:Run,day:string){
  if(Number(usage.task)+(prior?.tasks.find(x=>x.id===r.task)?.used??0)>=(profile.jobLimit??40))return 'task_limit'
  return ''
 }
-import {belongs,invalidMission} from './missions'
+import {belongs,invalidMission,engineeringBasis} from './missions'
 function verifyGrant(c:Business,r:Run){
  if(r.action==='app'&&r.toolAuto)requireIt(Date.now()>=r.params.publishAt&&Date.now()<r.params.publishAt+900000,'Outside scheduled window',409)
  const m=studio(c).missions?.find(m=>belongs(m,r.task))

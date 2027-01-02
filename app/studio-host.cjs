@@ -27,11 +27,34 @@ function handoff(c,channel,op){
  if(op==='resume'&&c.owned===channel&&!c.inputPending){c.owned='';return true}
  return false
 }
+// The renderer receives only a disposable token. A capture taken before
+// takeover or against a replaced guest cannot authorize input.
+function guestFrames(clock=()=>performance.now()){
+ let last
+ return {
+  clear(){last=undefined},
+  record(c,channel,container,started,owned){
+   const age=clock()-started
+   if(age<0||age>=5000||c.abort.signal.aborted)throw Error('Expired capture')
+   last={c,channel,container,started,owned,token:randomUUID()}
+   return {token:last.token,age:Math.ceil(age)}
+  },
+  consume(c,channel,container,token){
+   const frame=last
+   if(!frame||token!==frame.token)return false
+   last=undefined
+   const age=clock()-frame.started
+   return frame.c===c&&frame.channel===channel&&frame.container===container&&frame.owned&&age>=0&&age<5000&&
+    c.held&&c.owned===channel&&!c.inputPending&&!c.abort.signal.aborted
+  }
+ }
+}
 function open({active,id,name,win,available,image,safeEnv}){
  const {BrowserWindow,ipcMain,dialog}=require('electron')
  const channel='studio-'+randomUUID(),file=join(__dirname,'studio.html')
  const w=new BrowserWindow({parent:win,width:1230,height:850,minWidth:720,minHeight:540,title:'Engineering · '+name,
   webPreferences:{preload:join(__dirname,'studio-preload.cjs'),additionalArguments:['--fh-studio='+channel],partition:channel,sandbox:true,contextIsolation:true,nodeIntegration:false}})
+ const frames=guestFrames()
  const contents=w.webContents
  contents.setWindowOpenHandler(()=>({action:'deny'}))
  contents.session.setPermissionRequestHandler((_w,_p,cb)=>cb(false))
@@ -73,17 +96,28 @@ function open({active,id,name,win,available,image,safeEnv}){
    }
    const c=list().find(c=>c.job===p.job)
    if(!c||!/^[\da-f-]{36}$/.test(c.guest))throw Error()
+   if(p.op==='stopGuest'){
+    frames.clear()
+    const safety=require('./safety.cjs')
+    c.abort.abort()
+    try{await safety.terminate(c.child)}finally{await safety.cleanupGuest(c.guest)}
+    return 'Guest stopped. Inspect interrupted work before retrying.'
+   }
+   if(['take','resume'].includes(p.op))frames.clear()
    if(p.op==='take'&&handoff(c,channel,'take')){return 'Waiting for next safe checkpoint'}
    if(p.op==='resume'&&handoff(c,channel,'resume')){return 'Resumed'}
    const container=(await call(['ps','-q','--no-trunc','--filter','label=founder.session='+c.guest])).toString().trim()
    available()
    if(!list().includes(c)||!/^[0-9a-f]{64}$/.test(container))throw Error()
    if(p.op==='view'){
+    const started=performance.now(),owned=!!c.held&&c.owned===channel&&!c.inputPending
     const png=await call(['exec',container,'sh','-ec','scrot -o -z /tmp/fh-view.png >/dev/null; cat /tmp/fh-view.png'])
     if(png.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')throw Error()
-    return 'data:image/png;base64,'+png.toString('base64')
+    available()
+    if(closed||!list().includes(c))throw Error()
+    return {...frames.record(c,channel,container,started,owned),url:'data:image/png;base64,'+png.toString('base64')}
    }
-   if(closed||!c.held||c.owned!==channel||c.inputPending)throw Error()
+   if(closed||!w.isFocused()||!frames.consume(c,channel,container,p.frame))throw Error()
    c.inputPending=true
    try{await call(['exec',container,...action(p)])}finally{c.inputPending=false}
    return 'Guest input delivered'
@@ -99,5 +133,5 @@ function open({active,id,name,win,available,image,safeEnv}){
  contents.on('destroyed',disconnect)
  w.loadFile(file)
 }
-module.exports={open,action,handoff}
+module.exports={open,action,handoff,guestFrames}
 

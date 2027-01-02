@@ -293,6 +293,25 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
      </details>})()}
    </div>}
    {m.issue&&<p>{m.issue}</p>}
+   {m.engineering?<button className="taskRow" onClick={()=>open(c,m.engineering!.task)}>Engineering handoff · {c.tasks.find(t=>t.id===m.engineering!.task)?.status||'Inspect archive'}</button>:
+    m.receipt&&m.issue==='Completed'&&(m.typed===2||m.contract)&&m.expires>Date.now()&&<details>
+     <summary>Prepare local change from accepted work</summary>
+     <p>Use a registered repository alias and two API roles enabled for code and review. Authorizing starts the worker when available. The selected roles receive your instructions, acceptance checks and the prior recommendation. Model usage may be billed.</p>
+     <form className="form" onSubmit={e=>{
+      e.preventDefault()
+      const d=new FormData(e.currentTarget)
+      void run('engineerOutcome',{...Object.fromEntries(d),id:m.id,receipt:m.receipt,turns:Number(d.get('turns')),authorize:d.has('authorize')},'Queued one local change and independent review')
+     }}>
+      <label>Repository alias<input required name="project" pattern="[a-zA-Z][a-zA-Z0-9_\-]{0,47}" maxLength={48}/></label>
+      <label>Engineering owner<select name="assignee" required>{agents(c).filter(p=>canDraft(p)&&p.tools.includes('code')).map(p=><option key={p.name}>{p.name}</option>)}</select></label>
+      <label>Independent code reviewer<select name="reviewer" required>{agents(c).filter(p=>canDraft(p)&&p.tools.includes('review')).map(p=><option key={p.name}>{p.name}</option>)}</select></label>
+      <label>Exact local change<textarea name="objective" required minLength={10} maxLength={800}/></label>
+      <label>Acceptance checks<textarea name="accept" required minLength={10} maxLength={500}/></label>
+      <label>Maximum author turns plus one reviewer request<input name="turns" type="number" required defaultValue={6} min={3} max={12}/></label>
+      <label className="tick"><input type="checkbox" name="authorize" required/>Authorize this local change and checks only. No push, PR or deployment.</label>
+      <button className="primary" disabled={busy||s.paused}>Authorize local work</button>
+     </form>
+    </details>}
    {Array.from(new Set([m.prior,m.source,m.plan,...m.history,...m.steps.map(x=>x.id),m.review])).filter(Boolean).map(id=>{
     const t=c.tasks.find(x=>x.id===id)
     return t&&<button key={id} className="taskRow" onClick={()=>open(c,t.id)}><span className="flex1">{t.title}<small>{t.assignee} · {t.by}</small></span><span>{t.status}</span></button>
