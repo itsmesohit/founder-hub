@@ -1,4 +1,4 @@
-FOUNDER HUB LOCAL 3.1.2  |  Windows operator guide
+FOUNDER HUB LOCAL 3.2.0  |  Windows operator guide
 
 DEVELOPMENT BUILD
 Keep Windows protection enabled. Use a disposable standard account and sample
@@ -393,3 +393,21 @@ After an interrupted run, the app checks for its own temporary folders
 during idle time. Only folders with matching device records older than one
 day are eligible. Review copies, receipts, user exports and backups stay
 under manual retention. Keep a verified recovery copy before any cleanup.
+
+WHAT TO TEST IN 3.2.0
+Use Operations > Weekly engineering and growth assignments on one sample
+business. Enabling this creates tasks only, with no model spend. Keep the
+desktop open and automatic work running. Stop planning after checking both
+assignments. A generic local notification announces the daily briefing.
+
+Connect a Google reporting account only after testing the signed build.
+Use your own Desktop OAuth JSON and a test property. Check the selected
+business, report ID, scope and account in the browser. Check a report
+against the provider before using totals. Disconnect locally to stop future
+syncs and remove the app grant in Google to revoke provider access.
+
+Team devices need individual enrollment. Operators may unqueue a waiting
+standalone draft. Claimed work and managed goals stay on the desktop.
+Background team alerts need a dedicated push signing key, device permission
+and a fresh subscription registration after the private portal restarts.
+See PHASES-7-15.md in the source for setup and remaining acceptance checks.
