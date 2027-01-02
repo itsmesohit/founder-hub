@@ -172,3 +172,57 @@ export function assessment(c:Business,day:string,prior?:Assessment):Assessment{
  return {...common,priority:'No weekly net decline',owner,next:'Check the latest experiment against its original target.',
   incident:open?{...open,state:'Recovered',evidence}:undefined}
 }
+
+// Local owner evidence for a rollout review. This never grants a capability.
+export const rolloutSteps=['Synthetic fixture','Local deliverable','Failure drill','Paused restore'] as const
+export type PilotRecord={
+ business:string,goal:string,measure:string,limit:number,at:number,fallback:string,
+ proofs:{id:string,updated:string}[]
+}
+export function pilotStatus(c:Business,now=Date.now()){
+ const s=studio(c),entry=s.pilot
+ if(c.stage==='Paused'||s.paused)return 'Paused'
+ if(c.tasks.some(t=>t.priority==='Urgent'&&t.status==='Blocked'))return 'Hold · urgent blocker'
+ if(!c.goal.trim()||!c.measure.trim()||!(s.dailyLimit??250))return 'Set an outcome, measure and budget'
+ if(!entry)return 'Awaiting four checks'
+ if(entry.business!==c.id||entry.goal!==c.goal||entry.measure!==c.measure||entry.limit!==(s.dailyLimit??250))return 'Recheck changed scope'
+ if(!Number.isFinite(entry.at)||entry.at>now||now-entry.at>=30*86400000)return 'Renew monthly review'
+ if(entry.proofs.length!==4||new Set(entry.proofs.map(x=>x.id)).size!==4)return 'Choose four distinct checks'
+ const results=entry.proofs.map(x=>c.tasks.find(t=>t.id===x.id&&t.updated===x.updated&&t.status==='Done'&&!t.diagnostic&&!t.internalCycle&&t.evidence.trim()&&Date.parse(t.updated)<=now&&now-Date.parse(t.updated)<30*86400000))
+ if(results.some(t=>!t)||new Set(results.map(t=>t?.evidence.trim())).size!==4)return 'Check stale, repeated or missing evidence'
+ return 'Ready for founder review'
+}
+
+// Use closed IST days only. The archived plan contains counts and proposals, never private prompts or task bodies.
+export function operatingPlan(c:Business,day=today()){
+ const s=studio(c),review=assessment(c,day),p=pulse(c,review.through)
+ const week=new Date(Date.parse(day)-((new Date(day).getUTCDay()+6)%7)*86400000).toISOString().slice(0,10)
+ const draft=weeklyExperiment(c,review.through)
+ const gap=review.matched!==14||review.days!==14
+ const trouble=p.blocked>0||p.late>0
+ const decline=!gap&&p.change!==null&&p.change<0
+ const traffic=!gap&&p.now.visits<p.old.visits
+ const owner=(role:string)=>s.profiles.some(a=>a.name===role)?role:'Founder'
+ const due=new Date(Date.parse(day)+6*86400000).toISOString().slice(0,10)
+ const engineering=trouble?'Triage the oldest blocked or overdue assignment. Reproduce the failure on a disposable fixture and propose a regression test.':
+  gap?'Trace one missing daily total from the import to the ledger. Add a synthetic test for missing, duplicate and corrected rows.':
+  decline?'Reconcile the largest change in expenses or refunds. Compare conversion events to completed orders using synthetic fixtures.':
+  traffic?'Check acquisition tracking and crawlability on the most affected landing page. Reproduce with synthetic referrers.':
+  'Trace consent, conversion and duplicate event handling. Specify a regression test against a known order count.'
+ const growth=gap?'List missing dates and owners. Design a baseline collection plan before proposing a campaign.':
+  decline?'Design a low-cost retention experiment. Compare net per visitor against a control. Stop if net per visitor drops.':
+  traffic?'Propose one organic search campaign for the largest traffic gap. Track qualified visits and net per visitor. Stop on lower conversion.':
+  draft?[draft.proposal,draft.expected,draft.stop].join(' '):'Verify the audience and traffic baseline. Define one measurable acquisition hypothesis and a stop condition.'
+ const context=[review.priority,p.summary,review.next,'For internal review only. Include evidence, gaps and a rollback or stop condition. No external changes, outreach or spend.'].join('\n')
+ const actions=[
+  {title:'Engineering review · '+week,assignee:owner('Engineer'),details:engineering+'\n'+context,due},
+  {title:'Growth review · '+week,assignee:owner('Product & Growth'),details:growth+'\n'+context,due}
+ ]
+ const previous=s.planning?.previous||[]
+ const open=c.tasks.filter(t=>previous.includes(t.id)&&active(t)).length
+ return {week,actions,open,ready:!open&&!s.paused&&c.stage!=='Paused'&&!actions.some(a=>c.tasks.some(t=>t.title===a.title))}
+}
+export function planningDue(c:Business){
+ const plan=studio(c).planning,at=Date.now()
+ return !!plan&&!plan.held&&at>=plan.next&&at<plan.until&&operatingPlan(c).ready
+}

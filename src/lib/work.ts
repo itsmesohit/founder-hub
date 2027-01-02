@@ -1,5 +1,5 @@
 import {importReceipts} from './settlements'
-import {metrics,weeklyExperiment,outcome,marketSignals,ranked,comparison,pulse} from './insights'
+import {pilotStatus,metrics,operatingPlan,planningDue,weeklyExperiment,outcome,marketSignals,ranked,comparison,pulse} from './insights'
 import {factInput} from './intelligence'
 import {mission,belongs,engineeringBasis} from './missions'
 import {createHash} from 'node:crypto'
@@ -171,6 +171,33 @@ export function apply(c:Business,op:string,p:any,a:Actor){
   log('Recorded cited fact revision '+fact.version,fact.id)
   return fact.id
  }
+ case 'weeklyPlanning':{
+  admin()
+  const {enabled}=z.object({enabled:z.boolean()}).strict().parse(p)
+  const s=c.studio??=studio(c),old=s.planning
+  if(enabled)requireIt(!s.paused&&c.stage!=='Paused','Resume this business first')
+  s.planning={previous:old?.previous||[],next:old?.next||0,until:enabled?Date.now()+28*86400000:0}
+  log(enabled?'Enabled four weeks of local assignment planning':'Stopped weekly assignment planning')
+  return c.id
+ }
+ case 'planningHold':{
+  admin()
+  const plan=studio(c).planning
+  requireIt(plan,'Planning unavailable')
+  plan.held=true
+  log('Weekly assignments paused after an error. Review roles and capacity.')
+  return c.id
+ }
+ case 'advancePlanning':{
+  admin()
+  const s=studio(c),plan=s.planning
+  requireIt(plan&&planningDue(c),'Planning is paused, not due or has unfinished work')
+  const draft=operatingPlan(c)
+  plan.previous=draft.actions.map(a=>add(a).id)
+  plan.next=Date.now()+7*86400000
+  log('Created two internal review assignments · '+draft.week)
+  return plan.previous[0]
+ }
  case 'planTrial':{
   admin()
   const input=z.object({comparison:comparison.optional(),receipt:z.string().optional(),proposal:z.string().trim().min(5).max(500),start:z.string().date()}).strict().parse(p)
@@ -209,6 +236,22 @@ export function apply(c:Business,op:string,p:any,a:Actor){
    s.book=importReceipts(input.csv,input.replace,s.metrics||[],s.book,now())
   }catch(e){throw new Problem((e as Error).message)}
   log('Reconciled daily receipts')
+  return c.id
+ }
+ case 'pilotReview':{
+  admin()
+  const s=c.studio??=studio(c)
+  if(p.withdraw===true){
+   delete s.pilot
+   log('Withdrew rollout review')
+   return c.id
+  }
+  const input=z.object({fallback:z.string().trim().min(12).max(260),tasks:z.array(z.string().min(1)).length(4)}).strict().parse(p)
+  const proofs=input.tasks.map(id=>({id,updated:find(id).updated}))
+  s.pilot={business:c.id,goal:c.goal,measure:c.measure,at:Date.now(),limit:s.dailyLimit??250,proofs,fallback:input.fallback}
+  const status=pilotStatus(c)
+  requireIt(status==='Ready for founder review',status)
+  log('Recorded four rollout checks for founder review')
   return c.id
  }
  case 'metrics':{

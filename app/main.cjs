@@ -3,7 +3,7 @@ const {app,BrowserWindow,dialog,shell,Menu,safeStorage,ipcMain,Notification}=req
 const fs=require('node:fs'), path=require('node:path'), os=require('node:os')
 const {execFile}=require('node:child_process')
 const {pathToFileURL}=require('node:url')
-const {accessReport,idRx,idFor,codeRx,InputError,ensure,policy,importPolicy,publicState,keyOK,safeEnv,bridgeOK,launchWorker}=require('./core.cjs')
+const {missingCredential,accessReport,idRx,idFor,codeRx,InputError,ensure,policy,importPolicy,publicState,keyOK,safeEnv,bridgeOK,launchWorker}=require('./core.cjs')
 const asset=path.join(__dirname,'logo.png'),page=pathToFileURL(path.join(__dirname,'index.html')).href
 const dist=app.isPackaged?process.resourcesPath:path.dirname(__dirname)
 const worker=path.join(dist,'worker'),node=app.isPackaged?path.join(dist,'runtime','node.exe'):(process.env.FH_DEV_NODE||'node')
@@ -11,7 +11,8 @@ const {install,hub,focus}=require('./host.cjs')
 const {KEY,MODEL,openAccount,checkScope}=require('./apiclaw.cjs')
 let teamServer
 const hooks=new Map()
-const stopListeners=()=>{teamServer?.close();teamServer?.closeAllConnections();teamServer=null;for(const s of hooks.values()){s.close();s.closeAllConnections()}hooks.clear()}
+const reportWork=new Map()
+const stopListeners=()=>{for(const controller of reportWork.values())controller.abort();teamServer?.close();teamServer?.closeAllConnections();teamServer=null;for(const s of hooks.values()){s.close();s.closeAllConnections()}hooks.clear()}
 let account
 let draftSession=null,draftMessage=''
 function endDrafts(message=''){
@@ -72,8 +73,65 @@ async function heartbeat(){
    try{safety.sweepScratch(directory(id),id)}catch{stopWarning='Check local temporary folders. Cleanup was incomplete.'}
   }
  }
+ if(idle&&diskFree()>=1)void reportTick().catch(()=>{stopWarning='Check scheduled imports under Connections.'})
  try{await maintenance.run(idle&&diskFree()>=1)}
  catch{stopWarning='Check available space and status storage.'}
+}
+const google=require('./google-read.cjs')
+function reportFile(id,source){
+ ensure(google.sources.includes(source),'Unknown report')
+ return path.join(directory(id),'google-'+google.sources.indexOf(source)+'.bin')
+}
+function readReport(id,source){
+ const file=reportFile(id,source)
+ if(!fs.existsSync(file))return
+ ensure(safeStorage.isEncryptionAvailable(),'Private storage unavailable.')
+ const g=JSON.parse(safeStorage.decryptString(fs.readFileSync(file)))
+ ensure(g.business===id&&g.source===source,'Google connection does not match this business.')
+ return g
+}
+function saveReport(g){
+ ensure(safeStorage.isEncryptionAvailable(),'Private storage unavailable.')
+ atomic(reportFile(g.business,g.source),safeStorage.encryptString(JSON.stringify(g)))
+}
+function reportStatus(id){
+ return google.sources.flatMap(source=>{
+  try{
+   const g=readReport(id,source)
+   return g?[{source,resource:g.resource,last:g.last,state:g.expires>Date.now()?g.state:'Expired',expires:g.expires}]:[]
+  }catch{return [{source,state:'Unlock the vault or disconnect'}]}
+ })
+}
+function reportGuard(id,controller){
+ available();controller.signal.throwIfAborted()
+ const s=stateFor(id)
+ ensure(!exiting&&!host.importing()&&known.has(id)&&!s.held&&!s.stagePaused,'Check the business and paused jobs.')
+}
+async function reportTick(){
+ if(reportWork.size||hub.automaticPaused()||locked||gate.stopped||exiting||host.importing())return
+ for(const id of known.keys()){
+  const s=stateFor(id)
+  if(s.held||s.stagePaused)continue
+  for(const source of google.sources){
+   let grant
+   try{grant=readReport(id,source)}catch{stopWarning='Unlock or disconnect unavailable Google reports.';continue}
+   if(!google.ready(grant,Date.now()))continue
+   const controller=new AbortController(),key=reportFile(id,source)
+   const guard=()=>{
+    reportGuard(id,controller)
+    ensure(!hub.automaticPaused()&&grant.expires>Date.now()&&readReport(id,source)?.id===grant.id,'Google grant changed.')
+   }
+   reportWork.set(key,controller)
+   try{
+    await google.sync({grant,guard,save:saveReport,record:async data=>{
+     guard()
+     ensure((await hub.recordTotals(id,data)).ok,'Check the daily report.')
+     host.changed()
+    },signal:controller.signal})
+   }finally{reportWork.delete(key)}
+   return
+  }
+ }
 }
 const devices=new Map(),busy=new Set()
 const capacity=require('./capacity.cjs')
@@ -102,7 +160,7 @@ else{
   fs.mkdirSync(home,{recursive:true,mode:0o700})
   const migration=await require('./upgrade.cjs').openProfile(base,versionNumber,hub,gate)
   hub.usePolicyVersion((business,role,action)=>require('./policy-version.cjs').policyVersion(base,read,business,role,action))
-  if(migration)stopWarning='Upgrade snapshot checked. Inspect the paused queue and validate your backup before unlocking.'
+  if(migration)stopWarning='Upgrade snapshot checked. Pending jobs need fresh authorization. Check Decisions and validate the backup before unlocking.'
   await hub.restoreJournal()
   await hub.releaseExpired()
   const reconciled=await hub.reconcileInterrupted(undefined,undefined,held,()=>gate.block())
@@ -210,7 +268,7 @@ function list(){
    let keys=[],locked=false
    try{keys=Object.keys(getKeys(dir))}catch{locked=true}
    const st=stateFor(c.business)
-   profiles.push({...publicState(c),researchOrigins:c.researchOrigins||[],keys,locked,status:{...st}})
+   profiles.push({...publicState(c),reports:reportStatus(c.business),researchOrigins:c.researchOrigins||[],keys,locked,status:{...st}})
   }catch{issues.push(ent.name)}
  }
  const order=[...known.keys()];profiles.sort((a,b)=>order.indexOf(a.business)-order.indexOf(b.business));return {profiles,issues,stopped:gate.stopped,stopWarning,emergencyPending,autoPaused:hub.automaticPaused(),drafts:!!draftSession,draftMessage,claw:account.state(),free:Math.round(os.freemem()/1073741824*10)/10,total:Math.round(os.totalmem()/1073741824),running:busy.size,capacity:pool.snapshot(),build:versionNumber,freeDisk:diskFree(),protection:safeStorage.isEncryptionAvailable()}
@@ -400,6 +458,7 @@ async function start(id,mode,session=null){
      }
      if(msg.op==='check'){
       if(control.owned){
+       if(!control.held)control.handoff=(control.handoff||0)+1
        control.held=true
        while(control.owned){verifyPass();await new Promise(r=>setTimeout(r,150))}
        control.held=false
@@ -420,6 +479,7 @@ async function start(id,mode,session=null){
      if(data.notice)data.credentials=safety.credentials(c,keys,null,data.notice)
      if(activeJob&&msg.op==='file')await hub.progress(id,activeJob.id,'files')
      if(activeJob&&msg.op==='check'&&msg.extra.job===activeJob.id){
+      if(activeJob.action==='computer')data.handoff=control.handoff||0
       const phase=msg.extra.phase
       if(['model','response','working','testing','editing','research','reviewing','saving','reviewer'].includes(phase))await hub.progress(id,activeJob.id,phase)
      }
@@ -431,7 +491,7 @@ async function start(id,mode,session=null){
      if(msg.op==='finish'&&data.ok){
       if(activeJob&&activeJob.id===msg.extra.job){
        const ok=!(data.blocked??msg.extra.blocked)
-       proof.note(c,activeJob.agent,activeJob.action,fingerprint,ok)
+       proof.note(c,activeJob.agent,activeJob.action,fingerprint,ok,activeJob.params?.kind==='plan'||activeJob.params?.engine==='openhuman'?'plan':undefined)
        if(activeJob.action==='code'&&activeJob.reviewer)proof.note(c,activeJob.reviewer.agent,'review',fingerprint,ok)
       }
       activeJob=null;done=true;ack=!!(data.blocked??msg.extra.blocked);awaiting=false}
@@ -498,8 +558,7 @@ function connectionHold(id,secrets,search){
   const local=secrets.filter(x=>x&&x!==KEY)
   if(search||local.length){
    const keys=getKeys(directory(id))
-   if(search&&!keys.FH_KEY_SEARCH)return 'search_key'
-   if(local.some(x=>!keys[x]))return 'missing_key'
+   return missingCredential(keys,local,search)
   }
   return ''
  }catch{return 'vault'}
@@ -527,7 +586,8 @@ async function inspectQueued(id,run){
    if(hold)return hold
   }
   const action=state.action==='model'&&role.format==='Ollama'?'Ollama':state.action
-  if(!continuity.enough(os.freemem(),diskFree(),action))return continuity.isHeavy(action)?'heavy':'resources'
+  const minimum=capacity.minimum(action,os.freemem()/1073741824,diskFree())
+  if(minimum)return minimum
   return state.automatic?'automatic':'manual'
  }catch{return 'policy'}
 }
@@ -535,7 +595,12 @@ async function autoTurn(){
  if(gate.stopped||host.importing()||hub.automaticPaused()||exiting)return false
  if(seenChange===hub.changes()&&Date.now()<autoNext)return false
  // A reporting fault must not starve other businesses of their next claim.
- try{await hub.captureBriefing()}catch{stopWarning='Daily briefing unavailable. Check local storage.'}
+ try{
+  if(await hub.captureBriefing()){
+   host.changed()
+   try{if(Notification.isSupported())new Notification({title:'Founder Hub',body:'Your daily portfolio briefing is ready in Operations.'}).show()}catch{}
+  }
+ }catch{stopWarning='Daily briefing unavailable. Check local storage.'}
  if(await hub.advanceMissions())host.changed()
  seenChange=hub.changes()
  autoNext=Date.now()+12000
@@ -552,10 +617,10 @@ async function autoTurn(){
   const id=j.business
   const ready=await inspectQueued(id,j.run)
   if(ready!=='automatic'){
-   const phase=['missing_key','search_key'].includes(ready)?'missing_key':
+   const phase=['missing_key','search_key','tavily_key','serper_key','reach_key'].includes(ready)?'missing_key':
     ['device_limit','business_limit','role_limit','task_limit','quota'].includes(ready)?'quota':
     ['authorization','policy','file_type','core','vault'].includes(ready)?'policy':
-    ['resources','heavy','leased'].includes(ready)?'resources':ready==='cooldown'?'cooldown':''
+    capacity.isHold(ready)?'resources':ready==='cooldown'?'cooldown':''
    if(phase)await hub.progress(id,j.run,phase)
    continue
   }
@@ -600,7 +665,7 @@ async function command(op,p={}){
   if(choice.canceled)return 'Cancelled'
   const file=choice.filePaths[0]
   const cfg=JSON.parse(fs.readFileSync(file,'utf8'))
-  if(!await confirm('Open the private team dashboard?',String(cfg.host)+':'+cfg.port+'\nEnrolled devices can read assigned company task details and results. Operators can assign work, accept human results and pause new jobs. Only use a protected device file and private network.','Start team dashboard'))return 'Cancelled'
+  if(!await confirm('Open the private team dashboard?',String(cfg.host)+':'+cfg.port+(cfg.webPush?'\nOpted-in enrolled devices may send generic background alerts through their browser push provider. Provider terms apply.':'')+'\nEnrolled devices can read assigned company task details and results. Operators can assign work, accept human results and pause new jobs. Only use a protected device file and private network.','Start team dashboard'))return 'Cancelled'
   available()
   const s=require('./team.cjs').team(cfg,{ready:()=>teamServer===s&&!locked&&!gate.stopped&&!exiting&&!host.importing(),view:hub.teamView,change:async(u,p)=>{const v=await hub.teamChange(u,p);if(v.ok)host.changed();return v}})
   await new Promise((ok,fail)=>s.once('error',fail).listen(cfg.port,cfg.host,ok))
@@ -641,6 +706,32 @@ async function command(op,p={}){
   await hub.chatWrite(id,'replyState',{id:item.id,status,receipt})
   host.changed()
   return status==='Sent'?'Provider accepted the reply':'Check the provider. No automatic retry.'
+ }
+ if(op==='googleLink'||op==='googleForget'){
+  const {source,resource}=p,key=reportFile(id,source)
+  ensure(known.has(id),'Choose a business.')
+  if(op==='googleForget'){
+   if(!await confirm('Remove '+source+' for '+known.get(id)+'?','Stop this schedule and delete its local grant. You can also revoke access in your Google account.','Disconnect'))return 'Cancelled'
+   reportWork.get(key)?.abort()
+   fs.rmSync(key,{force:true})
+   return 'Removed the local grant.'
+  }
+  google.validateResource(source,resource)
+  ensure(!reportWork.has(key)&&safeStorage.isEncryptionAvailable(),'Wait for the current read or unlock the Windows vault.')
+  const controller=new AbortController(),guard=()=>reportGuard(id,controller)
+  reportWork.set(key,controller)
+  try{
+   guard()
+   if(!await confirm('Connect '+source+' for '+known.get(id)+'?',resource+'\nSelect your Google Desktop client JSON, then grant read-only access in the browser. Save an encrypted refresh token on this PC. Read one day of totals daily for 30 days, with a three-day reporting delay. Provider quotas or charges may apply. Replaces this service’s previous schedule.','Choose client file'))return 'Cancelled'
+   const result=await dialog.showOpenDialog(win,{title:'Desktop OAuth client JSON',properties:['openFile'],filters:[{name:'Google client',extensions:['json']}]})
+   if(result.canceled)return 'Cancelled'
+   const file=result.filePaths[0],st=fs.lstatSync(file)
+   ensure(st.isFile()&&st.size<16384,'Choose a small desktop client file.')
+   const client=JSON.parse(fs.readFileSync(file,'utf8')).installed
+   const grant=await google.connect({client,source,resource,business:id,open:url=>shell.openExternal(url),signal:controller.signal,guard})
+   guard();saveReport(grant)
+   return 'Consent saved. The first successful import will appear under Operations.'
+  }finally{reportWork.delete(key)}
  }
  if(op==='totals'){
   available()

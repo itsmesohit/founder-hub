@@ -78,6 +78,11 @@ static class Program {
             start.Enabled=false;
             start.Text="RUNNING · Synthetic file only · Esc or move mouse to stop";
             var hwnd=form.Handle;
+            // Any geometry change during the attended check invalidates its target.
+            form.DpiChanged+=(_,_)=>cancel.Cancel();
+            form.LocationChanged+=(_,_)=>cancel.Cancel();
+            form.SizeChanged+=(_,_)=>cancel.Cancel();
+            Microsoft.Win32.SystemEvents.DisplaySettingsChanged+=(_,_)=>cancel.Cancel();
             var token=cancel.Token;
             cancel.CancelAfter(15000);
             try {

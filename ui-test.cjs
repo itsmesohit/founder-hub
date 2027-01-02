@@ -127,7 +127,12 @@ app.whenReady().then(async()=>{
  memory.freemem=()=>5*1024**3
  try{
   const readiness=()=>go('readState().then(c=>window.computer.inspect(c.id,c.studio.runs[0].id))')
-  assert.equal(await readiness(),'heavy')
+  assert.equal(await readiness(),'heavy_disk')
+  memory.freemem=()=>3*1024**3
+  gb=24
+  assert.equal(await readiness(),'heavy_ram')
+  memory.freemem=()=>5*1024**3
+  gb=19
   await click('[data-do="once"]',manage,800)
   assert.equal(calls.length,0)
   assert.equal(await go("readState().then(c=>c.tasks[0].status)"),'To do')

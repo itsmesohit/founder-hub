@@ -24,7 +24,9 @@ function checkSnapshot(file,expected){
  const db=new DatabaseSync(file,{readOnly:true,allowExtension:false})
  try{
   inspect(db)
-  if(fingerprint(db).sha256!==expected||db.prepare('SELECT 1 FROM run_log LIMIT 1').get()||!db.prepare('SELECT paused FROM run_settings WHERE id=1').get()?.paused)throw Error('Rollback check failed')
+  const authority=['run_log','run_grants','job_leases','checked_claims','local_identity']
+  if(fingerprint(db).sha256!==expected||authority.some(table=>db.prepare('SELECT 1 FROM '+table+' LIMIT 1').get())||
+    db.prepare('SELECT paused FROM run_settings WHERE id=1').get()?.paused!==1)throw Error('Rollback check failed')
  }finally{db.close()}
 }
 async function openProfile(base,version,hub,gate){
@@ -64,6 +66,12 @@ async function openProfile(base,version,hub,gate){
  hub.init(base)
  try{
   if(gate.stopped)await hub.pauseAutomatic(true)
+  if(receipt){
+   // Older signatures do not cover dispatch mode. Never re-sign a pending action.
+   await hub.restoreJournal()
+   hub.database().prepare("UPDATE run_grants SET expires=0 WHERE run IN (SELECT run FROM run_log WHERE started='' AND closed='')").run()
+   await hub.releaseExpired()
+  }
   if(old!==version){
    const tmp=stamp+'.'+randomUUID()
    fs.writeFileSync(tmp,version,{mode:0o600,flag:'wx',flush:true})

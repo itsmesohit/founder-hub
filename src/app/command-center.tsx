@@ -1,8 +1,8 @@
 import {supportDraft,feedbackGroups,currentFacts,lessons,dailyReport,documentation,findRelated,graph,feedbackSummary,observationText} from '@/lib/intelligence'
 import React,{useState} from 'react'
 import {agents,canDraft,studio} from '@/lib/agents'
-import {comparisonSheet,sourceReview,supportedBrief,intentGroups} from '@/lib/research'
-import {comparison,ranked,marketSignals,pulse,weeklyExperiment,trialStatus,type Assessment,type Comparison,type Trial} from '@/lib/insights'
+import {tracePassages,comparisonSheet,sourceReview,supportedBrief,intentGroups} from '@/lib/research'
+import {operatingPlan,pilotStatus,rolloutSteps,comparison,ranked,marketSignals,pulse,weeklyExperiment,trialStatus,type Assessment,type Comparison,type Trial} from '@/lib/insights'
 import {today,type Business} from '@/lib/model'
 import {reconciliation} from '@/lib/settlements'
 type Props={items:Business[],query:string,open:(c:Business,id:string)=>void,send:(c:Business,op:string,payload:any)=>Promise<void>}
@@ -47,6 +47,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
  const [question,ask]=useState('')
  const suggestion=question? supportDraft(c,question):undefined
  const [term,search]=useState(''),[raw,feedback]=useState('')
+ const plan=operatingPlan(c),planning=s.planning,scheduled=!!planning&&planning.until>Date.now()&&!planning.held
  const score=pulse(c),experiment=weeklyExperiment(c),balance=reconciliation(s.metrics,s.book,today())
  const [signalId,selectSignal]=useState('')
  const signals=marketSignals(c),signal=signals.find(x=>x.receipt===signalId)
@@ -115,6 +116,14 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     <button className="primary" disabled={busy||roles.length<3||manager===reviewer}>Start goal</button>
    </form>
   </details>
+  <details><summary>Weekly engineering and growth assignments · {scheduled?'On':planning?.held?'Check settings':'Off'}</summary>
+   <p>Every seven days for four weeks, create these two tasks using the latest closed days. The first pair is due immediately. Planning waits for both tasks to close. Running an agent requires a separate authorization.</p>
+   {plan.actions.map(a=><section key={a.title}><strong>{a.title} · {a.assignee}</strong><p style={{whiteSpace:'pre-line'}}>{a.details}</p></section>)}
+   {!!plan.open&&<p>Waiting for {plan.open} previous assignments.</p>}
+   {planning&&scheduled&&<p>Next eligible turn · {when(Math.max(Date.now(),planning.next))} · Ends {when(planning.until)}. Automatic work must be running.</p>}
+   {planning?.held&&<p>Planning stopped after an error. Review roles and storage before enabling it again.</p>}
+   <button className="secondary" disabled={busy||!scheduled&&(s.paused||c.stage==='Paused')} onClick={()=>run('weeklyPlanning',{enabled:!scheduled},scheduled?'Weekly planning stopped':'Four weeks of local planning enabled')}>{scheduled?'Stop weekly planning':'Enable four weeks of planning'}</button>
+  </details>
   {(s.checkedDisabled||goals.some(m=>m.typed))&&<details><summary>Checked research settings</summary>
     <p>Disabling checked research revokes active checked goals for {c.name}. Existing records remain available. Check any interrupted request before starting again.</p>
     <button className="secondary" disabled={busy} onClick={()=>run('checkedDispatch',{enabled:!!s.checkedDisabled},s.checkedDisabled?'Checked research enabled':'Checked goals revoked')}>{s.checkedDisabled?'Enable checked research':'Disable and stop checked goals'}</button>
@@ -135,6 +144,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
   <details><summary>Knowledge and lessons</summary>
     <label>Find related work<input type="search" value={term} onChange={e=>search(e.target.value)} placeholder="Traffic, failed tests, costs…"/></label>
     {findRelated(c,term).slice(0,6).map(r=><button className="taskRow" key={r.task!.id} onClick={()=>open(c,r.task!.id)}>{r.task!.title} · {r.label}</button>)}
+    <ArchiveSearch key={c.id+'-'+c.rev} c={c} term={term} open={open}/>
     {lessons(c,term).map(f=><button key={f.id} className="taskRow" onClick={()=>open(c,f.source)}>Prior remedy · {f.passage} · Check applicability</button>)}
     <details><summary>Company facts · {currentFacts(c).length} current</summary>
      <p>Only cited passages from approved work qualify. Saving the same name adds a revision. Previous versions stay in the local history. Facts do not grant permissions.</p>
@@ -273,6 +283,27 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     {s.book.history.map(({at,previous:r},i)=><small key={i}>Replaced {at} · {r.day} · {r.ref} · {r.kind} {r.order} · {r.currency} {(r.amount/100).toFixed(2)}</small>)}
    </details>}
   </details>
+  <details><summary>Rollout review · {pilotStatus(c)}</summary>
+   <p>Stop owner · Founder. Budget · {s.dailyLimit??250} model attempts per day. Outcome · {c.goal||'Set the company goal'} · {c.measure||'Add a measure'}.</p>
+   <p>Choose four distinct completed tasks with evidence from the last 30 days. Verify the evidence yourself. This record cannot start work or enable a service.</p>
+   <form className="form" key={s.pilot?.at||0} onSubmit={e=>{
+    e.preventDefault()
+    const d=new FormData(e.currentTarget)
+    void run('pilotReview',{tasks:d.getAll('proof'),fallback:d.get('fallback')},'Rollout review saved. No permissions changed.')
+   }}>
+    {rolloutSteps.map((label,i)=><label key={label}>{label}
+     <select required name="proof" defaultValue={s.pilot?.proofs[i]?.id||''}>
+      <option value="">Select completed work</option>
+      {eligibleFacts.map(t=><option key={t.id} value={t.id}>{t.title} · {t.updated.slice(0,10)}</option>)}
+     </select>
+    </label>)}
+    <label>Manual fallback<textarea name="fallback" required minLength={12} maxLength={260} defaultValue={s.pilot?.fallback} placeholder="Who takes over and how to continue if a worker stops"/></label>
+    <button disabled={busy} className="secondary">Record rollout review</button>
+   </form>
+   {s.pilot&&<><small>Recorded {when(s.pilot.at)} · {s.pilot.fallback}</small>
+    {s.pilot.proofs.map(({id},i)=>c.tasks.some(t=>t.id===id)&&<button key={id} className="text" onClick={()=>open(c,id)}>Inspect {rolloutSteps[i]}</button>)}
+    <button disabled={busy} className="text" onClick={()=>run('pilotReview',{withdraw:true},'Record withdrawn.')}>Withdraw review</button></>}
+  </details>
   <details><summary>Human team · {c.members.length}</summary>
    <form className="form" onSubmit={async e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f);if(await run('addContact',{name:d.get('name'),email:d.get('email')},'Local contact saved. Choose them in New task.'))f.reset()}}>
     <p>Add local assignees for this business. No invitations, account access or messages are sent. Mobile devices enroll separately.</p>
@@ -367,7 +398,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
  </article>
 }
 type Briefing={day:string,at:string,summary:{id:string,name:string,metrics:string,paused:boolean,
- assessment?:Assessment,reconciliation?:string,
+ plan?:ReturnType<typeof operatingPlan>,assessment?:Assessment,reconciliation?:string,
  allowance?:{utc:string,used:number,reserved:number,remaining:number},
  exceptions?:{id:string,owner:string,reason:string,due:string}[],trials?:{id:string,owner:string,end:string,outcome:string}[],
  capacity?:{week:string,waiting:number,active:number,limit:number,roles:{name:string,open:number,blocked:number}[]},sources:{name:string,at:string,end:string}[],goals:{id:string,owner:string,phase:string,receipt:boolean,unknown:boolean,jobs:number,next:string,reviewAt?:string}[]}[]}
@@ -395,6 +426,9 @@ function BriefingArchive(){
      {c.assessment.incident&&<p>{c.assessment.incident.severity} · {c.assessment.incident.state} · Opened {c.assessment.incident.opened} · Last verified comparison · {c.assessment.incident.evidence}</p>}
      <p>{c.assessment.next}</p>
     </section>}
+    {c.plan&&<details><summary>Proposed work for the week of {c.plan.week}</summary>
+     {c.plan.actions.map(a=><section key={a.title}><strong>{a.assignee} · {a.title}</strong><p style={{whiteSpace:'pre-line'}}>{a.details}</p></section>)}
+    </details>}
     {c.reconciliation&&<small>Receipts · {c.reconciliation}</small>}
     {c.allowance&&<small>Company requests · {c.allowance.utc} UTC · {c.allowance.used} consumed · {c.allowance.reserved} reserved · {c.allowance.remaining} remaining · Provider charges unknown</small>}
     {c.capacity&&<details><summary>Weekly resource review · {c.capacity.week}</summary>
@@ -446,4 +480,44 @@ function ComparisonSheet({plan,rows}:{plan:import('@/lib/research').Plan,rows:im
    <p>Compare one consented cohort against an unchanged version. Stop for lost progress or unreliable data. Bring the measured result to the founder before any launch.</p>
   </details>}
  </details>
+}
+
+export function PassageChecks({research}:{research:import('@/lib/research').ResearchState}){
+ const [text,set]=useState<string>()
+ const {plan,artifact:a}=research
+ const value=text??a.draft
+ const check=tracePassages(plan,a.rows,value)
+ return <details><summary>Check citations · {check.matched} of {check.checks.length} lines matched · {check.gaps.length} query gaps</summary>
+  <small>Paste one exact passage per line with its source, for example [2]. Matching text cannot confirm truth. Local only. Edits here do not change the report.</small>
+  <textarea aria-label="Passages to check" rows={5} maxLength={48000} value={value} onChange={e=>set(e.target.value)}/>
+  {check.checks.map((r,i)=><details key={i}><summary>Line {i+1} · {r.status}</summary>
+   <p>{r.line}</p><small>Matching sources · {r.exact.join(', ')||'none'} · Mismatched citations · {r.missing.join(', ')||'none'} · Different figures · {r.conflicts.join(', ')||'none'}</small>
+  </details>)}
+  {!!check.omitted&&<p>{check.omitted} more lines need a separate check.</p>}
+  {check.gaps.map(q=><p key={q}>No inspected page for “{q}”</p>)}
+  {check.issues.map(s=><p key={s.id}>SEO · [{s.id}] {s.target} · {s.fixes.join(' · ')}</p>)}
+ </details>
+}
+
+function ArchiveSearch({c,term,open}:{c:Business,term:string,open:Props['open']}){
+ const [hits,setHits]=useState<{term:string,total:number,results:{id:string,offset:number}[]}>()
+ const [state,setState]=useState('')
+ async function search(){
+  setState('Searching…')
+  try{
+   const response=await fetch('/api/knowledge',{method:'POST',headers:{'x-founder-hub':'1','content-type':'application/json'},body:JSON.stringify({query:term,rev:c.rev,business:c.id})})
+   if(!response.ok)throw Error()
+   setHits({...await response.json(),term});setState('')
+  }catch{setState('Refresh the company and try again. Use up to 240 characters.')}
+ }
+ return <div><button type="button" className="secondary" disabled={!term.trim()||state==='Searching…'} onClick={search}>Search full history</button>
+  <small role="status">{state}</small>
+  {!state&&hits?.term===term&&<section>
+   <small>{hits.results.length} matches across {hits.total} completed or blocked tasks · local words and related concepts</small>
+   {hits.results.map(row=>{
+    const t=c.tasks.find(v=>v.id===row.id)
+    return t&&<button type="button" className="taskRow" key={row.id} onClick={()=>open(c,t.id)}><span>{t.title}<small>{(t.status==='Done'?t.evidence:t.reason).slice(row.offset,row.offset+240)}</small></span></button>
+   })}
+  </section>}
+ </div>
 }

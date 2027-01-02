@@ -55,6 +55,12 @@ for(const [channel,rule] of Object.entries(channels))test(channel+' exact consen
  for(const change of [{account:'different'},{caption:'edited'},{license:''},{operation:'schedule'},{quota:'0'}])await assert.rejects(run({...d,...change}))
  for(const change of [{enabled:false},{expires:'2020-01-01'},{owned:false}])await assert.rejects(run(d,{...target,...change}))
  owner='43';await assert.rejects(run());owner='42'
+ const revoking={...target}
+ await assert.rejects(social({...c,agent:'QA',params:{input:d}},c,revoking,verify,async(...args)=>{
+  const response=await provider(...args)
+  revoking.expires='2020-01-01'
+  return response
+ }))
  assert.equal(sent,0)
  assert.match(await run(),new RegExp(channel))
  await assert.rejects(run(),/receipt/)
@@ -81,4 +87,12 @@ test('Typed connectors reject changed code, extra fields, missing outputs and wr
  await run({module:file,url:''})
  await writeFile(file,'modified')
  await assert.rejects(run({module:file,url:''}))
+})
+test('Typed API requires declared scopes and finite numeric input',async()=>{
+ const target={enabled:true,url:'https://example.invalid/',manifest:{operation:'test',destination:'https://example.invalid/',input:{n:'number'},output:{ok:'boolean'},cost:'none',dataClass:'public',audit:'receipt',secretAlias:'',rollback:'local',scopes:'read'}}
+ await assert.rejects(contract(target,'test',{n:1}))
+ target.manifest.scopes=['read']
+ await assert.rejects(contract(target,'test',{n:NaN}))
+ const accept=await contract(target,'test',{n:1})
+ assert.deepEqual(accept({ok:true}),{ok:true})
 })

@@ -110,3 +110,29 @@ export function comparisonSheet(plan:Plan,rows:Artifact['rows']){
  const count=new Set(sites.map(s=>s.row.target)).size
  return {sites,count,missing:Math.max(0,plan.target-count),groups:intentGroups(plan,rows)}
 }
+
+// A check matches stored passages only. It cannot make a network request or
+// certify the truth of a publisher's statement.
+export function tracePassages(plan:Plan,rows:Artifact['rows'],draft:string){
+ const valid=rows.filter(r=>r.method!=='Snippet'&&!r.failure&&r.claim.trim()&&plan.origins.includes(new URL(r.url).origin))
+ const norm=(s:string)=>s.normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim()
+ const numbers=(s:string)=>s.replace(/\d+(?:[,.]\d+)*/g,'#')
+ const lines=draft.slice(0,48000).split(/\r?\n/).map(x=>x.trim()).filter(Boolean)
+ const checks=lines.slice(0,80).map(line=>{
+  const cites=Array.from(new Set(Array.from(line.matchAll(/\[(\d{1,3})\]/g),m=>Number(m[1]))))
+  const phrase=norm(line.replace(/\[\d{1,3}\]/g,'').replace(/^[-*•]\s*/,'').replace(/^[“"]|[”"]\s*$/g,''))
+  const exact=valid.filter(r=>phrase.length>=16&&norm(r.claim).includes(phrase)).map(r=>r.id)
+  const pattern=numbers(phrase)
+  const conflicts=valid.filter(r=>phrase.length>=16&&/\d/.test(phrase)&&!exact.includes(r.id)&&numbers(norm(r.claim)).includes(pattern)).map(r=>r.id)
+  const missing=cites.filter(id=>!exact.includes(id))
+  return {line,cites,exact,conflicts,missing,status:conflicts.length?'Check figures':missing.length?'Citation mismatch':!exact.length?'No matching excerpt':!cites.length?'Add a citation':'Text matched'}
+ })
+ const gaps=plan.queries.filter((_,i)=>!valid.some(r=>r.query===i))
+ const issues=valid.flatMap(r=>{
+  const seo=r.seo
+  if(!seo)return []
+  const fixes=[!seo.title&&'Add a page title',!seo.headings&&'Review missing headings',seo.canonical!=='Self'&&'Check canonical URL',seo.robots==='Noindex'&&'Confirm indexing intent',seo.refresh&&'Review refresh redirect',seo.sitemap==='Check URL'&&'Inspect sitemap location'].filter(Boolean)
+  return fixes.length?[{id:r.id,target:r.target,fixes}]:[]
+ })
+ return {checks,gaps,issues,omitted:Math.max(0,lines.length-checks.length),matched:checks.filter(x=>x.status==='Text matched').length}
+}

@@ -43,7 +43,8 @@ function fingerprint(c:Business,r:Run){
  requireIt(t&&actor&&t.assignee===r.agent&&r.device,'Task no longer belongs to this role',409)
  requireIt(r.action==='model'||r.action==='computer'||actor.tools.includes(r.action),'Tool no longer permitted',403)
  const linked=studio(c).missions?.find(m=>m.engineering?.run===r.id)
- const reviewer=linked?studio(c).profiles.find(p=>p.name===r.params.reviewer):undefined
+ const reviewer=r.action==='code'&&r.params.reviewer?studio(c).profiles.find(p=>p.name===r.params.reviewer):undefined
+ if(r.action==='code'&&r.params.reviewer)requireIt(reviewer&&reviewer.name!==actor.name&&reviewer.tools.includes('review'),'Independent reviewer unavailable',409)
  if(linked)requireIt(linked.engineering?.task===r.task&&linked.receipt===linked.engineering.receipt&&
   r.action==='code'&&reviewer?.tools.includes('review')&&engineeringBasis(c,linked),'Engineering source or review permission changed',409)
  const grants=policy(c.id,r.agent,r.action)
@@ -55,13 +56,23 @@ function fingerprint(c:Business,r:Run){
   requireIt(bytes instanceof Uint8Array&&bytes.length===file.size,'Attachment size changed. Review the file again.',409)
   return [id,file.name,file.size,createHash('sha256').update(bytes).digest('hex')]
  })
- return hash([c.id,deviceId(),roleId(c.id,actor.name),r.id,t.id,t.title,t.details,files,r.agent,actor.format,actor.model,actor.endpoint,actor.secret,r.action,r.params,!!r.analyse,!!r.diagnostic,!!r.toolAuto,actor.inputTypes,actor.dataClass,actor.jobLimit,...(actor.roleLimit===undefined?[]:[actor.roleLimit]),...(linked&&reviewer?[linked.engineering,reviewer.name,reviewer.format,reviewer.model,reviewer.endpoint,reviewer.secret,reviewer.instructions,reviewer.skills]:[]),grants])
+ return hash([c.id,deviceId(),roleId(c.id,actor.name),r.id,t.id,t.title,t.details,files,r.agent,actor.format,actor.model,actor.endpoint,actor.secret,r.action,r.params,!!r.analyse,!!r.diagnostic,!!r.toolAuto,actor.inputTypes,actor.dataClass,actor.jobLimit,...(actor.roleLimit===undefined?[]:[actor.roleLimit]),'scope-v2',!!r.automatic,actor.instructions,actor.skills,...(reviewer?[linked?.engineering,reviewer.name,reviewer.format,reviewer.model,reviewer.endpoint,reviewer.secret,reviewer.instructions,reviewer.skills]:[]),grants])
 }
 export function bindGrants(c:Business,before:Run[],a:Actor){
  const d=database(),runs=studio(c).runs
  for(const old of before)if(!runs.some(r=>r.id===old.id))d.prepare('DELETE FROM run_grants WHERE run=? AND business=?').run(old.id,c.id)
  for(const r of runs){
-  if(!r.device||before.some(x=>x.id===r.id))continue
+  if(!r.device)continue
+  const previous=before.find(x=>x.id===r.id)
+  if(previous){
+   if(!!previous.automatic!==!!r.automatic){
+    requireIt(a.owner&&!a.agent&&!a.device&&r.action==='model'&&r.automatic&&!r.started,'Only the founder may promote a waiting draft',403)
+    // Check the previous permit before changing just the dispatch mode. Never renew it.
+    verifyGrant(c,previous)
+    requireIt(d.prepare('UPDATE run_grants SET grant_hash=? WHERE run=? AND used=0 AND expires>?').run(fingerprint(c,r),r.id,Date.now()).changes===1,'Review the original authorization',409)
+   }
+   continue
+  }
   requireIt(a.owner&&!a.agent&&!a.device,'Only the local operator can authorize work',403)
   const end=r.action==='app'&&r.toolAuto?r.params.publishAt+900000:Date.now()+86400000
   const turns=limit(r)

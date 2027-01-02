@@ -31,10 +31,10 @@ function scope(c,dir,base){
 function evidence(clock=Date.now){
  const facts=new Map(),ttl=86400000
  const index=(c,role,action)=>JSON.stringify([c.business,role,action])
- const note=(c,role,action,fingerprint,ok)=>{
+ const note=(c,role,action,fingerprint,ok,route)=>{
   if(!Object.hasOwn(actions,action))return
   const id=index(c,role,action)
-  facts.set(id,{fingerprint,at:clock(),ok:ok===true})
+  facts.set(id,{fingerprint,at:clock(),ok:ok===true,route})
  }
  function rows(c,role,keys,shared,system,fingerprint,paused){
   const has=k=>keys.includes(k)
@@ -43,9 +43,11 @@ function evidence(clock=Date.now){
   const review=Object.values(c.repositories||{}).some(r=>r?.reviewers?.includes(role.name))
   const gmail=c.mailbox?.test===true&&assigned(c.mailbox)&&!!c.mailbox.email&&(has('FH_KEY_GMAIL_REFRESH')?has('FH_KEY_GOOGLE_ID')&&has('FH_KEY_GOOGLE_SECRET'):has('FH_KEY_GMAIL'))
   const workflow=kind=>Object.values(c.workflows||{}).some(w=>w?.action===kind&&has(w.key||'FH_KEY_GITHUB'))
+  const searchKeys=[['FH_KEY_SEARCH','Brave'],['FH_KEY_SERPER','Serper'],['FH_KEY_TAVILY','Tavily'],['FH_KEY_REACH','Agent Reach']].filter(([k])=>has(k)).map(([,name])=>name)
+  if(role.tools.includes('openhuman')&&c.openhuman?.enabled)searchKeys.push('OpenHuman')
   const configured={
    model:role.format!=='ChatGPT'&&!!role.model&&!!role.endpoint&&(!role.secret||(role.secret==='FH_KEY_APICLAW'?shared.saved:has(role.secret))),
-   openhuman:c.openhuman?.enabled===true,research:has('FH_KEY_SEARCH')||role.tools.includes('openhuman')&&c.openhuman?.enabled,browse:!!c.browserOrigins?.length,code:repo.length>0,review,
+   openhuman:c.openhuman?.enabled===true,research:searchKeys.length>0,browse:!!c.browserOrigins?.length,code:repo.length>0,review,
    pull:role.tools.includes('code')&&repo.some(r=>r.allowDraftPR===true)&&has('FH_KEY_PULL'),
    read:!!c.workspace,write:!!c.workspace,
    computer:c.desktop?.enabled===true&&/^sha256:[a-f0-9]{64}$/.test(c.desktop.imageId||''),
@@ -64,18 +66,19 @@ function evidence(clock=Date.now){
    const allowed=entitled&&!paused
    const local=['openhuman','routine','read','write','computer','browse','mcp','app','code'].includes(action)
    const sharedModel=action==='model'&&role.secret==='FH_KEY_APICLAW'
-   const setup=!!configured[action]
+   const localPlan=action==='research'&&fact?.route==='plan'&&!searchKeys.length
+   const setup=!!configured[action]||!!(localPlan&&fact.ok)
    const required=({code:['git','docker'],pull:['git','docker'],browse:['edge'],computer:['docker']})[action]||[]
    const installed=system?(['ipc',...required].every(k=>system[k])?'Ready':'Check system'):'Run checks'
    const account=action==='model'?sharedModel?'Shared APIClaw':role.format+' · '+role.model:
-    action==='openhuman'?'OpenHuman Core · role workspace':action==='research'?(role.tools.includes('openhuman')&&c.openhuman?.enabled?(has('FH_KEY_SEARCH')?'Brave or OpenHuman':'OpenHuman · SearXNG'):'Brave · business key'):['draft','send','inbox'].includes(action)&&gmail?c.mailbox.email:local?'Local policy':'Business credential'
+    action==='openhuman'?'OpenHuman Core · role workspace':action==='research'?(searchKeys.join(', ')||'No key saved. Local SearXNG available by plan'):['draft','send','inbox'].includes(action)&&gmail?c.mailbox.email:local?'Local policy':'Business credential'
    const failedShared=sharedModel&&shared.outcome&&shared.outcome.result!=='Response received'&&(!fact||shared.outcome.at>=fact.at)
    if(failedShared){facts.delete(id);fact=null}
    const outcome=fact?.ok&&setup
    const status=failedShared?'Provider error':!fact?'No evidence':outcome?'Operation returned':'Unconfirmed'
-   const auth=local?'Not inferred':!setup?'Missing setup':failedShared?'Recheck key':outcome&&(!['model','review'].includes(action)||role.secret)?'Request accepted':'Unverified'
-   const next=paused?'Worker starts are paused.':!allowed?'Off for this role. Enable only for an approved task.':!setup?'Check the credential and resource settings. '+hint:hint
-   return {action,name,installed,setup,allowed,auth,account,status,at:fact?.at||0,next}
+   const auth=action==='research'&&fact?.route==='plan'?'Verify individual sources':local?'Not inferred':!setup?'Missing setup':failedShared?'Recheck key':outcome&&(!['model','review'].includes(action)||role.secret)?'Request accepted':'Unverified'
+   const next=paused?'Worker starts are paused.':!allowed?'Off for this role. Enable only for an approved task.':action==='research'&&!searchKeys.length?'For keyless search, choose a SearXNG plan and check the local service. Direct search needs Brave.':!setup?'Check the credential and resource settings. '+hint:hint
+   return {brave:action==='research'&&has('FH_KEY_SEARCH'),action,name,installed,setup,allowed,auth,account,status,at:fact?.at||0,next}
   })
  }
  return {note,rows,expire(){for(const [k,v] of facts)if(v.at<=clock()-ttl)facts.delete(k)}}

@@ -261,3 +261,41 @@ test('Mobile shell contains no private data, checks enrollment, clears all devic
  delete devices.A
  assert.equal((await visit('/worker.js')).statusCode,403)
 })
+
+test('Mobile team filters, draft preservation, and removing a waiting job at 360px',{skip:process.env.FOUNDER_BROWSER_LAB!=='1'&&process.env.FH_BROWSER_LAB!=='1'},async()=>{
+ const {chromium}=await import('../worker/node_modules/playwright/index.mjs')
+ const b=await chromium.launch({channel:process.platform==='win32'?'msedge':'chrome',headless:true,chromiumSandbox:true})
+ try{
+  const page=await b.newPage({viewport:{width:360,height:740},serviceWorkers:'block'})
+  page.setDefaultTimeout(4000)
+  const base='http://127.0.0.1:35001',jobs=[{title:'Research',agent:'Engineer',operation:'model',created:new Date().toISOString(),id:'r1',removable:true}]
+  const tasks=['Blocked','Done'].map((status,i)=>({status,title:'Task '+i,id:String(i),assignee:'Engineer',comments:[]}))
+  let post,get=0
+  await page.route('**/*',route=>{
+   const req=route.request(),url=new URL(req.url())
+   if(url.origin!==base)return route.abort()
+   if(url.pathname==='/api'){
+    if(req.method()==='POST'){post={...req.postDataJSON(),token:req.headers()['x-team']};jobs.pop();return route.fulfill({json:{}})}
+    return route.fulfill({json:{view:[{id:'a',name:'Demo',jobs,assignees:['Founder'],tasks,rev:1}],token:'t'+(++get),role:'operator'}})
+   }
+   if(['/','/team.js'].includes(url.pathname))return route.fulfill({path:new URL('../app/'+(url.pathname==='/'?'team.html':'team.js'),import.meta.url).pathname})
+   return route.abort()
+  })
+  await page.goto(base)
+  await page.getByLabel('Filter tasks').selectOption({label:'Needs attention'})
+  await page.getByText('Task 0',{exact:false}).click()
+  const note=page.locator('textarea:visible')
+  await note.fill('Preserve this')
+  page.on('dialog',d=>d.accept())
+  const rendered=await page.locator('article').elementHandle()
+  await page.getByText('Refresh',{exact:true}).click()
+  await (await rendered).waitForElementState('hidden')
+  await page.waitForFunction(()=>document.querySelector('details[open] textarea')?.value==='Preserve this'&&document.activeElement.tagName!=='TEXTAREA')
+  await page.getByText('Remove from queue').click()
+  await page.getByText('Worker activity').waitFor({state:'detached'})
+  assert.deepEqual(post,{op:'unqueue',business:'a',rev:1,job:'r1',token:'t2'})
+  assert.equal(await note.inputValue(),'Preserve this')
+  assert.equal(await page.locator('details:visible').count(),1)
+  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),360)
+ }finally{await b.close()}
+})

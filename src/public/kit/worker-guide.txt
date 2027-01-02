@@ -1,3 +1,11 @@
+3.1.2 DEVELOPMENT UPDATE
+Use only a disposable test profile until signing and device validation.
+The latest queue requires new authorization for pending work after upgrade.
+Select search providers explicitly. Snippets are leads only. Confirm each
+page and quotation. A plan response does not authenticate every provider.
+A workflow without a matching run receipt needs manual reconciliation.
+Open Operations > Rollout review to connect the four completed checks.
+
 FOUNDER HUB LOCAL 2.2.1  |  Windows addendum
 
 TEST AN AGENT
@@ -54,8 +62,13 @@ Use an OAuth client for the intended account. Authorize only the needed Gmail sc
 GitHub and AWS
 "workflows": {
  "tests":{"action":"github","repo":"OWNER/REPO","file":"test.yml","ref":"main","inputs":[]},
- "staging":{"action":"aws","repo":"OWNER/REPO","file":"deploy-ecs.yml","ref":"main","inputs":["image_digest"]}
+ "staging":{"action":"aws","repo":"OWNER/REPO","file":"deploy-ecs.yml","ref":"main","environment":"staging",
+  "commit":"REVIEWED_40_LOWERCASE_HEX","reviewedDigest":"sha256:REVIEWED_64_LOWERCASE_HEX","inputs":["image_digest"]}
 }
+Review the repository, workflow and staging image independently. Replace
+both placeholders with the exact reviewed values. If the workflow response
+does not identify a run, inspect Actions before any retry. A dispatch does
+not prove rollout health. Production requires its own release decision.
 Set FH_KEY_GITHUB to a fine-grained token restricted to your repo and Actions read/write. Use reviewed workflow_dispatch workflows, protected refs and environment gates. The supplied AWS example is for an existing ECS rolling service and ECR image. Review it before installation in .github/workflows/deploy-ecs.yml on main. Pin the credentials action to your reviewed commit. Configure the staging GitHub environment with access restricted to main and set AWS_REGION, STAGING_ROLE_ARN, ECS_CLUSTER, ECS_SERVICE, ECS_CONTAINER and ECR_IMAGE (repository URL without tag). Trust GitHub OIDC with audience sts.amazonaws.com and subject repo:OWNER/REPO:environment:staging. Scope ECS read, register, tag, update and iam:PassRole permissions to what this deployment needs. Enable a deployment circuit breaker and rollback. Inspect the existing definition, service health checks and ECR image before authorizing a reviewed sha256 digest. Verify the live version and health after the workflow. Roll back to the previous revision from the workflow summary if needed. GitHub acceptance alone does not prove deployment. Other AWS targets require your own workflow with a matching alias and input allowlist. See https://docs.github.com/en/actions/how-tos/secure-your-work/security-harden-deployments/oidc-in-aws
 
 Laptop files

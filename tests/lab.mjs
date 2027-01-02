@@ -125,3 +125,12 @@ test('A reviewed dependency patch changes one direct leaf, rejects drift and res
  assert.equal(git('-C',result.path,'status','--porcelain'),'')
  assert.equal(git('branch','--show-current'),'main')
 })
+
+test('Developer preview is restricted to the authorized loopback port and read requests',()=>{
+ for(const x of ['80','-1','65536','3000/path','3000@host','03000',3000])assert.throws(()=>studio.projectOrigin(x))
+ const origin=studio.projectOrigin('5173')
+ const ok={url:origin+'/api/items',method:'GET',resourceType:'xhr'}
+ assert(studio.allowProject(origin,ok))
+ for(const change of [{method:'POST'},{resourceType:'subFrame'},{url:'http://127.0.0.1:3000/'},{url:'file:///x'},{url:'http://other@127.0.0.1:5173/'},{url:'ws://127.0.0.1:5173'}])
+  assert(!studio.allowProject(origin,{...ok,...change}))
+})

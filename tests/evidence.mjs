@@ -44,3 +44,24 @@ test('Brave probe makes one fixed public query, no redirects, no automatic retry
  await assert.rejects(testSearch('dummy',abort.signal,async()=>{calls++;return new Response('secret',{status:403})}),e=>e.message.includes('403')&&!e.message.includes('secret'))
  assert.equal(calls,1)
 })
+test('Multi-engine plan proof never authenticates a specific provider or offers a missing Brave probe',()=>{
+ const facts=evidence(),c={business:'fixture',agents:[role]}
+ facts.note(c,role.name,'research','scope',true,'plan')
+ const status=facts.rows(c,role,['FH_KEY_SERPER'],{},null,'scope',false).find(x=>x.action==='research')
+ assert.equal(status.brave,false)
+ assert.equal(status.account,'Serper')
+ assert.equal(status.auth,'Verify individual sources')
+})
+test('A successful keyless plan records a result without claiming a Brave check or an authenticated account',()=>{
+ const facts=evidence(),c={business:'test',agents:[role]}
+ const read=()=>facts.rows(c,role,[],{},null,'version',false).find(x=>x.action==='research')
+ assert.equal(read().setup,false)
+ assert.match(read().next,/keyless/)
+ facts.note(c,role.name,'research','version',true,'plan')
+ const row=read()
+ assert.equal(row.brave,false)
+ assert.equal(row.status,'Operation returned')
+ assert.equal(row.auth,'Verify individual sources')
+ facts.note(c,role.name,'research','version',false,'plan')
+ assert.equal(read().setup,false)
+})

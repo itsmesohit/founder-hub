@@ -144,3 +144,116 @@ test('Portable recovery carries consumed task, role, business and device allowan
  assert.match(await denied.text(),/this role/)
  assert.equal(used(),1)
 })
+
+test('A 3.1.0 queue upgrades under stop and rolls back as inert data with quota retained',async t=>{
+ const {openProfile,checkSnapshot}=require('../app/upgrade.cjs')
+ const base=tmp(t),[c]=await list()
+ const stamp=path.join(base,'local-version')
+ await change(c,'task',{title:'Pending before upgrade',assignee:'Engineer',startDraft:true})
+ const run=(await hub.automaticQueue())[0].run
+ hub.database().prepare('INSERT INTO job_leases VALUES(?,?,?)').run(run,'fixture',Date.now()+5000)
+ hub.database().exec("INSERT INTO model_attempts VALUES('2027-01-01','company','task',4)")
+ hub.close()
+ fs.writeFileSync(stamp,'3.1.0')
+ const gate={stopped:false,block(){this.stopped=true}}
+ const result=await openProfile(base,'3.1.1',hub,gate)
+ assert(gate.stopped&&hub.automaticPaused())
+ assert.equal(result.from,'3.1.0')
+ assert.equal(hub.database().prepare('select run from run_grants').get(),undefined)
+ assert.equal((await list())[0].tasks[0].status,'Blocked')
+ hub.close()
+ await assert.rejects(openProfile(base,'3.1.0',hub,gate),/separate rollback/)
+ const root=path.join(base,'rollback'),dir=path.join(root,fs.readdirSync(root)[0])
+ const file=path.join(dir,'portfolio.sqlite')
+ checkSnapshot(file,result.sha256)
+ await openProfile(dir,'3.1.0',hub,gate)
+ const rows=await list()
+ assert(rows.every(b=>b.studio.paused&&!b.studio.runs.length&&!b.studio.missions?.length))
+ assert.equal(rows[0].tasks[0].status,'Blocked')
+ assert.equal(rows[0].tasks[0].queued,undefined)
+ assert.equal(hub.database().prepare('select attempts from model_attempts').get().attempts,4)
+ assert.equal(hub.database().prepare('select count(*) n from job_leases').get().n,0)
+ await hub.pauseAutomatic(false)
+ assert.deepEqual(await hub.automaticQueue(),[])
+ hub.close()
+ assert.throws(()=>checkSnapshot(file,result.sha256),/Rollback check/)
+})
+test('Four distinct recent results back a local rollout review. Reopening evidence holds renewal and restore needs new checks',async t=>{
+ const base=tmp(t),[c]=await list()
+ const tasks=[]
+ for(const title of ['Fixture','Deliverable','Failure','Restore']){
+  const id=await change(c,'task',{title,assignee:'Founder'})
+  await change(c,'move',{id,status:'In review',evidence:'Checked local output for '+title})
+  await change(c,'move',{id,status:'Done'})
+  tasks.push(id)
+ }
+ const fallback='Stop this company and finish the assignment locally'
+ const refused=async ids=>{
+  const res=await hub.dispatch(new Request('fh://workspace/api/hub',{method:'POST',headers,body:JSON.stringify({op:'pilotReview',business:c.id,rev:c.rev,payload:{tasks:ids,fallback}})}))
+  assert.equal(res.status,400)
+ }
+ await refused([tasks[0],tasks[0],tasks[2],tasks[3]])
+ await change(c,'pilotReview',{tasks,fallback})
+ hub.close();hub.init(base)
+ assert.equal((await list())[0].studio.pilot.fallback,fallback)
+ assert.deepEqual(await hub.automaticQueue(),[])
+ const file=path.join(base,'pilot.fhsafe')
+ await hub.encryptedBackup(file,pass)
+ await change(c,'move',{id:tasks[1],status:'To do'})
+ await refused(tasks)
+ hub.close();hub.init(path.join(base,'pilot-recovery'))
+ const copy=await hub.openBackup(file,pass)
+ await copy.restore()
+ assert((await list()).every(x=>!x.studio.pilot))
+})
+
+// Run only with an independently reviewed and locally built 3.1.0, 3.1.1 or 3.1.2 app directory.
+// All database writes use a throwaway profile, never the previous installation.
+if(process.env.FOUNDER_PREVIOUS_APP)test('Prior release and current reader preserve files across upgrade and paused rollback',async t=>{
+ const app=process.env.FOUNDER_PREVIOUS_APP
+ assert(path.isAbsolute(app))
+ const previous=require(path.join(app,'package.json')).version
+ assert(['3.1.0','3.1.1','3.1.2'].includes(previous))
+ const old=require(path.join(app,'local.cjs'))
+ const legacy=require(path.join(app,'upgrade.cjs'))
+ const current=require('../app/upgrade.cjs')
+ const base=fs.mkdtempSync(path.join(os.tmpdir(),'fh-previous-release-'))
+ t.after(()=>{old.close();hub.close();fs.rmSync(base,{recursive:true,force:true})})
+ const gate={stopped:false,block(){this.stopped=true}}
+ const read=async engine=>(await (await engine.dispatch(new Request('fh://workspace/api/hub'))).json()).companies
+ await legacy.openProfile(base,previous,old,gate)
+ const original=await read(old),c=original[0],bytes=Buffer.from('synthetic rollback sample')
+ const data=new FormData()
+ data.set('business',c.id);data.set('rev',String(c.rev))
+ data.set('assignment',JSON.stringify({title:'Upgrade fixture',assignee:'Engineer',startDraft:true,attachments:[]}))
+ data.append('file',new File([bytes],'fixture.txt'))
+ const added=await old.dispatch(new Request('fh://workspace/api/attachment',{method:'POST',headers,body:data}))
+ assert.equal(added.status,200)
+ const fileId=(await read(old))[0].files[0].id
+ assert.equal((await old.automaticQueue()).length,1)
+ old.database().exec("INSERT INTO model_attempts VALUES('2027-01-01','company','task',3)")
+ old.close()
+ const inspect=async engine=>{
+  const state=await read(engine)
+  assert.equal(state.length,original.length)
+  assert.equal(state[0].tasks[0].status,'Blocked')
+  assert.equal(state[0].tasks[0].queued,undefined)
+  assert.equal(engine.database().prepare('SELECT attempts FROM model_attempts').get().attempts,3)
+  assert.equal(engine.database().prepare('SELECT COUNT(*) AS n FROM run_grants').get().n,0)
+  assert(engine.automaticPaused())
+  assert.deepEqual(await engine.automaticQueue(),[])
+  const file=await engine.dispatch(new Request('fh://workspace/api/attachment?business='+c.id+'&id='+fileId))
+  assert.equal(file.status,200)
+  assert.deepEqual(Buffer.from(await file.arrayBuffer()),bytes)
+ }
+ const receipt=await current.openProfile(base,require('../app/package.json').version,hub,gate)
+ assert.equal(receipt.from,previous);assert.equal(receipt.files,1);assert(gate.stopped)
+ await inspect(hub)
+ hub.close()
+ await assert.rejects(legacy.openProfile(base,previous,old,gate),/separate rollback/)
+ const root=path.join(base,'rollback'),dir=path.join(root,fs.readdirSync(root)[0])
+ current.checkSnapshot(path.join(dir,'portfolio.sqlite'),receipt.sha256)
+ await legacy.openProfile(dir,previous,old,{stopped:false,block(){this.stopped=true}})
+ await inspect(old)
+ old.close()
+})

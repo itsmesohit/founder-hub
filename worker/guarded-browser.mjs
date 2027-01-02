@@ -2,7 +2,14 @@
 export class BrowserPause extends Error {}
 const requireSafe=(v,reason='Unexpected browser action. Review the approved steps.')=>{if(!v)throw new BrowserPause(reason)}
 function allowed(url,origin){
- try{const u=new URL(url);return u.protocol==='https:'&&!u.username&&!u.password&&u.origin===origin&&!/\/(?:auth|sign[-_]?in|login|oauth|checkout|confirm|mfa|logout|submit|delete|purchase)(?:[/?#]|$)/i.test(u.pathname)}catch{return false}
+ try{
+  const u=new URL(url)
+  if(u.protocol!=='https:'||u.username||u.password||u.origin!==origin)return false
+  const route=decodeURIComponent(u.pathname+u.search+u.hash)
+  // Treat encoded routes, confirmation flows and authentication redirects as handoffs.
+  if(/%[a-f0-9]{2}/i.test(route))return false
+  return !/(?:^|[\\/?#=;&])(?:auth|sign[-_]?in|log[-_]?in|oauth2?|checkout|confirm|mfa|otp|logout|submit|delete|purchase)(?:[\\/?#=;&.]|$)/i.test(route)
+ }catch{return false}
 }
 export function session(p,c,agent){
  let origin
@@ -37,7 +44,9 @@ export async function guarded(context,p,profile,verify){
   }
   try{await authorized()}catch{stop('Authorization revoked.');return route.abort()}
   // Follow no redirect, including same-host redirects.
-  const res=await route.fetch({maxRedirects:0,timeout:12000})
+  let res
+  try{res=await route.fetch({maxRedirects:0,timeout:12000})}
+  catch{stop('Page fetch failed. Check the approved site before retrying.');return route.abort()}
   if(res.status()>=300&&res.status()<400||[401,403].includes(res.status())||/attachment/i.test(res.headers()['content-disposition']||'')){
    stop('Login, redirect or download blocked. No file retained.');return route.abort()
   }
@@ -64,6 +73,7 @@ export async function guarded(context,p,profile,verify){
   const el=page.locator(step.selector)
   await el.waitFor({state:'visible'})
   requireSafe(await el.count()===1)
+  await guard(page)
   if(step.op==='read')output.push((await el.innerText()).slice(0,6000))
   else if(step.op==='assert')requireSafe(typeof step.value==='string'&&await el.innerText()===step.value,'Page assertion failed.')
   else if(step.op!=='wait'){

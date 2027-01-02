@@ -41,6 +41,16 @@ function request(c,run){
  if(type==='Ollama')locks.push('model:'+new URL(role.endpoint).origin)
  return {business:c.business,id:run.id,type,locks}
 }
+// Only fixed reason codes cross the desktop bridge. Do not expose another
+// job's identity, repository, role or account when reporting contention.
+const resourceCodes=new Set(['sample_unavailable','cpu_load','cpu_slots','ram_slots','disk_slots','heavy_ram','heavy_disk','light_ram','light_disk','leased'])
+function minimum(type,free,disk){
+ if(!Number.isFinite(free)||!Number.isFinite(disk)||free<0||disk<0)return 'sample_unavailable'
+ const heavy=isHeavy(type)
+ if(free<(heavy?4:1.5))return heavy?'heavy_ram':'light_ram'
+ if(disk<(heavy?20:1))return heavy?'heavy_disk':'light_disk'
+ return ''
+}
 class Pool {
  constructor(sample){
   this.jobs=new Map()
@@ -54,16 +64,17 @@ class Pool {
  }
  canStart(item,m=this.sample(),running=[...this.jobs.values()]){
   if(running.some(j=>j.id===item.id||j.locks.some(l=>item.locks.includes(l))))return 'leased'
-  if(![m.free,m.ram,m.disk,m.cores].every(n=>Number.isFinite(n)&&n>0))return 'resources'
-  const heavy=isHeavy(item.type)
-  if(m.load>=(heavy?90:97))return 'resources'
-  if(m.free<(heavy?4:1.5)||m.disk<(heavy?20:1))return heavy?'heavy':'resources'
+  if(![m.ram,m.cores].every(n=>Number.isFinite(n)&&n>0))return 'sample_unavailable'
+  const reason=minimum(item.type,m.free,m.disk)
+  if(reason)return reason
+  if(m.load>=(isHeavy(item.type)?90:97))return 'cpu_load'
   const reserved=running.reduce((sum,j)=>{
    const w=weight(j.type);return {ram:sum.ram+w.ram,cpu:sum.cpu+w.cpu,disk:sum.disk+w.disk}
   },{...weight(item.type)})
   const reserve=Math.max(1.5,m.ram*.16)
-  if(reserved.cpu>Math.max(3,Math.floor(m.cores*.82))||reserved.ram>m.ram-reserve||
-    reserved.ram>m.free-.6||reserved.disk>m.disk-.5)return 'resources'
+  if(reserved.cpu>Math.max(3,Math.floor(m.cores*.82)))return 'cpu_slots'
+  if(reserved.ram>m.ram-reserve||reserved.ram>m.free-.6)return 'ram_slots'
+  if(reserved.disk>m.disk-.5)return 'disk_slots'
   return ''
  }
  acquire(item){
@@ -88,5 +99,5 @@ class Pool {
   return {peaks:{...this.peaks},running:this.jobs.size,load:m.load,cores:m.cores,free:Math.floor(m.free*10)/10,disk:m.disk,ram:Math.round(m.ram),light:extra('model'),browser:extra('research'),heavy:extra('code')}
  }
 }
-module.exports={Pool,request,measure,weight}
+module.exports={Pool,request,measure,weight,minimum,isHold:code=>resourceCodes.has(code)}
 

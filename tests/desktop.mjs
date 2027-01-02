@@ -112,3 +112,18 @@ test('Browser and social credentials cannot be routed to model endpoints',()=>{
   assert.throws(()=>policy(serialize({...original,agents:[item]})),/dedicated key/)
  }
 })
+test('Multi-engine readiness names only the selected missing service and leaves local-only plans keyless',()=>{
+ const {accessReport,missingCredential}=createRequire(import.meta.url)('../app/core.cjs')
+ const c={...original,agents:[{...role,tools:['research']}]}
+ for(const [alias,reason] of [['FH_KEY_SEARCH','search_key'],['FH_KEY_TAVILY','tavily_key'],['FH_KEY_SERPER','serper_key'],['FH_KEY_REACH','reach_key']]){
+  assert.equal(missingCredential({},[alias],false),reason)
+  assert.equal(missingCredential({[alias]:'fake'},[alias],false),'')
+  const r=accessReport(c,role.name,['research'],[alias])
+  assert.match(r,/untested · Web search/)
+  assert(!r.includes(alias))
+ }
+ assert.equal(missingCredential({},[],false),'')
+ assert.equal(missingCredential({},[],true),'search_key')
+ assert.equal(missingCredential({},['FH_KEY_PRIVATE_ALIAS'],false),'missing_key')
+ assert.equal(missingCredential({FH_KEY_SEARCH:'ok'},['FH_KEY_SEARCH','FH_KEY_SERPER'],false),'serper_key')
+})

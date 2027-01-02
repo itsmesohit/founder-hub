@@ -8,16 +8,21 @@ const name='Founder-Hub-Local-Setup.exe'
 function render(dir,manifest){
  const digest=createHash('sha256').update(readFileSync(join(dir,name))).digest('hex')
  assert.equal(manifest.files['release/'+name],digest,'Installer disagrees with manifest')
+ const candidate=manifest.channel==='signed-candidate'
+ assert(candidate||manifest.channel==='development','Unknown distribution channel')
  const receipt={version:manifest.version,channel:manifest.channel,installer:name,sha256:digest}
  const line=receipt.sha256+'  '+receipt.installer+'\n'
  return {'installer-receipt.json':JSON.stringify(receipt,null,2)+'\n',
-  'SHA256SUMS':line,'QA.md':'# '+receipt.version+' development installer\n\nPublisher and Windows pilot pending.\n\n'+line,
+  'SHA256SUMS':line,'QA.md':candidate?
+    '# '+receipt.version+' release candidate\n\nCheck publisher identity and acceptance evidence separately.\n\n'+line:
+    '# '+receipt.version+' development installer\n\nPublisher and Windows pilot pending.\n\n'+line,
   'Verification.txt':'Check the installer bytes before use. Signing remains unverified.\n'+line}
 }
 export function verify(dir){
- const manifest=JSON.parse(readFileSync(join(dir,'manifest.json')))
+ const manifest=JSON.parse(readFileSync(join(dir,'manifest.json'),'utf8'))
  for(const [file,value] of Object.entries(render(dir,manifest)))
   assert.equal(readFileSync(join(dir,file),'utf8'),value,'Conflicting release report '+file)
+ return manifest
 }
 export function generate(dir,manifest){
  const reports=Object.entries(render(dir,manifest))
@@ -31,8 +36,13 @@ export function generate(dir,manifest){
 export function verifyPublisher(dir,manifestPin,publisherPin){
  for(const pin of [manifestPin,publisherPin])assert.match(pin,/^[a-f0-9]{64}$/,'Expected lowercase SHA-256 pin')
  const check=()=>{
-  assert.equal(createHash('sha256').update(readFileSync(join(dir,'manifest.json'))).digest('hex'),manifestPin,'Wrong manifest')
-  verify(dir)
+  const bytes=readFileSync(join(dir,'manifest.json'))
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),manifestPin,'Wrong manifest')
+  const m=JSON.parse(bytes.toString('utf8'))
+  assert.equal(m.channel,'signed-candidate','Development builds cannot pass the publisher gate')
+  assert(m.windowsUpgrade==='passed'&&m.windowsRollback==='passed','Windows acceptance incomplete')
+  assert.match(m.version,/^\d+\.\d+\.\d+$/,'Invalid version')
+  assert.deepEqual(verify(dir),m,'Release manifest changed during verification')
  }
  check()
  assert.equal(process.platform,'win32','Publisher verification requires Windows')

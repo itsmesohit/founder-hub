@@ -53,6 +53,14 @@ function importPolicy(raw,old){
  })
  return {...next,agents:newRoles,notifications:old?notifications.filter(k=>old.notifications?.includes(k)):notifications}
 }
+// The renderer gets only fixed reason codes. Never return key names chosen by a profile.
+const searchAliases={FH_KEY_SEARCH:'search_key',FH_KEY_SERPER:'serper_key',FH_KEY_TAVILY:'tavily_key',FH_KEY_REACH:'reach_key'}
+function missingCredential(keys,required,brave){
+ if(brave&&!keys.FH_KEY_SEARCH)return 'search_key'
+ for(const key of required)if(!Object.hasOwn(keys,key)||!keys[key])
+  return Object.hasOwn(searchAliases,key)?searchAliases[key]:'missing_key'
+ return ''
+}
 // Read only. Report the intersection of dashboard grants and local rules.
 // Never return any credential values, URLs, repo names, app aliases or paths.
 function accessReport(c,name,dashboardTools,keyNames){
@@ -67,7 +75,7 @@ function accessReport(c,name,dashboardTools,keyNames){
  const enabled=k=>role.tools.includes(k)&&(k==='computer'||dashboardTools.includes(k))
  const rows=[
   ['openhuman','OpenHuman specialists',c.openhuman?.enabled===true,'verified Core under Connections'],
-  ['research','Web search',has('FH_KEY_SEARCH')||enabled('openhuman')&&c.openhuman?.enabled,'search key or OpenHuman and SearXNG'],
+  ['research','Web search',Object.keys(searchAliases).some(has)||enabled('openhuman')&&c.openhuman?.enabled,'a selected provider credential or a running local SearXNG service for a keyless plan'],
   ['browse','Browser',c.browserOrigins?.length,'allowed sites'],
   ['code','Code and tests',repo,'repository for this role'],
   ['review','Independent review',any(c.repositories,r=>allows(r.reviewers)),'reviewer grant on a repository'],
@@ -134,4 +142,4 @@ function launchWorker(runtime,entry,mode,dir,env,scope){
 function bridgeOK(msg,business,mode){
  return plain(msg)&&Number.isSafeInteger(msg.id)&&msg.business===business&&plain(msg.extra)&&!Object.hasOwn(msg.extra,'op')&&!Object.hasOwn(msg.extra,'business')&&(msg.op==='ping'||(mode==='--once'&&['claw','file','check','finish','notice','noticeResult','next'].includes(msg.op)))
 }
-module.exports={accessReport,site,QR,endpoints,idRx,idFor,keyRx,codeRx,InputError,ensure,policy,importPolicy,publicState,keyOK,trust,safeEnv,bridgeOK,launchWorker}
+module.exports={missingCredential,accessReport,site,QR,endpoints,idRx,idFor,keyRx,codeRx,InputError,ensure,policy,importPolicy,publicState,keyOK,trust,safeEnv,bridgeOK,launchWorker}

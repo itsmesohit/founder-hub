@@ -245,3 +245,18 @@ test('A comparison shows only source excerpts, gaps and dated candidate evidence
  assert.equal(last.play,'Play the daily grid.')
  assert.ok(last.row.url&&last.row.at&&last.duplicates.length===2)
 })
+
+test('Passage checks reject snippet, fabricated citation, conflicting figures and off-plan text, flag SEO and missing queries',async()=>{
+ const {build}=await import('../src/node_modules/esbuild/lib/main.js')
+ const out=await build({entryPoints:['src/lib/research.ts'],platform:'node',bundle:true,format:'cjs',write:false})
+ const mod={};new Function('module',out.outputFiles[0].text)(mod)
+ const phrase='The daily pass costs 15 dollars'
+ const row={id:1,method:'HTTPS',url:origins[0]+'/',query:0,claim:phrase}
+ const rows=[row,{...row,id:2,method:'Snippet',query:1},{...row,id:3,url:'https://other.example/'},{...row,id:4,url:origins[1]+'/',claim:phrase.replace('15','20'),seo:{title:false,headings:0,canonical:'Self',robots:'Noindex'}}]
+ const {tracePassages}=mod.exports
+ const r=tracePassages(params,rows,phrase+' [1]\nThe invented answer [1]')
+ assert.deepEqual(r.checks[0].exact,[1]);assert.deepEqual(r.checks[0].conflicts,[4])
+ assert.equal(r.matched,0);assert.equal(r.issues[0].fixes.length,3);assert.equal(r.gaps.length,7)
+ const ok=tracePassages(params,[row],phrase+' [1]\n'+phrase+' [2]\n'+phrase)
+ assert.equal(ok.matched,1);assert.equal(ok.checks[1].status,'Citation mismatch');assert.equal(ok.checks[2].status,'Add a citation')
+})

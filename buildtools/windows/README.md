@@ -1,4 +1,4 @@
-# Windows helper for Founder Hub Desktop 2.10.1
+# Windows helper for Founder Hub Desktop 3.1.x
 
 This directory contains FounderOperator 2.10.0, an optional component with a separate version. It replaces the old helper project in the original source ZIP. The dashboard and worker are unchanged. The installer does not contain this helper. Ordinary task management, research and code review do not require it.
 
@@ -17,7 +17,7 @@ dotnet run --project Tests/Checks.csproj -- Signing-input
 node Tests/Compatibility.mjs ../.. Signing-input
 ~~~
 
-The first test reads the unsigned PE and checks bundle contents and signature policy. The second exercises denial cases in the actual desktop worker with a stub launcher. Neither command executes the unsigned Windows helper. On Linux SDK 8.0.428 the unsigned single-file output has SHA-256 3a427dc8aef4e7a45b9f64ce537331690a95a33f504dfd177f4896088fe40950. A matching hash alone cannot establish trust.
+The first test reads the unsigned PE and checks bundle contents and signature policy. The second exercises denial cases in the actual desktop worker with a stub launcher. Neither command executes the unsigned Windows helper. The current helper digest is recorded in PHASES-0-6.md for the exact development package. Recheck after rebuilding or signing. A matching hash alone cannot establish trust.
 
 ## Before enabling the routine
 

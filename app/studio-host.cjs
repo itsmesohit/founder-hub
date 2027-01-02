@@ -111,12 +111,74 @@ async function previewWindow(parent,name,show=true){
   return {win,stop,reload,live:()=>!ended}
  }catch(error){stop();throw error}
 }
+// The developer explicitly selects a trusted local application. No profile,
+ // session or privileged preload is ever attached to its preview.
+function projectOrigin(port){
+ if(typeof port!=='string'||!/^[1-9]\d{3,4}$/.test(port)||+port<1024||+port>65535)throw Error('Invalid development port')
+ return 'http://127.0.0.1:'+port
+}
+function allowProject(origin,d){
+ try{
+  const u=new URL(d.url)
+  return u.origin===origin&&u.protocol==='http:'&&!u.username&&!u.password&&
+   ['GET','HEAD'].includes(d.method)&&['mainFrame','stylesheet','script','image','font','xhr','other'].includes(d.resourceType)
+ }catch{return false}
+}
+async function projectWindow(parent,port,available,show=true){
+ const {BrowserWindow}=require('electron'),origin=projectOrigin(port)
+ available()
+ const win=new BrowserWindow({parent,width:1000,height:720,show:false,title:'Read-only dev preview · '+origin,
+  webPreferences:{partition:'project-'+randomUUID(),sandbox:true,nodeIntegration:false,contextIsolation:true,webSecurity:true,
+   disableDialogs:true,devTools:false,webviewTag:false}})
+ const wc=win.webContents,s=wc.session
+ let ended=false
+ const stop=()=>{
+  if(ended)return
+  ended=true;clearTimeout(timer);parent.removeListener('closed',stop)
+  if(!win.isDestroyed())win.destroy()
+ }
+ const timer=setTimeout(stop,300000)
+ const allowed=d=>{
+  try{available();return !ended&&d.webContentsId===wc.id&&allowProject(origin,d)}
+  catch{return false}
+ }
+ parent.once('closed',stop);win.once('closed',stop);win.once('unresponsive',stop);wc.once('render-process-gone',stop)
+ try{
+  win.removeMenu()
+  s.setPermissionCheckHandler(()=>false)
+  s.setPermissionRequestHandler((_w,_p,reply)=>reply(false))
+  s.on('will-download',e=>e.preventDefault())
+  wc.setWindowOpenHandler(()=>({action:'deny'}))
+  for(const event of ['will-attach-webview','page-title-updated','will-redirect'])wc.on(event,e=>e.preventDefault())
+  wc.on('will-navigate',(e,url)=>{if(!allowProject(origin,{url,method:'GET',resourceType:'mainFrame'}))e.preventDefault()})
+  s.webRequest.onBeforeRequest((d,reply)=>reply({cancel:!allowed(d)}))
+  s.webRequest.onBeforeSendHeaders((d,reply)=>{
+   if(!allowed(d))return reply({cancel:true})
+   const headers=Object.fromEntries(Object.entries(d.requestHeaders).filter(([k])=>/^(accept|accept-language|user-agent|host|sec-fetch-.+)$/i.test(k)))
+   reply({requestHeaders:headers})
+  })
+  s.webRequest.onHeadersReceived((d,reply)=>{
+   if(!allowed(d)||d.statusCode>=300&&d.statusCode<400||d.statusCode===401||d.statusCode===407)return reply({cancel:true})
+   const headers=Object.fromEntries(Object.entries(d.responseHeaders||{}).filter(([k])=>!/^(set-cookie2?|refresh|location|link|alt-svc|report-to|nel|content-security-policy-report-only)$/i.test(k)))
+   const csp="default-src 'self'; connect-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; object-src 'none'; form-action 'none'; frame-src 'none'; frame-ancestors 'none'; base-uri 'none'; worker-src 'none'"
+   const key=Object.keys(headers).find(k=>k.toLowerCase()==='content-security-policy')||'Content-Security-Policy'
+   headers[key]=[...(headers[key]||[]),csp]
+   headers['X-DNS-Prefetch-Control']=['off']
+   reply({responseHeaders:headers})
+  })
+  await win.loadURL(origin+'/')
+  available()
+  if(ended)throw Error('Preview ended')
+  if(show)win.show()
+  return {win,stop}
+ }catch(err){stop();throw err}
+}
 function open({active,id,name,win,available,image,safeEnv}){
  const {BrowserWindow,ipcMain,dialog}=require('electron')
  const channel='studio-'+randomUUID(),file=join(__dirname,'studio.html')
  const w=new BrowserWindow({parent:win,width:1230,height:850,minWidth:720,minHeight:540,title:'Engineering · '+name,
   webPreferences:{preload:join(__dirname,'studio-preload.cjs'),additionalArguments:['--fh-studio='+channel],partition:channel,sandbox:true,contextIsolation:true,nodeIntegration:false}})
- let preview,opening=false
+ let project,preview,opening=false
  const frames=guestFrames()
  const contents=w.webContents
  contents.setWindowOpenHandler(()=>({action:'deny'}))
@@ -144,10 +206,24 @@ function open({active,id,name,win,available,image,safeEnv}){
     return 'Stop requested'
    }
    if(p.op==='stopPreview'){
-    preview?.stop();preview=undefined
+    project?.stop();project=undefined;preview?.stop();preview=undefined
     return 'Local preview stopped'
    }
    available()
+   if(p.op==='project'){
+    const origin=projectOrigin(p.port)
+    if(opening)throw Error()
+    opening=true
+    try{
+     const choice=await dialog.showMessageBox(w,{type:'warning',buttons:['Cancel','Open trusted app'],defaultId:0,cancelId:0,
+      message:'Preview '+origin+' for five minutes?',detail:'Start your own disposable project first. Its JavaScript can make GET and HEAD requests on this port. Use synthetic data and a same-origin test API. Do not select an administrative service.'})
+     if(closed||choice.response!==1)return 'Project preview cancelled'
+     available()
+     project?.stop()
+     project=await projectWindow(w,p.port,available)
+     return 'Project preview · '+origin
+    }finally{opening=false}
+   }
    if(p.op==='preview'){
     if(opening||typeof p.text!=='string'||!p.text.trim()||p.text.length>1000000)throw Error()
     opening=true
@@ -206,7 +282,7 @@ function open({active,id,name,win,available,image,safeEnv}){
  })
  const disconnect=()=>{
   if(closed)return
-  closed=true;preview?.stop();cleanup();ipcMain.removeHandler(channel)
+  closed=true;project?.stop();preview?.stop();cleanup();ipcMain.removeHandler(channel)
   for(const g of list())handoff(g,channel,'disconnect')
  }
  w.on('closed',disconnect)
@@ -214,5 +290,5 @@ function open({active,id,name,win,available,image,safeEnv}){
  contents.on('destroyed',disconnect)
  w.loadFile(file)
 }
-module.exports={open,action,handoff,guestFrames,previewWindow}
+module.exports={projectOrigin,allowProject,projectWindow,open,action,handoff,guestFrames,previewWindow}
 

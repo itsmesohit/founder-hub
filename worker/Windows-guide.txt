@@ -1,4 +1,17 @@
-FOUNDER HUB LOCAL 3.0.0  |  Windows operator guide
+FOUNDER HUB LOCAL 3.2.0  |  Windows operator guide
+
+DEVELOPMENT BUILD
+Keep Windows protection enabled. Use a disposable standard account and sample
+records only. Publisher signing and a real device pilot remain pending.
+Before an upgrade, verify an encrypted portable backup on a separate drive.
+An upgrade stops workers. Waiting permissions expire. Reconcile previous
+receipts before creating a new grant. Never replace a newer live database
+with an older snapshot. Restore only into an isolated profile.
+
+Under Operations > Rollout review, link four separate completed tasks with
+evidence for a synthetic check, local result, failure drill and paused restore.
+Set a manual fallback. The founder reviews changed scope, urgent blockers or
+expired evidence before expanding. Recording evidence grants no permission.
 
 OPERATIONS AND PARALLEL WORK
 Keep the app open and the session unlocked. Go to Local workers > Workers.
@@ -7,6 +20,10 @@ use CPU, available memory, free disk, role limits, daily usage and locks.
 Mixed workloads share the same pool. One heavy job needs at least 4 GB
 free RAM and 20 GB free disk. Individual reservations can require more.
 A large count is an estimate, never a promise. A wait preserves queued work.
+Use Check readiness to distinguish RAM, disk, CPU load and reservations.
+An account or repository lock needs the prior job to finish. Never start
+another copy of a task to clear a hold. A missing search key is specific
+to the selected provider. A SearXNG-only plan needs the local service.
 
 In Run agent, select Write and test code or Isolated computer. Check the
 exact job, local permissions, CPU and Docker capacity, then enable automatic
@@ -294,7 +311,7 @@ On upgrade, a private local/rollback subfolder stores a checked SQLite
 snapshot with automatic drafts paused. It is readable by anyone with
 filesystem access to it. Protect the entire local folder. Never upload it.
 This snapshot is for compatible schema recovery by the operator. It keeps
-old tasks and permissions. It is separate from the encrypted portable file.
+old business records. Pending runs, grants and leases are removed. It is separate from the encrypted portable file.
 See BUILD.md for the rollback drill. Never overwrite the only copy of your
 profile. Keep API usage counters, repo files and external records intact.
 
@@ -376,3 +393,21 @@ After an interrupted run, the app checks for its own temporary folders
 during idle time. Only folders with matching device records older than one
 day are eligible. Review copies, receipts, user exports and backups stay
 under manual retention. Keep a verified recovery copy before any cleanup.
+
+WHAT TO TEST IN 3.2.0
+Use Operations > Weekly engineering and growth assignments on one sample
+business. Enabling this creates tasks only, with no model spend. Keep the
+desktop open and automatic work running. Stop planning after checking both
+assignments. A generic local notification announces the daily briefing.
+
+Connect a Google reporting account only after testing the signed build.
+Use your own Desktop OAuth JSON and a test property. Check the selected
+business, report ID, scope and account in the browser. Check a report
+against the provider before using totals. Disconnect locally to stop future
+syncs and remove the app grant in Google to revoke provider access.
+
+Team devices need individual enrollment. Operators may unqueue a waiting
+standalone draft. Claimed work and managed goals stay on the desktop.
+Background team alerts need a dedicated push signing key, device permission
+and a fresh subscription registration after the private portal restarts.
+See PHASES-7-15.md in the source for setup and remaining acceptance checks.

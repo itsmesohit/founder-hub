@@ -1,3 +1,4 @@
+import {pilotStatus} from '../lib/insights'
 import {useState} from 'react'
 import {active,flag,priorities,today,waiting,type Business,type Task} from '../lib/model'
 export function watchlist(items:Business[],at=Date.now()){
@@ -35,7 +36,8 @@ export function Operations({items,open}:{items:Business[],open:(k:string,c:Busin
  <small>{owner} · {reason} · {age}h since update · Check {next}</small><small>Evidence goal · {evidence}</small></span></button></div>)}
  {!list.length&&<p>No open assignments.</p>}
  <h3>Rollout review</h3>
+ {items.some(c=>c.tasks.some(t=>t.status==='Blocked'&&t.priority==='Urgent'))&&<p role="alert">Hold expansion. Resolve urgent blockers before adding another business.</p>}
  {items.filter(c=>c.stage==='Active'||c.stage==='Pilot'||['b01-example-shop','b03-demo'].includes(c.id)).map(c=><p key={c.id}><b>{c.name}</b> · {c.goal||'Set a goal first'}<br/>
- <small>{c.measure} · {c.studio?.dailyLimit??250} daily model attempts · Founder can pause workers and run the task manually. Verify a local task and restore before expanding.</small></p>)}
+ <small>{c.measure} · {c.studio?.dailyLimit??250} daily model attempts · Stop owner · Founder · {pilotStatus(c)}. {c.studio?.pilot?.fallback||'Record checks under Operations before expanding.'}</small></p>)}
  </details>
 }

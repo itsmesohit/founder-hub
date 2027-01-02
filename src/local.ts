@@ -3,6 +3,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {join} from 'node:path'
 import {mkdirSync,existsSync} from 'node:fs'
 import {seed} from './lib/seed'
+import {vector,supportDraft} from './lib/intelligence'
 import {schema,trimRuns,logPage,trackRuns,step as recordStep} from './lib/runlog'
 import {automaticLane,localConfig,studio,pendingRun} from './lib/agents'
 import {all,actor,bad,trimActivity} from './lib/store'
@@ -33,6 +34,12 @@ export function init(folder:string){
   for(const c of seed())add.run(c.id,JSON.stringify(c))
  }
  d.exec(schema)
+ // This derived, company-scoped vector cache never contains prompts, role
+ // memory, full work products or secrets. Discard it on every company edit.
+ d.exec('CREATE TABLE IF NOT EXISTS knowledge_vectors(business TEXT,revision INTEGER,task TEXT,part INTEGER,terms TEXT NOT NULL,PRIMARY KEY(business,task,part)) WITHOUT ROWID')
+ for(const event of ['UPDATE','DELETE']){
+  d.exec('CREATE TRIGGER IF NOT EXISTS knowledge_clear_'+event+' AFTER '+event+' ON portfolio BEGIN DELETE FROM knowledge_vectors WHERE business=OLD.id; END')
+ }
  d.exec('CREATE TABLE IF NOT EXISTS founder_days(day TEXT PRIMARY KEY, at TEXT NOT NULL, summary TEXT NOT NULL)')
  grantInit(d)
  d.exec('COMMIT')
@@ -52,11 +59,49 @@ async function transaction(doIt:()=>Promise<Response>){
   return res
  } catch(e){if(d.isTransaction)d.exec('ROLLBACK');throw e}
 }
+async function archivedSearch(req:Request){
+ const owner=await actor()
+ if(!owner.owner||req.headers.get('x-founder-hub')!=='1')return new Response(null,{status:403})
+ const input=await req.json() as {business:string,rev:number,query:string}
+ if(!input||typeof input.query!=='string'||!input.query.trim()||input.query.length>240)return new Response(null,{status:400})
+ const c=(await all(owner)).companies.find(v=>v.id===input.business)
+ if(!c||c.rev!==input.rev)return new Response(null,{status:409})
+ const d=database(),query=new Set(vector(input.query))
+ const eligible=c.tasks.filter(t=>!t.diagnostic&&!t.internalCycle&&['Done','Blocked'].includes(t.status))
+ const tasks=new Map(eligible.map(t=>[t.id,t]))
+ if(!d.prepare('SELECT 1 FROM knowledge_vectors WHERE business=? AND revision=? LIMIT 1').get(c.id,c.rev)){
+  d.exec('BEGIN IMMEDIATE')
+  try{
+   d.prepare('DELETE FROM knowledge_vectors WHERE business=?').run(c.id)
+   const write=d.prepare('INSERT INTO knowledge_vectors VALUES(?,?,?,?,?)')
+   for(const t of eligible){
+    const text=t.status==='Done'?t.evidence:t.reason
+    for(let offset=0;offset<Math.max(1,text.length);offset+=460){
+     const tokens=vector(t.title+' '+text.slice(offset,offset+520))
+     write.run(c.id,c.rev,t.id,offset,JSON.stringify(tokens))
+    }
+   }
+   d.exec('COMMIT')
+  }catch(e){if(d.isTransaction)d.exec('ROLLBACK');throw e}
+ }
+ const best=new Map<string,{id:string,score:number,offset:number}>()
+ if(query.size)for(const row of d.prepare('SELECT task,part,terms FROM knowledge_vectors WHERE business=? AND revision=?').iterate(c.id,c.rev)){
+  const id=String(row.task)
+  if(!tasks.has(id))continue
+  const terms:number[]=JSON.parse(String(row.terms))
+  const overlap=terms.reduce((sum,n)=>sum+Number(query.has(n)),0)
+  const score=overlap/Math.sqrt(query.size*Math.max(terms.length,1))
+  if(score>(best.get(id)?.score||0))best.set(id,{id,score,offset:Number(row.part)})
+ }
+ const results=[...best.values()].sort((a,b)=>b.score-a.score||tasks.get(b.id)!.updated.localeCompare(tasks.get(a.id)!.updated)).slice(0,20)
+ return Response.json({total:tasks.size,results},{headers:{'cache-control':'no-store'}})
+}
 export function dispatch(req:Request){
  return serial(async()=>{
   try{
    const u=new URL(req.url)
    if(u.protocol!=='fh:'||u.host!=='workspace'||u.username||u.password) return new Response(null,{status:403})
+   if(u.pathname==='/api/knowledge'&&req.method==='POST')return await archivedSearch(req)
    if(u.pathname==='/api/briefings'&&req.method==='GET'){
     if(!(await actor()).owner)return new Response(null,{status:403})
     const days=database().prepare('SELECT day,at,summary FROM founder_days ORDER BY day DESC LIMIT 31').all()
@@ -83,9 +128,9 @@ export function work(business:string,op:string,extra:Record<string,unknown>={},k
 export const progress=(business:string,run:string,code:string)=>serial(async()=>recordStep(business,run,code))
 export const automaticPaused=()=>!!database().prepare("SELECT paused FROM run_settings WHERE id=1").get()?.paused
 export const pauseAutomatic=(paused:boolean)=>serial(async()=>database().prepare('UPDATE run_settings SET paused=? WHERE id=1').run(Number(paused)))
-import {due} from './lib/missions'
+import {due,belongs} from './lib/missions'
 import {reconciliation} from './lib/settlements'
-import {assessment,type Assessment} from './lib/insights'
+import {assessment,operatingPlan,planningDue,type Assessment} from './lib/insights'
 // One actual snapshot on the first available turn. Missed days remain gaps.
 export function captureBriefing(at=Date.now()){
  return serial(async()=>{
@@ -132,7 +177,7 @@ export function captureBriefing(at=Date.now()){
      m.phase==='stopped'?m.issue==='Completed'||m.issue==='Internal review passed'?'Closed':'Inspect blocker':
      m.phase==='sleep'?'Wait for schedule':'Check next assignment'
    }})
-   return {id:c.id,name:c.name,assessment:assessment(c,day,prior.find(row=>row.id===c.id)?.assessment),reconciliation:reconciliation(s.metrics,s.book,day).summary,allowance,exceptions,trials,capacity,paused:c.stage==='Paused'||!!s.paused,metrics:score.summary,
+   return {id:c.id,name:c.name,plan:operatingPlan(c,day),assessment:assessment(c,day,prior.find(row=>row.id===c.id)?.assessment),reconciliation:reconciliation(s.metrics,s.book,day).summary,allowance,exceptions,trials,capacity,paused:c.stage==='Paused'||!!s.paused,metrics:score.summary,
     sources:(s.observations||[]).map(x=>({name:x.source,at:x.at,end:x.end})),goals}
   })
   const result=await transaction(async()=>{
@@ -150,6 +195,15 @@ export function advanceMissions(){
   let n=0
   for(let c of (await all(owner)).companies){
    if(c.stage==='Paused'||studio(c).paused)continue
+   if(planningDue(c)){
+    const schedule=async(op:string)=>transaction(async()=>{
+     const out=await mutate({...owner,name:'Portfolio planner'},op,c.id,c.rev,{})
+     c=out.company
+     return Response.json({ok:true})
+    })
+    try{await schedule('advancePlanning');n++}
+    catch{await schedule('planningHold');n++}
+   }
    for(const m of studio(c).missions||[]){
     if(!due(c,m))continue
     try{
@@ -231,7 +285,13 @@ export function draftBusinesses(){
 export function configurations(){
  return serial(async()=>(await all(await actor())).companies.map(c=>({name:c.name,paused:!!studio(c).paused,stagePaused:c.stage==="Paused",policy:localConfig(c)})))
 }
-export async function sanitizeSnapshot(d:DatabaseSync){d.exec(schema);if(d.prepare("SELECT 1 FROM sqlite_master WHERE name='run_grants'").get())d.exec('DELETE FROM run_grants');await trimActivity(d,true)}
+export async function sanitizeSnapshot(d:DatabaseSync){
+ d.exec(schema+schemaGrants)
+ if(d.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='knowledge_vectors'").get())d.exec('DELETE FROM knowledge_vectors')
+ // SQLite copies may not have foreign-key cascades enabled. Keep usage counters.
+ d.exec('DELETE FROM job_leases; DELETE FROM checked_claims; DELETE FROM run_grants; DELETE FROM run_log; DELETE FROM local_identity; UPDATE run_settings SET paused=1 WHERE id=1')
+ await trimActivity(d,true)
+}
 export function backup(dest:string){
  return serial(async()=>{
   if(existsSync(dest))throw Error('Choose a new filename')
@@ -356,11 +416,23 @@ type Assignment=import('./lib/model').Task
 const personal=(c:Company,u:Teammate,t:Assignment)=>!!u.email&&c.members.some(p=>p.email===u.email)&&u.email===t.assignee
 const shared=(c:Company,u:Teammate,t:Assignment)=>!t.internalCycle&&!t.diagnostic&&(u.role!=='contributor'||personal(c,u,t))
 const acceptable=(c:Company,u:Teammate,t:Assignment)=>u.role==='operator'&&t.status==='In review'&&!!t.evidence.trim()&&!t.candidate&&!t.queued&&!personal(c,u,t)&&c.members.some(p=>p.email===t.assignee)
+function mobileJobs(c:Company,u:Teammate){
+ if(u.role!=='operator')return undefined
+ const s=studio(c)
+ return s.runs.flatMap(r=>{
+  const t=c.tasks.find(t=>t.id===r.task)
+  if(!t||!shared(c,u,t)||r.diagnostic)return []
+  const removable=!r.started&&r.action==='model'&&r.device&&r.automatic===true&&t.status==='To do'&&!s.missions?.some(m=>belongs(m,t.id))
+  return [{id:r.id,task:t.id,title:t.title,agent:r.agent,operation:r.action,started:r.started,created:r.created,removable}]
+ })
+}
+const triage=(t:Assignment)=>['Blocked','In review','In progress','To do','Done','Cancelled'].indexOf(t.status)
 export const teamView=(u:Teammate)=>serial(async()=>(await all(await actor())).companies.filter(c=>u.companies.includes(c.id)).map(c=>({
  id:c.id,name:c.name,rev:c.rev,paused:!!c.studio?.paused,summary:u.role==='contributor'?'Your assignments':pulse(c).summary,
  assignees:u.role==='operator'?['Founder',...c.members.map(p=>p.email),...studio(c).profiles.map(p=>p.name)]:[],
- status:c.studio?.paused?'Paused':studio(c).runs.length+' jobs in the queue or running',
- tasks:c.tasks.filter(t=>shared(c,u,t)).slice(0,200).map(t=>({id:t.id,title:t.title,assignee:t.assignee,status:t.status,due:t.due,details:t.details,evidence:t.evidence,reason:t.reason,comments:t.comments||[],mine:personal(c,u,t),accept:acceptable(c,u,t)}))
+ jobs:mobileJobs(c,u),
+ status:c.studio?.paused?'Paused':u.role==='operator'?studio(c).runs.length+' jobs in the queue or running':'Team workspace',
+ tasks:c.tasks.filter(t=>shared(c,u,t)).sort((a,b)=>triage(a)-triage(b)).slice(0,200).map(t=>({id:t.id,title:t.title,assignee:t.assignee,status:t.status,due:t.due,details:t.details,evidence:t.evidence,reason:t.reason,comments:t.comments||[],mine:personal(c,u,t),accept:acceptable(c,u,t)}))
 })))
 export const teamChange=(u:Teammate,p:any)=>serial(async()=>transaction(async()=>{
  try{
@@ -369,6 +441,11 @@ export const teamChange=(u:Teammate,p:any)=>serial(async()=>transaction(async()=
   if(!u.companies.includes(c.id)||p.rev!==c.rev)return no()
   const act=async(op:string,data:unknown)=>mutate({...owner,name:u.user},op,c.id,c.rev,data)
   if(p.op==='pause'&&u.role==='operator')await act('pauseJobs',{paused:true})
+  else if(p.op==='unqueue'&&u.role==='operator'){
+   const job=mobileJobs(c,u)?.find(j=>j.id===p.job&&j.removable)
+   if(!job)return no()
+   await act('cancelJob',{id:job.task})
+  }
   else if(p.op==='assign'&&u.role==='operator')await act('task',{title:p.title,assignee:p.assignee})
   else{
    const t=c.tasks.find(x=>x.id===p.task)
@@ -383,7 +460,10 @@ export const teamChange=(u:Teammate,p:any)=>serial(async()=>transaction(async()=
 }))
 export const conversation=(business:string)=>serial(async()=>{
  const c=await read(await actor(),business)
- return (c.studio?.inbox||[]).map(m=>({...m,draft:c.tasks.find(t=>t.id===m.task)?.evidence?.slice(0,2800)}))
+ return (c.studio?.inbox||[]).map(m=>{
+  const faq=!m.task&&!m.status?supportDraft(c,m.text).source:undefined
+  return {...m,faq:faq?.version,draft:faq?.passage||c.tasks.find(t=>t.id===m.task)?.evidence?.slice(0,2800)}
+ })
 })
 export const chatWrite=(business:string,op:'incoming'|'replyState',payload:{id:string})=>serial(async()=>transaction(async()=>{
  const owner=await actor(),c=await read(owner,business)

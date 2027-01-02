@@ -192,10 +192,46 @@ async function check(){
  assert.equal(pending.agent,'Engineer')
  assert.equal((await hub.automaticQueue()).length,1)
  console.log('HANDOFF UI PASS · founder scope, one local code task, project alias and separate reviewer')
+ const proofs=[]
+ for(const label of ['Fixture','Delivery','Failure','Restore']){
+  const id=await post('task',{title:'Rollout '+label,assignee:'Founder'})
+  await post('move',{id,status:'In review',evidence:'Synthetic result for '+label})
+  await post('move',{id,status:'Done'})
+  proofs.push(id)
+ }
+ await go("document.querySelector('.redraw').click()")
+ await wait(()=>go("document.querySelector('.opcard [name=proof]')?.textContent.includes('Rollout Restore')"))
+ await openSummary('Rollout review')
+ await go("(()=>{const f=document.querySelector('.opcard [name=proof]').form; const ids="+JSON.stringify(proofs)+";f.querySelectorAll('[name=proof]').forEach((s,i)=>s.value=ids[i]); f.elements.fallback.value='Finish in disposable offline workspace'; f.requestSubmit()})()")
+ await wait(async()=>!!(await read()).studio.pilot)
+ await wait(()=>go("document.querySelector('.opcard').innerText.includes('Ready for founder review')"))
+ assert.equal((await hub.automaticQueue()).length,1)
+ console.log('ROLLOUT UI PASS · four evidence links, manual fallback and unchanged queue')
  const {ipcMain}=require('electron')
  const channel='studio-'+require('node:crypto').randomUUID()
  const studio=new BrowserWindow({show:false,width:1350,height:850,webPreferences:{preload:path.join(archive,'studio-preload.cjs'),additionalArguments:['--fh-studio='+channel],sandbox:true,nodeIntegration:false,contextIsolation:true,backgroundThrottling:false}})
- const {previewWindow}=require(path.join(archive,'studio-host.cjs'))
+ const {previewWindow,projectWindow}=require(path.join(archive,'studio-host.cjs'))
+ const routes=[]
+ const service=require('node:http').createServer((req,res)=>{
+  routes.push([req.method,req.url,!!req.headers.cookie])
+  res.setHeader('Set-Cookie','internal=a')
+  if(req.url==='/api'){res.end('local data');return}
+  res.setHeader('Content-Type','text/html')
+  res.end('<body>waiting<script>fetch("/api").then(r=>r.text()).then(t=>document.body.innerText=t);fetch("/write",{method:"POST"}).catch(()=>{})</script>')
+ })
+ await new Promise(ok=>service.listen(0,'127.0.0.1',ok))
+ let project,permit=true
+ try{
+  project=await projectWindow(studio,String(service.address().port),()=>assert(permit),false)
+  const browser=project.win.webContents
+  await wait(async()=>(await browser.executeJavaScript('document.body.innerText'))==='local data')
+  assert(routes.some(r=>r[1]==='/api'))
+  assert(routes.every(([method,url,cookie])=>method==='GET'&&!cookie&&url!=='/write'))
+  permit=false
+  assert(await browser.executeJavaScript('fetch("/revoked").then(()=>false,()=>true)'))
+  assert(!routes.some(r=>r[1]==='/revoked'))
+  console.log('DEV UI PASS · local app and API, no POST or cookie, revocation enforced')
+ }finally{project?.stop();service.close();service.closeAllConnections()}
  const previewA=await previewWindow(studio,'Sample A',false),previewB=await previewWindow(studio,'Sample B',false)
  const readPage=p=>p.win.webContents.executeJavaScript('document.body.innerText')
  const copies=[]

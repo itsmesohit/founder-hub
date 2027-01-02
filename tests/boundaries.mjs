@@ -83,3 +83,18 @@ test('A signed browser profile expires between page load and the next read witho
  await assert.rejects(guarded(context,{url,steps:[{op:'read',selector:'#text'}]},spec,async()=>{passes++}),/expired/)
  assert.equal(read,0);assert(passes>=2)
 })
+test('A human must handle sign-in routes including SPA fragments and encoded paths',()=>{
+ const c={browserOrigins:[origin]}
+ for(const route of ['/log-in','/%6cogin','/account?next=%2Fcheckout','/#/mfa','/login.html','/auth?token=x','/start?action=delete']){
+  assert.throws(()=>session({url:origin+route,steps:[]},c,'QA'),/Account prompts/)
+ }
+ assert.equal(session({url,steps:[]},c,'QA').kind,'public')
+})
+test('Revocation while a locator is waiting stops the read itself',async()=>{
+ let expired=false,reads=0
+ const page={on(){},setDefaultTimeout(){},addInitScript(){},goto(){},url:()=>url,title:()=>'Demo',
+  locator:s=>({count:()=>s.startsWith('input')?0:1,waitFor(){expired=true},innerText(){reads++;return 'private'}})}
+ const context={route(){},routeWebSocket(){},newPage:()=>page,on(){}}
+ await assert.rejects(guarded(context,{url,steps:[{op:'read',selector:'#text'}]},{kind:'public',origin,cookies:[]},async()=>{if(expired)throw Error('revoked')}),/revoked/)
+ assert.equal(reads,0)
+})
