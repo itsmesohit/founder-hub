@@ -48,7 +48,7 @@ export async function discover(plan,query,n,region,verify,request=fetch){
  return [...first,...others.filter(allowed),...others.filter(x=>!allowed(x))].slice(0,n)
 }
 export function quality(v,p){
- const pages=v.rows.filter(r=>r.claim),terms=new Map(),sentences=new Map()
+ const pages=v.rows.filter(r=>r.claim?.trim()&&!r.failure&&r.method!=='Snippet'),terms=new Map(),sentences=new Map()
  for(const r of pages){
   for(const term of new Set(r.claim.toLowerCase().match(/[\p{L}]{5,}/gu)||[]))terms.set(term,(terms.get(term)||0)+1)
   for(const part of r.claim.toLowerCase().split(/[.!?\n]/)){
@@ -59,7 +59,10 @@ export function quality(v,p){
   }
  }
  const facts=[...sentences].filter(([,ids])=>ids.size>1)
- const score=Math.floor(60*Math.min(1,pages.length/p.target)+20*pages.length/Math.max(1,v.rows.length)+20*Number(facts.length>0))
+ // Copied text cannot increase the number of distinct passages.
+ const unique=new Set(pages.map(p=>p.claim.normalize('NFKC').trim().toLowerCase().replace(/\s+/g,' '))).size
+ const hosts=new Set(pages.map(p=>p.target)).size
+ const score=Math.floor(60*Math.min(1,hosts/p.target)+20*hosts/Math.max(1,v.rows.length)+20*Math.min(1,unique/p.target))
  const label=[...terms].sort((a,b)=>b[1]-a[1]).slice(0,8).map(([t,n])=>t+' ('+n+')').join(', ')
  return 'Evidence coverage '+score+'/100 · '+facts.length+' repeated passages across hosts. Repetition does not establish truth. Top terms by page count: '+(label||'none')+'. '+facts.slice(0,3).map(([s,h])=>s.slice(0,140)+' ['+[...h].join(', ')+']').join('\n')
 }

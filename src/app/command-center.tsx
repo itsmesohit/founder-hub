@@ -1,7 +1,7 @@
 import {supportDraft,feedbackGroups,currentFacts,lessons,dailyReport,documentation,findRelated,graph,feedbackSummary,observationText} from '@/lib/intelligence'
 import React,{useState} from 'react'
 import {agents,canDraft,studio} from '@/lib/agents'
-import {comparisonSheet,sourceReview,supportedBrief,intentGroups} from '@/lib/research'
+import {tracePassages,comparisonSheet,sourceReview,supportedBrief,intentGroups} from '@/lib/research'
 import {pilotStatus,rolloutSteps,comparison,ranked,marketSignals,pulse,weeklyExperiment,trialStatus,type Assessment,type Comparison,type Trial} from '@/lib/insights'
 import {today,type Business} from '@/lib/model'
 import {reconciliation} from '@/lib/settlements'
@@ -466,5 +466,22 @@ function ComparisonSheet({plan,rows}:{plan:import('@/lib/research').Plan,rows:im
    <h4>Days 61–90 · Compare return visits</h4>
    <p>Compare one consented cohort against an unchanged version. Stop for lost progress or unreliable data. Bring the measured result to the founder before any launch.</p>
   </details>}
+ </details>
+}
+
+export function PassageChecks({research}:{research:import('@/lib/research').ResearchState}){
+ const [text,set]=useState<string>()
+ const {plan,artifact:a}=research
+ const value=text??a.draft
+ const check=tracePassages(plan,a.rows,value)
+ return <details><summary>Check citations · {check.matched} of {check.checks.length} lines matched · {check.gaps.length} query gaps</summary>
+  <small>Paste one exact passage per line with its source, for example [2]. Matching text cannot confirm truth. Local only. Edits here do not change the report.</small>
+  <textarea aria-label="Passages to check" rows={5} maxLength={48000} value={value} onChange={e=>set(e.target.value)}/>
+  {check.checks.map((r,i)=><details key={i}><summary>Line {i+1} · {r.status}</summary>
+   <p>{r.line}</p><small>Matching sources · {r.exact.join(', ')||'none'} · Mismatched citations · {r.missing.join(', ')||'none'} · Different figures · {r.conflicts.join(', ')||'none'}</small>
+  </details>)}
+  {!!check.omitted&&<p>{check.omitted} more lines need a separate check.</p>}
+  {check.gaps.map(q=><p key={q}>No inspected page for “{q}”</p>)}
+  {check.issues.map(s=><p key={s.id}>SEO · [{s.id}] {s.target} · {s.fixes.join(' · ')}</p>)}
  </details>
 }

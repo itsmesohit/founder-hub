@@ -1,5 +1,5 @@
 'use client'
-import {CommandCenter} from './command-center'
+import {CommandCenter,PassageChecks} from './command-center'
 import {Network} from 'lucide-react'
 import {Operations} from './operations'
 import {Campaign} from './campaign'
@@ -401,6 +401,7 @@ export function Workspace({transport=request}:{transport?:typeof request}){
  {job.research&&<details className="agentFields" open><summary>Research evidence · {job.research.artifact.rows.filter(r=>r.claim).length} / {job.research.plan.target} sites with page text</summary>
  <small>{job.research.artifact.done.length} searches complete · {job.research.artifact.reads} page attempts this run · {job.research.artifact.failure||'Review sources'}</small>
  <p>Page excerpts support human review. Verify every fact. Missing details are unknown.</p>
+ <PassageChecks key={job.research.run} research={job.research}/>
  {job.research.artifact.rows.map(r=><details key={r.id}><summary>[{r.id}] {r.target} · {r.failure||r.method}</summary><p style={{overflowWrap:'anywhere'}}>{r.url}</p><button type="button" className="text" onClick={()=>navigator.clipboard.writeText(r.url).then(()=>notify('Copied source URL')).catch(()=>setError('Select the displayed URL to copy it.'))}>Copy source URL</button><small>{r.at} · {r.method}</small><p>{r.claim||'Unknown · no verified page text.'}</p></details>)}
  {job.research.artifact.draft&&<><b>Model draft · check citations</b><p className="pre">{job.research.artifact.draft}</p></>}
  {job.status==='Blocked'&&<p>Respond without starting a model draft. Then choose Run agent → Search the web and check the new grant.</p>}</details>}
