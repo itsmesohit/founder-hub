@@ -121,6 +121,7 @@ async function gmail(op,p,c,verify,job){
  check(c.mailbox&&c.mailbox.test===true&&c.mailbox.agents?.includes(job.agent)&&c.mailbox.email,'Configure the dedicated test mailbox for this role.')
  let access=process.env.FH_KEY_GMAIL
  if(process.env.FH_KEY_GMAIL_REFRESH){
+  await verify()
   const r=await fetch('https://oauth2.googleapis.com/token',{method:'POST',redirect:'error',signal:AbortSignal.timeout(20000),body:new URLSearchParams({
    client_id:secret('FH_KEY_GOOGLE_ID'),client_secret:secret('FH_KEY_GOOGLE_SECRET'),refresh_token:secret('FH_KEY_GMAIL_REFRESH'),grant_type:'refresh_token'
   })})
@@ -147,6 +148,7 @@ async function gmail(op,p,c,verify,job){
  const raw=mailBody(p,files)
  const receipt=await once(c.business,['gmail',me.emailAddress,op,p.to,p.subject,p.text,files.map(f=>f.digest)],verify,async()=>{
   const r=op==='draft'?await api('drafts',{message:{raw}}):await api('messages/send',{raw})
+  check(typeof r.id==='string'&&/^[a-zA-Z0-9_-]{1,180}$/.test(r.id),'Missing Gmail receipt')
   return {id:r.id,visibility:op==='draft'?'Draft created':'Gmail accepted the message'}
  })
  return receipt.visibility+' · '+receipt.id+' · '+p.to+' · '+files.length+' attachments'

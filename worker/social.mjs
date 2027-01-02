@@ -16,8 +16,14 @@ export async function social(job,c,target,verify,request=fetch){
  need(hash(d)===target.approvedHash&&/^FH_KEY_SOCIAL_[A-Z0-9_]+$/.test(target.key)&&process.env[target.key])
  need(!job.analyse)
  need(['YouTube','Instagram'].includes(d.channel)?id.test(d.mediaId||'')&&d.alt?.trim():!d.mediaId)
- const call=async(path,method='GET',body)=>{
+ // Approval can expire or be withdrawn while an ownership lookup is pending.
+ const snapshot=hash(target)
+ const recheck=async()=>{
   await verify()
+  need(hash(target)===snapshot&&hash(d)===target.approvedHash&&Date.parse(target.expires)>Date.now())
+ }
+ const call=async(path,method='GET',body)=>{
+  await recheck()
   const headers={authorization:'Bearer '+process.env[target.key],accept:'application/json'}
   if(body)headers['content-type']='application/json'
   if(d.channel==='LinkedIn'){
@@ -75,6 +81,6 @@ export async function social(job,c,target,verify,request=fetch){
    }
   }
  }
- const result=await once(c.business,[d.channel,a,m||'',d.caption],verify,publish)
+ const result=await once(c.business,[d.channel,a,m||'',d.caption],recheck,publish)
  return d.channel+' • '+a+' • '+result.id+' • '+result.visibility
 }
