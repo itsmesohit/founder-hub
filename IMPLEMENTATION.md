@@ -1,8 +1,14 @@
 # Founder Hub implementation ledger
 
-## 2 January 2027 · 3.1.1 development candidate
+## 2 January 2027 · 3.1.2 development candidate
 
-The [current phase ledger](PHASES-0-6.md) supersedes the historical verification counts below. The starting point is GitHub main 7c8af5ee0b8c3da5846b7b625852c19761027409. Checkpoints 0 through 6 are local. The 237 selected Linux regressions passed, including a separate build of the original 3.1.0 storage reader, a cross-version rollback test and a real local Chromium screenshot comparison. Packaged desktop checks and the separate forced-exit exercise passed. Use the ledger for the remaining Windows and account requirements. No live publication, account validation or production sign-off occurred.
+The [phase ledger](PHASES-0-6.md) tracks the seven implementation checkpoints on [the desktop roadmap branch](https://github.com/itsmesohit/founder-hub/tree/roadmap/desktop-3.1.1). The branch keeps its original name. Revisions dc3862f and 5aa0f72 tighten publisher checks and explain why a queued job is waiting. Readiness separates CPU, RAM, storage, job reservations, exclusive resources and provider credentials. The queue still requires authorization and retains existing limits.
+
+On Linux, 241 tests passed with the browser fixtures and a separate 3.1.1 reader enabled. A second reader check using 3.1.0 also passed. The packaged UI and the separate three-interruption exercise passed. Chromium ran against synthetic pages and loopback services. Windows installation, signing, the physical pilot, external accounts and real provider behavior remain open.
+
+## Historical notes · 2 January 2027 · 3.1.1 development candidate
+
+The starting point was GitHub main 7c8af5ee0b8c3da5846b7b625852c19761027409. Checkpoints 0 through 6 began as local revisions. The 237 selected Linux regressions passed, including a separate build of the original 3.1.0 storage reader, a cross-version rollback test and a real local Chromium screenshot comparison. Packaged desktop checks and the separate forced-exit exercise passed. Use the ledger for the remaining Windows and account requirements. No live publication, account validation or production sign-off occurred.
 
 ## Historical notes · 1 January 2027 · Public development edition
 

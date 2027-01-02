@@ -1,14 +1,21 @@
-# Founder Hub Local 3.1.1 · Windows readiness and next improvements
+# Founder Hub Local 3.1.2 · Windows readiness and next improvements
 
 **2 January 2027 · Development build · Keep production on hold.**
 
-[GitHub main at review](https://github.com/itsmesohit/founder-hub/tree/7c8af5ee0b8c3da5846b7b625852c19761027409) contains 3.1.0. This local 3.1.1 candidate adds changes across all seven stages. The source archive contains the changes. No GitHub push, deployment, paid model test, live message or installation on the owner's PC took place.
+[GitHub main at review](https://github.com/itsmesohit/founder-hub/tree/7c8af5ee0b8c3da5846b7b625852c19761027409) contains 3.1.0. [The roadmap branch](https://github.com/itsmesohit/founder-hub/tree/roadmap/desktop-3.1.1) retains its original name and now includes 3.1.2. The seven phase checkpoints are linked below. These source updates do not install anything on the laptop. There was no deployment, paid model test or live message.
+
+## What changed in 3.1.2
+
+- [Publisher checks](https://github.com/itsmesohit/founder-hub/commit/dc3862f566a12ca853a38254361b11fc6a543e67) refuse a development manifest and require recorded Windows upgrade and rollback passes before proceeding to Windows signature verification.
+- [Queue diagnostics](https://github.com/itsmesohit/founder-hub/commit/5aa0f724d38bef34006e0d13311277e601424bde) show separate reasons for CPU load, thread limits, RAM, disk, missing measurements and locked resources. Check readiness under Agent logs. A waiting task keeps its existing authorization deadline.
+- Missing Brave, Serper, Tavily and Agent Reach credentials have different guidance. A local SearXNG plan needs its service running. A saved key alone cannot verify a connection.
+- Recovery checks now cover 3.1.0 and 3.1.1 independently. Earlier desktop installations need their own backup and migration trial. A local upgrade pauses the queue and retires waiting grants.
 
 ## What should improve next
 
-1. **Make each release recoverable on the actual PC.** Review and merge the source changes, run the proposed CI on main and pull requests, add a Windows runner, then sign the application and installer. Test the actual installed version and its data before any in-place upgrade. A public source snapshot cannot show which version or credentials are installed.
+1. **Make each release recoverable on the actual PC.** Review and merge the source changes, run CI on main and pull requests, add a Windows runner, then sign the application and installer. Test the actual installed version and its data before any in-place upgrade. A public source snapshot cannot show which version or credentials are installed.
 2. **Make the first Sample Studio workflow reliable.** Start with one test company. Use a multi-query plan with ten permitted sites. Read the actual pages, record a passage for each claim and flag missing data. After a forced interruption, resume only the three missing sites. Measure supported claims and billed requests. Five snippets must stay partial. Add an easy way to turn a task brief into a proposed query list that the owner can inspect and edit.
-3. **Make parallel work predictable.** Keep resource-based admission. Add a queue view showing the next eligible job, exact shortfall, reservation and expected release for each resource. Record peak memory by job type during a Lenovo pilot. Avoid counting a running job's memory twice when calibrating against measured usage. Honor shared repo, model and account locks.
+3. **Make parallel work predictable.** Keep resource-based admission. The queue now explains why a job waits. Next, measure peak use and show the shortfall in GiB or threads when the estimate is reliable. Record peak memory by job type during a Lenovo pilot. Avoid counting a running job's memory twice when calibrating against measured usage. Honor shared repo, model and account locks.
 4. **Prove a real engineering cycle.** Connect a clean test clone of Sample Studio, reproduce one bug, run fixed checks and Edge, inspect the changed files, then require a separate reviewer on the same hash. Rehearse an interrupted PR and failed staging rollout with disposable resources before production use.
 5. **Make portfolio management measurable.** Run a seven-day Windows pilot, compare daily goals with evidenced outcomes and account receipts, and record downtime. Connect one account at a time, starting with read-only analytics. Keep messages, public posts and deployments under explicit owner review until verified.
 
@@ -48,10 +55,10 @@ Keep Windows responsive during the trial. A heavy job requires at least 4 GiB fr
 | Exercise | Result |
 |---|---|
 | Build and runtime | Node 24.24.0 on Linux x64. Three reviewed lockfiles matched. Dashboard build, TypeScript and worker self-check passed. |
-| Regression suite | 237 passed, 0 failed, 0 skipped in the selected run with real Chromium screenshot comparison and the optional previous-version test. Conditional Windows Edge labs were not enabled. |
-| Desktop integration | Packaged app.asar under Linux Electron 45.8.3 with release launch restrictions. UI, managed plan, review, rollout, previews, takeover simulation and Monaco checks passed. A deliberately unavailable guest tested safe refusal. |
+| Regression suite | 241 passed, 0 failed, 0 skipped. Local Chromium 149 ran the two-context consent and retry fixture, mobile and offline views, page correction and screenshot regression. A Linux-only test launcher selected Chromium for the browser tests. Edge on Windows remains untested. |
+| Desktop integration | Packaged app.asar under Linux Electron 45.8.3 with release launch restrictions. UI, queue diagnostics, managed plan, review, rollout, previews, takeover simulation and Monaco checks passed. A deliberately unavailable guest tested safe refusal. |
 | Independent crash test | Two goals, eight synthetic jobs and two reviewed reports. Three concurrent loopback workers. Three forced exits at different points preserved one attempt per scenario without replay. |
-| Real source-to-source recovery | Built 3.1.0 separately from the GitHub snapshot. Created a queue and file, upgraded with 3.1.1 and reopened the isolated paused snapshot with the older reader. Bytes and quotas survived. Pending permission was removed. This did not exercise NSIS on Windows. |
+| Real source-to-source recovery | Built separate copies of 3.1.0 and 3.1.1. Upgraded each synthetic profile to 3.1.2 and reopened its isolated paused snapshot using the corresponding older reader. Bytes and quotas survived. Pending permission was removed. This did not exercise NSIS on Windows. |
 | Native helper | Separate x64 .NET publish and 20 bundle, trust and denial checks. No Windows GUI action was attempted. |
 | Packaging | Windows x64 package built. All 15,393 extracted files matched staged inputs. Worker self-check passed using Linux Node. |
 | Limitations | Real Windows, Edge-specific browser labs, Docker guest, actual accounts, provider billing, Windows installer execution, signing and a continuous seven-day pilot remain outstanding. |
@@ -62,18 +69,18 @@ Each row names the verification scope and the next acceptance step. **Local** me
 
 ### 0 · Stabilize the laptop
 
-Local checkpoint `29ed32b`. Pause queued work across upgrades, remove executable state from rollback snapshots and expand proposed CI triggers.
+GitHub checkpoint [`9444e80`](https://github.com/itsmesohit/founder-hub/commit/9444e800b89ac5b9e8b4b00004e7f6923c8176b0). Pause queued work across upgrades, remove executable state from rollback snapshots and expand CI triggers.
 
 | Roadmap item | Scope | Evidence | Remaining acceptance check |
 |---|---|---|---|
 | F01 · Inventory and restore a safe copy | Local | Encrypted export, wrong password, damaged files and restoring paused copies with matching bytes. recovery.mjs | On the Lenovo, inventory disk, RAM, workers and repo aliases. Verify an encrypted copy on a second drive. |
 | F02 · Separate the operator and worker | Mixed | Separate child permissions, role and company boundaries, persistent pause, interruption and receipt checks. safety.mjs, local.cjs, crash-test.mjs | Confirm Windows process cleanup, vault access control, locked session and Docker cleanup. Verify with a dedicated standard account. |
-| F03 · Show what is actually connected | Mixed | Offline readiness and scoped probe evidence expire on configuration or credential change. A plan cannot verify every engine. evidence.mjs | Confirm provider, account identity, cost and expiry with one approved test per required connection. |
-| F04 · Establish release and recovery checks | Mixed | Lockfile pins, development receipt, installer extraction and a two-version SQLite recovery drill. provenance.mjs, recovery.mjs | Trusted signatures, installer upgrade, uninstall and rollback on Windows remain mandatory. GitHub CI changes are local. |
+| F03 · Show what is actually connected | Mixed | Offline readiness and scoped probe evidence expire on configuration or credential change. Each plan checks the selected provider credentials. Local SearXNG can run without a search key. evidence.mjs, desktop.mjs | Confirm provider, account identity, cost and expiry with one approved test per required connection. |
+| F04 · Establish release and recovery checks | Mixed | Lockfile pins, development receipt, installer extraction and SQLite recovery checks from two versions and a publisher check that refuses incomplete trials. provenance.mjs, recovery.mjs | Trusted signatures, installer upgrade, uninstall and rollback on Windows remain mandatory. Verify the workflow on a reviewed pull request. |
 
 ### 1 · Make research dependable
 
-Local checkpoint `5db06b9`. Prioritize distinct approved sites before unrelated snippets, keep canonical URLs unique and record provider-specific evidence.
+GitHub checkpoint [`d59d6cf`](https://github.com/itsmesohit/founder-hub/commit/d59d6cf0e8abf3f4ab82e4ed79220899b66845c7). Prioritize distinct approved sites before unrelated snippets, keep canonical URLs unique and record provider-specific evidence.
 
 | Roadmap item | Scope | Evidence | Remaining acceptance check |
 |---|---|---|---|
@@ -86,7 +93,7 @@ Local checkpoint `5db06b9`. Prioritize distinct approved sites before unrelated 
 
 ### 2 · Delegate within limits
 
-Local checkpoint `3badfdc`. Bind automatic start, reviewer, instructions and skills to the approved scope. Preserving an authorization never extends its deadline.
+GitHub checkpoint [`8a69ed7`](https://github.com/itsmesohit/founder-hub/commit/8a69ed740f8592d1eea34a0ff94130cebea350bf). Bind automatic start, reviewer, instructions and skills to the approved scope. Preserving an authorization never extends its deadline.
 
 | Roadmap item | Scope | Evidence | Remaining acceptance check |
 |---|---|---|---|
@@ -94,24 +101,24 @@ Local checkpoint `3badfdc`. Bind automatic start, reviewer, instructions and ski
 | A02 · Give each role private, traceable memory | Local | Cross-role isolation, revision history, search expiry and removal of stale entries. memory.mjs | Check that the chosen model data policy matches each role and restore a synthetic role on Windows. |
 | A03 · Delegate one outcome into owned steps | Mixed | Dependency checks, capped handoffs and separate review. Two goals produced eight scoped jobs and two reports. autonomy.mjs, crash-test.mjs | Grade real plans for correct ownership and evidence. Ambiguous outcomes stay with the founder. |
 | A04 · Route model requests by ability and cost | Fixture | Protocol checks, synthetic model benchmark, budgets, rate limiting and failure accounting. apiclaw.mjs, operations.mjs, grants.mjs | Verify a chosen endpoint and model ID, supported files, price and quota reset with the provider. The local counter covers only app attempts. |
-| A05 · Auto-start authorized work and recover | Mixed | Nine synthetic companies, 45 jobs, four database restarts. Three simultaneous loopback jobs and three forced exits. autonomy.mjs, crash-test.mjs | Load-test real builds and browsers on the Lenovo. A sleeping or powered-off PC does no work. |
+| A05 · Auto-start authorized work and recover | Mixed | Nine synthetic companies, 45 jobs, four database restarts. Three simultaneous loopback jobs and three forced exits. CPU, memory, storage and shared resource waits have distinct reasons. autonomy.mjs, crash-test.mjs | Load-test real builds and browsers on the Lenovo. A sleeping or powered-off PC does no work. |
 | A06 · Validate models, files and new skills | Mixed | File type rejection, mixed file request, disabled imported skill, changed skill consent and connector schema checks. grants.mjs, local.cjs, integrations.mjs | Review licensing, origin and contents of every new skill. Verify each selected provider can read the actual attachment type. |
 
 ### 3 · Deliver tested changes
 
-Local checkpoint `9e1f7ae`. Recheck PR authority. Record workflow intent before dispatch and require a matching run. An uncertain result needs reconciliation.
+GitHub checkpoint [`d7f733f`](https://github.com/itsmesohit/founder-hub/commit/d7f733f8e5ecd402fa1e2b3ed9a704e46108876c). Recheck PR authority. Record workflow intent before dispatch and require a matching run. An uncertain result needs reconciliation.
 
 | Roadmap item | Scope | Evidence | Remaining acceptance check |
 |---|---|---|---|
 | C01 · Register one repository and trusted checks | Local | Detached Git fixture with allowed paths and fixed checks preserves unrelated work. engineering.mjs | Register a clean test clone and reviewed dependencies for the actual project. |
 | C02 · Fix and retest in isolation | Mixed | Sample round regression fails then passes after a change. Fixed checks, conflict detection and a separate real Chromium screenshot regression. engineering.mjs, lab.mjs | Run the real repository build, database and two-device Edge checks in a disposable environment. |
 | C03 · Give the founder an independent local review | Mixed | Diff and reviewed hash checks, stale change rejection, local candidate and Monaco exercise. engineering.mjs, checked-ui.cjs, studio.cjs | Review the actual project in restricted mode. Confirm an edit forces fresh tests and review before a PR. |
-| C04 · Gate the draft pull request | Fixture | Dropped push and draft-PR responses reconciled by branch and SHA. Changed policy and stale base block progress. engineering.mjs | Use a dedicated test repository and restricted credential for a separately approved draft PR. No branch was pushed here. |
+| C04 · Gate the draft pull request | Fixture | Dropped push and draft-PR responses reconciled by branch and SHA. Changed policy and stale base block progress. engineering.mjs | Use a dedicated test repository and restricted credential for a separately approved draft PR. The product PR flow used a simulated remote. |
 | C05 · Prove staging health and rollback | Fixture | Mock workflow dispatch, missing or changed receipt rejection, disposable ECS rollback simulation. device.mjs, rollout.mjs | Prove protected environment, OIDC, digest, service version, health and rollback on disposable staging. No production release. |
 
 ### 4 · Operate the Windows PC
 
-Local checkpoint `0e08106`. Stop on sensitive navigation, changed permission or unexpected window geometry. Keep native actions narrow.
+GitHub checkpoint [`c89eefe`](https://github.com/itsmesohit/founder-hub/commit/c89eefe7954ca3ad824dfa855c2bd8067055ab56). Stop on sensitive navigation, changed permission or unexpected window geometry. Keep native actions narrow.
 
 | Roadmap item | Scope | Evidence | Remaining acceptance check |
 |---|---|---|---|
@@ -122,7 +129,7 @@ Local checkpoint `0e08106`. Stop on sensitive navigation, changed permission or 
 
 ### 5 · Connect real accounts
 
-Local checkpoint `cfdb43b`. Check account, payload and expiry immediately before a write. Reject malformed receipts, undeclared scopes and non-finite inputs.
+GitHub checkpoint [`3ca9edd`](https://github.com/itsmesohit/founder-hub/commit/3ca9eddf1b172defbe2d9352d298a607c8673022). Check account, payload and expiry immediately before a write. Reject malformed receipts, undeclared scopes and non-finite inputs.
 
 | Roadmap item | Scope | Evidence | Remaining acceptance check |
 |---|---|---|---|
@@ -134,7 +141,7 @@ Local checkpoint `cfdb43b`. Check account, payload and expiry immediately before
 
 ### 6 · Run the portfolio
 
-Local checkpoint `bdc3f45`. Link four distinct recent results to each rollout review. Scope changes and stale evidence invalidate readiness. The founder can withdraw the review.
+GitHub checkpoint [`c75a75d`](https://github.com/itsmesohit/founder-hub/commit/c75a75d4ed9cf8b5efe183c5848b4786e89e90d8). Link four distinct recent results to each rollout review. Scope changes and stale evidence invalidate readiness. The founder can withdraw the review.
 
 | Roadmap item | Scope | Evidence | Remaining acceptance check |
 |---|---|---|---|
@@ -159,16 +166,17 @@ Local checkpoint `bdc3f45`. Link four distinct recent results to each rollout re
 
 ## Reproduce the checks
 
-Read README.md and BUILD.md in the source folder. The source ZIP has one folder for the project, a local Git bundle with checkpoint-0 through checkpoint-6, and a patch series from the imported snapshot. The bundle begins at a local import of GitHub commit 7c8af5e. It does not reproduce upstream Git history. Use the patch series on a disposable branch based on that exact commit if transferring changes. Review CI before any push.
+Read README.md and BUILD.md in the source folder. The source ZIP has one folder for the project, a local Git bundle with checkpoint-0 through checkpoint-6 and candidate-3.1.2, a patch series, a QA summary and a Linux test launcher. Local commit IDs differ from the GitHub IDs because the local bundle starts at the imported snapshot. The bundle begins at a local import of GitHub commit 7c8af5e. It does not reproduce upstream Git history. Use the patch series on a disposable branch based on that exact commit if transferring changes. Review CI before any push.
 
-On a disposable Linux test machine, install the three lockfiles with scripts disabled. Build a separate checkout of the original 3.1.0 source using its own reviewed dependencies. FOUNDER_PREVIOUS_APP must point to its built app directory. The test executes code from that path, so use only the trusted baseline. For the full desktop tests prepare the two verified Electron distributions and Windows runtime as described in BUILD.md. Test-only headless flags must stay out of production.
+On a disposable Linux test machine, install the three lockfiles with scripts disabled. Use Linux worker dependencies for tests. Build a separate checkout of 3.1.1 at 07eb3b82 and repeat the reader check with 3.1.0 at 7c8af5e. FOUNDER_PREVIOUS_APP must point to its built app directory. The test executes code from that path, so use only the trusted baseline. For the full desktop tests prepare the two verified Electron distributions and Windows runtime as described in BUILD.md. Test-only headless flags must stay out of production. The Linux fixture launcher is in the source ZIP outside the project. For a GitHub-only checkout with the normal Chrome channel, omit --import and use BUILD.md. The launcher preserves the requested sandbox setting and never ships in the application.
 
 ~~~sh
 node buildtools/manifest.mjs --check
 npm --prefix src run build
 npm --prefix src run typecheck
 node worker/self-check.mjs
-FOUNDER_PREVIOUS_APP=/absolute/path/to/3.1.0/app FH_CHROMIUM=/absolute/path/to/chromium node --test --test-concurrency=3 --test-reporter=spec tests/*.mjs tests/local.cjs
+FOUNDER_PREVIOUS_APP=/absolute/path/to/3.1.0/app node --test --test-name-pattern="Prior release" tests/recovery.mjs
+FOUNDER_BROWSER_LAB=1 FOUNDER_PREVIOUS_APP=/absolute/path/to/3.1.1/app FH_CHROMIUM=/absolute/path/to/chromium node --import=../linux-fixture-browser.cjs --test --test-concurrency=3 --test-reporter=spec tests/*.mjs tests/local.cjs
 bash check-ui.sh
 FOUNDER_DESKTOP_CRASH_TEST=1 node --test tests/crash-test.mjs
 ~~~
@@ -180,10 +188,10 @@ For the installer, stage the Windows x64 worker dependencies separately from the
 These SHA-256 values refer to this unsigned candidate and change after signing. Obtain publisher verification separately.
 
 - Founder-Hub-Local-Setup.exe
-  `674468aef8a09114ef244c00c4e89780ecab387b7b7533da6ed269a88e8c56d6`
+  `f2d14766b3fa5e41a207dce166d37e1edae222cbe5250d8f723480db787fe1ef`
 - manifest.json
-  `574d518a613d3109939fa7d54810d55c9cc1366d98dfe96501ef1aa3290c2fbe`
+  `31782305a02c0b7774d6ecfb1b15d024eb4abcf3d99e3adca9962b0470762682`
 - app.asar
-  `2964f6d54eeb27015d1a613184e21f0593097a785a42b52c12402c55869f76a3`
+  `17472c83af3f893113ee3ebc9058d2d802ba77a320183cd47317a5213ca9c7f5`
 - FounderOperator.exe
   `6feae63a15eab9f78d8477eef42e3a1297eb43944d3b3641074e2a6dc1719155`

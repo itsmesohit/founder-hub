@@ -1,4 +1,4 @@
-# Founder Hub Local 3.1.1
+# Founder Hub Local 3.1.2
 
 Founder Hub is a local Windows desktop workspace for running multiple businesses with AI specialists and human teammates. It keeps company records and a task queue in SQLite, runs authorized jobs on the machine and brings exceptions back to the founder.
 
@@ -6,7 +6,9 @@ Founder Hub is a local Windows desktop workspace for running multiple businesses
 
 ## Release review on 2 January 2027
 
-Open [Windows readiness, all 35 roadmap items and the acceptance checklist](PHASES-0-6.md) before installing or upgrading. This 3.1.1 development build adds paused rollback copies, narrower grants, provider-specific search evidence, workflow receipt checks and a per-business rollout review. Old pending jobs require a new authorization. Reconcile any unconfirmed operation first.
+Open [Windows readiness, all 35 roadmap items and the acceptance checklist](PHASES-0-6.md) before installing or upgrading. The 3.1.2 development build includes paused rollback copies, narrower grants, provider-specific search evidence, workflow receipt checks and a rollout review for each business. The publisher check now requires a signed candidate with recorded Windows upgrade and rollback passes.
+
+If an assignment waits, open **Agent logs → Check readiness**. The app can distinguish CPU pressure, insufficient disk or memory, reservations, a shared resource in use and missing search credentials. Only the configured search plan determines which credentials are required. A keyless local SearXNG plan still needs a running service. Old pending jobs require a new authorization. Reconcile any unconfirmed operation first.
 
 Keep Windows protections enabled. Signing, a physical Windows trial and live account checks are pending. A local snapshot contains sensitive data. Keep a verified encrypted backup on a second device.
 
@@ -38,7 +40,7 @@ The dashboard is the Electron app. The worker scripts are internal components. T
 4. Use the default founder gate for the first run. Select up to three completed results to share evidence with this team. Open the final report before accepting. Optional automatic completion applies to internal drafts only. Stop goal revokes pending work. Emergency stop interrupts active processes. Check external receipts before retrying any operation.
 5. For a coding job configure a trusted repository and fixed checks. Select Run agent → Write and test code. Opt in to automatic start for this job if needed. Review the tested candidate locally before a separately authorized draft PR. See [engineering guide](worker/engineering-guide.txt).
 
-## 3.1.1 operating guide
+## 3.1.2 operating guide
 
 **Mission.** Give one founder a daily view of several companies. Let independent agents research, propose, test and verify work within an explicit mandate. Surface the decisions that need a person. This development release needs a Windows pilot before use on production businesses.
 
@@ -46,7 +48,7 @@ The dashboard is the Electron app. The worker scripts are internal components. T
 | --- | --- | --- |
 | 7. Orchestration | Operations → New managed goal. Select the manager, at least one specialist and a distinct reviewer. Enable handoffs to let a specialist request one additional assignment. A plan can join multiple prerequisites. | A failure diagnosis uses status and error categories. Check uncertain receipts before retrying. There is no unbounded recursive delegation. |
 | 8. Research | Select approved services, public queries, minimum unique sites and HTTPS origins in a multi-search plan. Daily or weekly goals can repeat it. | Coverage, matching passages and term frequencies are indicators. They cannot establish factual truth, demand or keyword volume. Authenticated Agent Reach channels are outside this integration. |
-| 9. Engineering | Local workers → Code review → Open studio. Load a text file in Monaco, try HTML and CSS, export a new file, test the change and request a separate review. | The preview disables JS and networking. Full application tests use an independent local test server. CI and incident diagnostics consume a supplied log. |
+| 9. Engineering | Local workers → Code review → Open studio. Load a text file in Monaco, try HTML and CSS, export a new file, test the change and request a separate review. | The inline preview has no scripts or networking. Run or reload JS opens a separate loopback preview for a confirmed HTML buffer. Full application tests use an independent local test server. CI and incident diagnostics consume a supplied log. |
 | 10. Computer | In Studio select Agent screen, choose the running isolated desktop, then Take over. Wait for “Under your control” before giving input. Resume explicitly. | A pending action can finish. Closing Studio leaves a takeover held. Reopen Studio, reclaim control and resume explicitly. The guest expires. Native Windows automation requires a trusted installed routine. |
 | 11. Memory | Operations → Knowledge and lessons shows outcomes, failures, skill suggestions, relationships and automatically rebuilt notes. | The local vector index covers up to 180 eligible records per company using normalized terms and a small synonym vocabulary. It does not use a neural embedding model. Role-private entries are excluded. |
 | 12. Intelligence | Import daily figures, examine two complete weeks, import service totals and paste comments into Feedback themes. | Google imports are on demand with operator-supplied tokens. Feedback is a local keyword summary. Service totals stay separate from the accounting ledger. |
@@ -115,7 +117,7 @@ Run node --test tests/connectors.mjs tests/autonomy.mjs tests/lab.mjs tests/disc
 
 The Windows controller samples logical processors, recent CPU activity, available memory and disk space before each launch. It budgets each workload separately. Independent automatic jobs can overlap across companies and within one company. Duplicate claims, the same registered repository and the same local model endpoint wait. A manual operation requires an exclusive turn. The estimate can drop while the machine is under pressure. An already running process is not killed just because an estimate changes.
 
-The estimate is an admission rule, not an OS quota. Larger machines permit more work. A 16 GB laptop has no guaranteed minimum. A 64 GB simulated profile is part of testing. The packaged desktop targets Windows x64. Linux is used for the test harness, with no supported Linux desktop installer yet.
+The queue uses these estimates to decide when to start work. Operating system quotas still apply. Larger machines permit more work. A 16 GB laptop has no guaranteed minimum. A 64 GB simulated profile is part of testing. The packaged desktop targets Windows x64. Linux is used for the test harness, with no supported Linux desktop installer yet.
 
 ## How goals run
 
