@@ -26,6 +26,27 @@ test('Release gate rejects contradictory QA, mixed verification and replaced pay
  assert.equal(JSON.parse(readFileSync(join(dir,'installer-receipt.json'))).sha256,manifest.files['release/'+exe])
  const pin=createHash('sha256').update(readFileSync(join(dir,'manifest.json'))).digest('hex')
  assert.throws(()=>verifyPublisher(dir,'0'.repeat(64),pin),/Wrong manifest/)
- assert.throws(()=>verifyPublisher(dir,pin,pin),process.platform==='win32'?/Publisher, signature or timestamp/:/requires Windows/)
+ assert.throws(()=>verifyPublisher(dir,pin,pin),/Development builds/)
  put(exe,'different');assert.throws(()=>verify(dir),/Installer/)
+})
+
+test('Publisher gate requires a signed candidate with both Windows recovery checks, even with matching bytes',t=>{
+ const root=mkdtempSync(join(tmpdir(),'fh-status-'))
+ t.after(()=>rmSync(root,{recursive:true,force:true}))
+ const exe='Founder-Hub-Local-Setup.exe'
+ const hash=data=>createHash('sha256').update(data).digest('hex')
+ const payload='fixture only'
+ writeFileSync(join(root,exe),payload)
+ const m={version:'3.1.2',channel:'signed-candidate',files:{['release/'+exe]:hash(payload)}}
+ for(const [windowsUpgrade,windowsRollback] of [['pending','passed'],['passed','pending'],['passed',undefined],['passed','passed']]){
+  const info={...m,windowsUpgrade,windowsRollback}
+  const bytes=JSON.stringify(info)
+  writeFileSync(join(root,'manifest.json'),bytes)
+  generate(root,info)
+  assert.match(readFileSync(join(root,'QA.md'),'utf8'),/release candidate/)
+  const incomplete=windowsRollback!=='passed'||windowsUpgrade!=='passed'
+  assert.throws(()=>verifyPublisher(root,hash(bytes),hash('fixture')),incomplete?/Windows acceptance incomplete/:
+   process.platform==='win32'?/Publisher, signature or timestamp/:/requires Windows/)
+ }
+ assert.throws(()=>generate(root,{...m,channel:'preview'}),/Unknown distribution/)
 })
