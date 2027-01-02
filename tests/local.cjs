@@ -474,7 +474,11 @@ test('Nine synthetic companies take fair turns with isolated prompts, scoped evi
  assert.deepEqual(turns,[...list.map(c=>c.id),list[0].id])
  assert.equal((await hub.automaticQueue()).length,0)
  const view=JSON.stringify(await hub.reviewFeed())
- assert(!view.includes('CanarySecret')&&!view.includes('Synthetic evidence'))
+ assert(!view.includes('CanarySecret')&&!view.includes('Synthetic evidence')&&!view.includes('overview'))
+ const extended=await hub.reviewFeed(true)
+ assert.equal(extended.length,9)
+ assert.ok(extended.every(c=>c.overview.summary.includes('days reported')))
+ assert.doesNotMatch(JSON.stringify(extended),/CanarySecret|Synthetic evidence|FH_KEY_|@/)
 })
 test('Replacing approved attachment bytes with the same name and length voids a queued mail operation',async t=>{
  const {hub,post,read}=make(t),[c]=await read()

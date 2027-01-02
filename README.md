@@ -215,3 +215,29 @@ Knowledge search recognizes a small local English, Hindi and transliterated voca
 For a one-time cited brief or local evidence plan, configure an author with code access and a different reviewer with review access before the goal. Register the same roles and repository in the device policy. After founder acceptance, use Prepare local change from accepted work. Specify the project alias, exact change, checks and turn limit. The recommendation is context for the selected roles. Separate authorization queues one local job. The action stops at a candidate for inspection. Draft publication retains its own approval path.
 
 In Studio → Agent screen the frame age is shown with the agent and control state. The guest must be held and the window focused for input. A single frame permits one input and expires after five seconds. Stop selected guest interrupts only that active worker and requests guest cleanup. Check the local task and reconcile any work already attempted. Emergency stop remains available for the entire device.
+
+### Reviewing on a phone
+
+Enabling the local snapshot asks separately about weekly totals. Decline for the original decision view. Enabling totals writes the financial and activity summary for all businesses to the protected local file. Only a reviewer or operator with the device flag `portfolio: true`, an enrolled certificate, company scope and a successful one-time check sees those numbers. Contributors cannot access them. Notes remain advisory. For a shared or lost device, end the session and remove the enrollment.
+
+### Reconciling receipts
+
+Use Operations → Business metrics first, then Reconcile receipts. Supply a complete set of transactions for each included day. The first column is the local business date. Use unique opaque references and keep the underlying supporting documents private.
+
+~~~csv
+day,currency,type,reference,order,amount
+2026-01-03,INR,sale,s1,o1,100.00
+2026-01-03,INR,refund,r1,o1,10.00
+2026-01-03,INR,bill,b1,,12.00
+2026-01-03,INR,provider,p1,,3.00
+~~~
+
+This example matches gross revenue 100, refunds 10, expenses 15 and one order. A six-column metrics row uses revenue 90 after refunds. Net is 75 in both cases. Each sale counts as one order. Refunds require a recorded sale and cannot cumulatively exceed it. Use oneoff for one-time costs, allocation for a share of a common bill and closed with zero for a day without transactions. Shared costs are manually allocated. The register permits 5,000 current and 5,000 superseded entries per business. It cannot authenticate a statement or recover a missing receipt.
+
+To correct a day, replace its metrics if needed and resubmit the complete receipt set with replacement checked. Review retained revisions in Inspect receipts. A conflict in the baseline period suspends new experiment plans. Each measured trial needs a distinct reference. Unmatched days are excluded from receipt totals.
+
+### Reading the morning assessment
+
+Saved daily briefings compare two consecutive seven-day periods through yesterday. The current dashboard includes today. All fourteen dates must have matching figures and receipts for an income incident. A decline opens a review, with urgent priority for negative net. Further declines retain the incident, a gap keeps it open and a reconciled non-decline records recovery. The comparison cannot establish causality or account for seasonality. Assessments assign follow-up without sending messages or launching changes.
+
+For the pilot audit, record one aggregate per business, provider and account. Tag each sample with an IST calendar date or a timestamp including its timezone. The audit checks the declared window and references. A human still has to authenticate the supporting records.

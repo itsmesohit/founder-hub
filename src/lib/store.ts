@@ -143,7 +143,7 @@ export async function recover(a:Actor,key:string,rev:number,id:string,name:strin
  copy.rev=0
  copy.stage='Paused'
  copy.members=[]
- copy.studio={paused:true,dailyLimit:restoredStudio.dailyLimit,carry:restoredStudio.carry,facts:restoredStudio.facts,experiments:restoredStudio.experiments,corrections:restoredStudio.corrections,metrics:restoredStudio.metrics,runs:[],profiles:restoredStudio.profiles.map(p=>({...p,
+ copy.studio={paused:true,dailyLimit:restoredStudio.dailyLimit,carry:restoredStudio.carry,facts:restoredStudio.facts,experiments:restoredStudio.experiments,corrections:restoredStudio.corrections,book:restoredStudio.book,metrics:restoredStudio.metrics,runs:[],profiles:restoredStudio.profiles.map(p=>({...p,
   checkedAt:undefined,tools:[],secret:'',endpoint:'',format:'ChatGPT',model:'',skills:p.skills?.map(k=>({...k,enabled:false}))}))}
  for(const f of copy.files){
   const original=current.files.find(x=>x.id===f.id)

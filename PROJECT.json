@@ -468,10 +468,11 @@
     {
       "id": "managed-goals",
       "entry": "src/lib/missions.ts",
-      "goal": "Operations and recurring goal assignments with manager, specialists, independent review, scoped research and business metrics.",
+      "goal": "Operations and recurring goal assignments with manager, specialists, independent review, scoped research, daily briefings, business metrics and receipt reconciliation.",
       "files": [
         "src/app/command-center.tsx",
         "src/lib/insights.ts",
+        "src/lib/settlements.ts",
         "buildtools/pilot-audit.mjs",
         "src/local.ts",
         "src/lib/work.ts",

@@ -70,3 +70,20 @@ test('The scorecard aggregates shared spend, source support, recovery, approval 
  log.days[1].record=log.days[0].record
  assert.throws(()=>audit(log),/Reused daily/)
 })
+
+test('Pilot rejects samples outside the IST window, repeated account totals and recycled evidence',()=>{
+ const log=register()
+ log.evidence.samples[0].date='2024-12-31T18:30:00Z'
+ log.evidence.samples[1].date='2025-01-30T18:29:59.999Z'
+ assert.equal(audit(log).issues.length,1)
+ for(const date of ['2024-12-31T18:29:59Z','2024-12-31','2025-01-30T18:30:00Z','2025-01-01T08:00:00',null]){
+  const v=structuredClone(log);v.evidence.samples[0].date=date
+  assert.ok(audit(v).issues.some(x=>x.includes('out-of-period')))
+ }
+ const usage=log.evidence.usage
+ usage.push({...usage[0],record:'other-ledger',used:0,failed:0,reserved:0,unknown:0})
+ log.evidence.drills.secondDevice=log.days[0].runs[0].receipt
+ log.evidence.candidates[0].reviewer=' engineer '
+ const bad=audit(log).issues
+ for(const name of ['company and provider','secondDevice','engineering proof'])assert.ok(bad.some(x=>x.includes(name)))
+})

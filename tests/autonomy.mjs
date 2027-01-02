@@ -637,7 +637,10 @@ test('Growth comparisons reject invented baselines and unmeasured dependencies, 
  options[1].confidence=5
  next.proposal=options[0].proposal
  next.comparison.reason='Lower net income in the previous button test.'
- await write('planTrial',next)
+ const followId=await write('planTrial',next)
+ t.mock.timers.tick(8*86400000)
+ await assert.rejects(write('measureTrial',{id:followId,result:{...result,reference:'  TEST cohort 1 '}}),/reference was already used/)
+ await write('measureTrial',{id:followId,result:{...result,reference:'Test cohort 2'}})
  hub.close();hub.init(root)
  const [follow,original]=(await list())[0].studio.experiments
  assert.equal(follow.comparison.after,original.id)
@@ -731,4 +734,102 @@ test('A corrected metric invalidates pending local assignments',async t=>{
  await assert.rejects(invoke(entry,'next'))
  await hub.advanceMissions()
  assert.equal((await state()).phase,'stopped')
+})
+
+test('Reconcile refunds and four cost classes, block conflicting trials and restore the corrected book paused',async t=>{
+ const {root,list,write}=await fixture(t)
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-14T06:30:00Z')})
+ const metrics='day,currency,revenue,expense,visits,orders,refunds\n'
+ const dates=Array.from({length:14},(_,i)=>'2026-01-'+String(i+1).padStart(2,'0'))
+ await write('metrics',{csv:metrics+dates.map((d,i)=>d+(i===13?',INR,0,15,100,0,12.01':i===12?',INR,50,0,100,1,0':',INR,0,0,100,0,0')).join('\n')})
+ const header='day,currency,type,reference,order,amount\n'
+ const final=['refund,r1,order1,10','refund,r2,order1,2.01','bill,b1,,3','oneoff,p1,,5','provider,api1,,3','allocation,share1,,4'].map(x=>'2026-01-14,INR,'+x).join('\n')
+ const rows=header+'2026-01-12,INR,closed,empty,,0\n2026-01-13,INR,sale,s1,order1,50\n'+final
+ const submit=(csv,replace=false)=>write('reconcileDay',{csv,replace})
+ for(const [csv,err] of [
+  [rows.replace('share1','b1'),/Duplicate receipt/],[rows.replace('allocation,share1,,4','sale,share1,order1,4'),/Duplicate order/],
+  [rows.replace('2.01','40.01'),/exceeds/],[rows.replace('r2,order1','r2,unknown'),/lacks/],
+  [rows.replace('INR','GBP'),/Mixed/],[rows.replace('2.01','2.011'),/decimal/],
+  [rows.replace('bill,b1,,3','bill,b1,,2'),/Check income/],[rows.replace('bill,b1,,3','bill,b1,customer,3'),/blank/]
+ ])await assert.rejects(submit(csv),err)
+ assert.equal((await list())[0].studio.book,undefined)
+ await submit(rows)
+ await assert.rejects(submit(rows),/Already reconciled/)
+ await write('metrics',{replace:true,csv:metrics+'2026-01-14,INR,0,16,100,0,12.01'})
+ const plan={proposal:'Improve the mobile checkout',start:'2026-01-15'}
+ await assert.rejects(write('planTrial',plan),/Refresh the baseline/)
+ await assert.rejects(submit(header+final,true),/Check income/)
+ await submit(header+final.replace('api1,,3','api1,,4'),true)
+ await write('planTrial',plan)
+ hub.close();hub.init(root)
+ await hub.captureBriefing()
+ const [d]=await(await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+ assert.match(d.summary[0].reconciliation,/3\/7 days reconciled .*Sales INR 50.00 .*Refunds INR 12.01 .*Bills INR 3.00 .*One-off INR 5.00 .*Provider INR 4.00 .*Allocated INR 4.00 .*Net INR 21.99/)
+ assert.doesNotMatch(JSON.stringify(d),/share1|order1|api1/)
+ const original=(await list())[0].studio.book
+ assert.equal(original.rows.length,8)
+ assert.equal(original.history.length,6)
+ assert.equal(original.history.find(h=>h.previous.ref==='api1').previous.amount,300)
+ const file=join(root,'receipt.fhsafe'),pass='test register backup password only'
+ await hub.encryptedBackup(file,pass)
+ await (await hub.openBackup(file,pass)).restore()
+ const copy=(await list())[9].studio
+ assert.equal(copy.paused,true)
+ assert.deepEqual(copy.book,original)
+})
+
+test('A net revenue import deducts refunds once and preserves order identity across dates',async t=>{
+ const {write,list}=await fixture(t)
+ await write('metrics',{csv:'2026-01-10,USD,5,0,5,1\n2026-01-11,USD,5,0,5,1'})
+ const header='day,currency,type,reference,order,amount\n'
+ await write('reconcileDay',{csv:header+'2026-01-10,USD,sale,a,one,10\n2026-01-10,USD,refund,b,one,5',replace:false})
+ await assert.rejects(write('reconcileDay',{csv:header+'2026-01-11,USD,sale,c,one,5',replace:false}),/Duplicate order/)
+ await assert.rejects(write('reconcileDay',{csv:header+'2026-01-11,USD,sale,a,two,5',replace:false}),/Duplicate receipt/)
+ assert.equal((await list())[0].studio.book.rows.length,2)
+})
+
+test('Morning incident follows the same company through decline, restart, a gap and verified recovery',async t=>{
+ const {root,write}=await fixture(t)
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-15T06:30:00Z')})
+ const daily='day,currency,revenue,expense,visits,orders,refunds\n'
+ const header='day,currency,type,reference,order,amount\n'
+ const add=async(values,offset)=>{
+  const rows=[],proof=[]
+  values.forEach((amount,i)=>{
+   const day='2026-01-'+String(i+offset).padStart(2,'0')
+   rows.push(day+',INR,'+amount+',3,100,1,0')
+   proof.push(day+',INR,sale,s'+day+',o'+day+','+amount,day+',INR,bill,b'+day+',,3')
+  })
+  await write('metrics',{csv:daily+rows.join('\n')})
+  await write('reconcileDay',{csv:header+proof.join('\n'),replace:false})
+ }
+ const read=async()=>{
+  assert.ok(await hub.captureBriefing())
+  const [d]=await(await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+  assert.equal(d.summary[1].assessment.incident,undefined)
+  assert.equal(d.summary[1].assessment.days,0)
+  return d.summary[0].assessment
+ }
+ await add([...Array(7).fill(11),...Array(7).fill(2),1],1)
+ const first=await read()
+ assert.equal(first.version,1);assert.equal(first.through,'2026-01-14')
+ assert.equal(first.incident.severity,'Urgent')
+ assert.match(first.incident.evidence,/INR 56.00 .* INR -7.00/)
+ assert.equal(first.incident.state,'New')
+ assert.ok(first.owner)
+ hub.close();hub.init(root)
+ t.mock.timers.tick(86400000)
+ const next=await read()
+ assert.equal(next.incident.id,first.incident.id)
+ assert.equal(next.incident.state,'Continuing')
+ t.mock.timers.tick(86400000)
+ const missing=await read()
+ assert.equal(missing.incident.state,'Awaiting evidence')
+ assert.equal(missing.matched,13)
+ await add([90,80],16)
+ t.mock.timers.tick(86400000)
+ const resolved=await read()
+ assert.equal(resolved.incident.id,first.incident.id)
+ assert.equal(resolved.incident.state,'Recovered')
+ assert.equal(resolved.matched,14)
 })

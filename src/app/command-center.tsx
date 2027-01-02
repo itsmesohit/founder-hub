@@ -2,8 +2,9 @@ import {feedbackGroups,currentFacts,lessons,dailyReport,documentation,findRelate
 import React,{useState} from 'react'
 import {agents,canDraft,studio} from '@/lib/agents'
 import {comparisonSheet,sourceReview,supportedBrief,intentGroups} from '@/lib/research'
-import {comparison,ranked,marketSignals,pulse,weeklyExperiment,trialStatus,type Comparison,type Trial} from '@/lib/insights'
-import type {Business} from '@/lib/model'
+import {comparison,ranked,marketSignals,pulse,weeklyExperiment,trialStatus,type Assessment,type Comparison,type Trial} from '@/lib/insights'
+import {today,type Business} from '@/lib/model'
+import {reconciliation} from '@/lib/settlements'
 type Props={items:Business[],query:string,open:(c:Business,id:string)=>void,send:(c:Business,op:string,payload:any)=>Promise<void>}
 const when=(at:number)=>new Date(at).toLocaleString('en-IN',{timeZone:'Asia/Kolkata',day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})+' IST'
 function ComparePlans({prior,baseline,orders,visits,busy,save}:{prior?:Trial,baseline:string,orders:number,visits:number,busy:boolean,save:(v:Comparison)=>void}){
@@ -44,7 +45,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
  const [goal,describe]=useState(''),[research,enable]=useState(false)
  const [message,say]=useState(''),[busy,wait]=useState(false)
  const [term,search]=useState(''),[raw,feedback]=useState('')
- const score=pulse(c),experiment=weeklyExperiment(c)
+ const score=pulse(c),experiment=weeklyExperiment(c),balance=reconciliation(s.metrics,s.book,today())
  const [signalId,selectSignal]=useState('')
  const signals=marketSignals(c),signal=signals.find(x=>x.receipt===signalId)
  const comments=React.useRef<HTMLTextAreaElement>(null)
@@ -231,6 +232,25 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     {s.metrics?.slice(0,14).map(r=><small key={r.day}>{r.day} · {r.currency} {(r.revenue/100).toFixed(2)} revenue · {((r.refunds??0)/100).toFixed(2)} refunds · {(r.expense/100).toFixed(2)} expenses · {r.visits} visits · {r.orders} orders</small>)}
    </form>
   </details>
+  <details><summary>Reconcile receipts · {s.book?.rows.length||0} entries</summary>
+   <p>{balance.summary}</p>
+   {balance.hold&&<p role="alert">Correct mismatched receipts or daily figures before planning a new experiment.</p>}
+   <form className="form" onSubmit={async e=>{
+    e.preventDefault()
+    const form=e.currentTarget,d=new FormData(form)
+    if(await run('reconcileDay',{csv:d.get('transactions'),replace:d.has('correct')},'Receipts reconciled'))form.reset()
+   }}>
+    <p>Import daily business metrics first. Include every sale and refund, recurring bill, one-off expense, provider charge and allocated cost for each day. Use opaque references without customer details.</p>
+    <label>Paste receipts with header<textarea required maxLength={75000} name="transactions" rows={5} placeholder={'day,currency,type,reference,order,amount\n2026-12-01,INR,sale,receipt1,order1,150\n2026-12-01,INR,bill,bill1,,20'}/></label>
+    <small>Use sale or refund with an order ID. Leave order blank for bill, oneoff, provider and allocation. Use closed with zero for a statement with no activity. Refunded sales must be in the register.</small>
+    <label className="tick"><input name="correct" type="checkbox"/>Replace all receipts for submitted dates and retain previous entries</label>
+    <button className="secondary" disabled={busy}>Reconcile days</button>
+   </form>
+   {!!s.book&&<details><summary>Inspect receipts · {s.book.history.length} superseded</summary>
+    {s.book.rows.map(r=><small key={r.ref}>{r.day} · {r.ref} · {r.kind} {r.order} · {r.currency} {(r.amount/100).toFixed(2)}</small>)}
+    {s.book.history.map(({at,previous:r},i)=><small key={i}>Replaced {at} · {r.day} · {r.ref} · {r.kind} {r.order} · {r.currency} {(r.amount/100).toFixed(2)}</small>)}
+   </details>}
+  </details>
   <details><summary>Human team · {c.members.length}</summary>
    <form className="form" onSubmit={async e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f);if(await run('addContact',{name:d.get('name'),email:d.get('email')},'Local contact saved. Choose them in New task.'))f.reset()}}>
     <p>Add local assignees for this business. No invitations, account access or messages are sent. Mobile devices enroll separately.</p>
@@ -325,6 +345,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
  </article>
 }
 type Briefing={day:string,at:string,summary:{id:string,name:string,metrics:string,paused:boolean,
+ assessment?:Assessment,reconciliation?:string,
  allowance?:{utc:string,used:number,reserved:number,remaining:number},
  exceptions?:{id:string,owner:string,reason:string,due:string}[],trials?:{id:string,owner:string,end:string,outcome:string}[],
  capacity?:{week:string,waiting:number,active:number,limit:number,roles:{name:string,open:number,blocked:number}[]},sources:{name:string,at:string,end:string}[],goals:{id:string,owner:string,phase:string,receipt:boolean,unknown:boolean,jobs:number,next:string,reviewAt?:string}[]}[]}
@@ -346,6 +367,13 @@ function BriefingArchive(){
   {days.map(d=><details key={d.day}><summary>{d.day} · {d.summary.length} companies</summary>
    <small>Captured {when(Date.parse(d.at))}</small>
    {d.summary.map(c=><section key={c.id}><strong>{c.name}{c.paused?' · Paused':''}</strong><p>{c.metrics}</p>
+    {c.assessment&&<section>
+     <strong>{c.assessment.priority} · {c.assessment.owner}</strong>
+     <small>Through {c.assessment.through} · {c.assessment.days}/14 days reported · {c.assessment.matched}/14 reconciled · Snapshot v{c.assessment.version} · Company revision {c.assessment.revision}</small>
+     {c.assessment.incident&&<p>{c.assessment.incident.severity} · {c.assessment.incident.state} · Opened {c.assessment.incident.opened} · Last verified comparison · {c.assessment.incident.evidence}</p>}
+     <p>{c.assessment.next}</p>
+    </section>}
+    {c.reconciliation&&<small>Receipts · {c.reconciliation}</small>}
     {c.allowance&&<small>Company requests · {c.allowance.utc} UTC · {c.allowance.used} consumed · {c.allowance.reserved} reserved · {c.allowance.remaining} remaining · Provider charges unknown</small>}
     {c.capacity&&<details><summary>Weekly resource review · {c.capacity.week}</summary>
      <p>{c.capacity.active} running · {c.capacity.waiting} waiting · {c.capacity.limit} model requests allowed per day</p>

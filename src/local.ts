@@ -84,6 +84,8 @@ export const progress=(business:string,run:string,code:string)=>serial(async()=>
 export const automaticPaused=()=>!!database().prepare("SELECT paused FROM run_settings WHERE id=1").get()?.paused
 export const pauseAutomatic=(paused:boolean)=>serial(async()=>database().prepare('UPDATE run_settings SET paused=? WHERE id=1').run(Number(paused)))
 import {due} from './lib/missions'
+import {reconciliation} from './lib/settlements'
+import {assessment,type Assessment} from './lib/insights'
 // One actual snapshot on the first available turn. Missed days remain gaps.
 export function captureBriefing(at=Date.now()){
  return serial(async()=>{
@@ -98,6 +100,8 @@ export function captureBriefing(at=Date.now()){
   const companies=(await all(owner)).companies
   const monday=new Date(Date.parse(day)-((new Date(day).getUTCDay()+6)%7)*86400000).toISOString().slice(0,10)
   const weekly=!d.prepare('SELECT 1 FROM founder_days WHERE day>=? AND day<=? LIMIT 1').get(monday,day)
+  const last=d.prepare('SELECT summary FROM founder_days WHERE day<? ORDER BY day DESC LIMIT 1').get(day)
+  const prior:{id:string,assessment?:Assessment}[]=last?JSON.parse(String(last.summary)):[]
   const summary=companies.map(c=>{
    const s=studio(c),score=pulse(c,day)
    const live=c.tasks.filter(t=>!['Done','Cancelled'].includes(t.status))
@@ -128,7 +132,7 @@ export function captureBriefing(at=Date.now()){
      m.phase==='stopped'?m.issue==='Completed'||m.issue==='Internal review passed'?'Closed':'Inspect blocker':
      m.phase==='sleep'?'Wait for schedule':'Check next assignment'
    }})
-   return {id:c.id,name:c.name,allowance,exceptions,trials,capacity,paused:c.stage==='Paused'||!!s.paused,metrics:score.summary,
+   return {id:c.id,name:c.name,assessment:assessment(c,day,prior.find(row=>row.id===c.id)?.assessment),reconciliation:reconciliation(s.metrics,s.book,day).summary,allowance,exceptions,trials,capacity,paused:c.stage==='Paused'||!!s.paused,metrics:score.summary,
     sources:(s.observations||[]).map(x=>({name:x.source,at:x.at,end:x.end})),goals}
   })
   const result=await transaction(async()=>{
@@ -403,8 +407,13 @@ export const receiveFeedback=(business:string,payload:unknown)=>serial(async()=>
   return Response.json({ok:true})
  }catch(e){return bad(e)}
 }))
-export const reviewFeed=()=>serial(async()=>(await all(await actor())).companies.map(c=>({
- id:c.id,name:c.name,items:c.tasks.filter(t=>t.status==='Blocked'||t.status==='In review'&&!t.internalCycle)
+export const reviewFeed=(totals=false)=>serial(async()=>(await all(await actor())).companies.map(c=>({
+ id:c.id,name:c.name,...(totals===true?{overview:{
+  summary:pulse(c).summary,files:c.files.length,members:c.members.length,roles:studio(c).profiles.length,
+  active:(studio(c).missions||[]).filter(m=>m.phase!=='stopped').length,
+  paused:!!studio(c).paused||c.stage==='Paused',
+  experiments:(studio(c).experiments||[]).slice(0,5).map(e=>({end:e.end,result:trialStatus(e)}))
+ }}:{}),items:c.tasks.filter(t=>t.status==='Blocked'||t.status==='In review'&&!t.internalCycle)
   .map(({id,title,status,priority,updated})=>({id,title,status,priority,updated}))
 })))
 export async function restoreDrill(file:string,pass:string){

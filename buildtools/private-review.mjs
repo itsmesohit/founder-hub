@@ -136,8 +136,14 @@ export function portal({devices,snapshot,clock=Date.now,spentDir,feedbackDir}){
     })).join('')
     if(options)comment='<form method="post" action="/review"><input name="nonce" type="hidden" value="'+s.comment+'"><label>Decision<select name="choice">'+options+'</select></label><label>Advisory note<textarea name="note" maxlength="800" required></textarea></label><button>Submit one note</button></form>'
    }
-   const cards=companies.map(c=>'<section><h2>'+html(c.name)+'</h2><p>'+c.items.length+' decisions</p>'+c.items.map(t=>'<p>'+html(t.priority)+' · '+html(t.status)+(detail?' · '+html(t.title):'')+'</p>').join('')+'</section>').join('')
-   const step=!detail&&user.role!=='contributor'&&available(user.stepUpDigest)?'<form action="/review" method="post"><input name="nonce" type="hidden" value="'+s.nonce+'"><label>One-time code for titles <input type="password" name="code" autocomplete="off" required></label><button>View titles</button></form>':''
+   const overview=c=>{
+    if(!detail||user.portfolio!==true||user.role==='contributor'||!c.overview)return ''
+    const v=c.overview
+    return '<section aria-label="Business snapshot"><h3>Weekly results</h3><p>'+html(v.summary)+'</p><p>'+html(v.paused?'Paused':'Running')+' · '+html(v.active)+' active goals</p><p>'+html(v.members)+' people · '+html(v.roles)+' roles · '+html(v.files)+' files</p>'+
+     v.experiments.slice(0,5).map(e=>'<p>Experiment ending '+html(e.end)+' · '+html(e.result)+'</p>').join('')+'</section>'
+   }
+   const cards=companies.map(c=>'<section><h2>'+html(c.name)+'</h2>'+overview(c)+'<p>'+c.items.length+' decisions</p>'+c.items.map(t=>'<p>'+html(t.priority)+' · '+html(t.status)+(detail?' · '+html(t.title):'')+'</p>').join('')+'</section>').join('')
+   const step=!detail&&user.role!=='contributor'&&available(user.stepUpDigest)?'<form action="/review" method="post"><input name="nonce" type="hidden" value="'+s.nonce+'"><label>One-time code for titles'+(user.portfolio===true?' and weekly results':'')+' <input type="password" name="code" autocomplete="off" required></label><button>View titles</button></form>':''
    res.end('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Founder review</title><meta name="theme-color" content="#183a36"><link rel="manifest" crossorigin="use-credentials" href="/review.webmanifest"><link rel="stylesheet" href="/review.css"><script src="/app.js" defer></script><h1>Founder review</h1><p>'+html(user.user)+' · '+html(user.role)+(canComment?' · Advisory notes':' · Read only')+'</p><p>Snapshot age '+age+' seconds · <a href="/review">Refresh</a></p>'+(sent?'<p>Note queued for the desktop. No decision made.</p>':'')+cards+step+comment+'<p>Decisions and all changes require the desktop.</p><button id="leave" data-ttl="'+Math.max(0,Math.min(s.until,Date.parse(user.until),view.at+120000)-clock())+'" data-nonce="'+s.logout+'">End device session</button>')
   }catch{deny()}
  }

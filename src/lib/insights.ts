@@ -1,3 +1,4 @@
+import {reconciliation} from './settlements'
 import {active,today,type Business} from './model'
 import {activeEntries,type Entry} from './role-memory'
 import {studio} from './agents'
@@ -76,6 +77,7 @@ export function related(entries:Entry[],query:string){
 export function weeklyExperiment(c:Business,day=today()){
  const {now,old}=pulse(c,day)
  if(c.stage==='Paused'||studio(c).paused||now.days!==7||old.days!==7||!now.visits||!old.visits)return null
+ if(reconciliation(studio(c).metrics,studio(c).book,day).hold)return null
  const start=Date.parse(day)+86400000
  const date=(offset:number)=>new Date(start+offset*86400000).toISOString().slice(0,10)
  const owner=studio(c).profiles.find(p=>!p.parent)?.name||'Founder'
@@ -139,4 +141,34 @@ export function trialStatus(trial:Trial,day=today()){
  const loss=BigInt(v.net)*BigInt(c.visits)<BigInt(c.net)*BigInt(v.visits)
  const verdict=r.incident?'Stopped · tracking or duplicate-order incident':loss?'Stopped · lower net per visit':target?'Observed target met':'Observed target missed'
  return verdict+' · '+change.toFixed(3)+' percentage points vs control'
+}
+
+export type Assessment={
+ version:1,revision:number,through:string,days:number,matched:number,
+ priority:string,owner:string,next:string,incident?:{id:string,opened:string,state:string,severity:string,evidence:string}
+}
+// Morning reports compare two completed weeks through yesterday. The live dashboard includes today.
+export function assessment(c:Business,day:string,prior?:Assessment):Assessment{
+ const ago=(age:number)=>new Date(Date.parse(day)-86400000*age).toISOString().slice(0,10)
+ const s=studio(c),through=ago(1)
+ const {now,old,change}=pulse(c,through)
+ const current=reconciliation(s.metrics,s.book,through),previous=reconciliation(s.metrics,s.book,ago(8))
+ const matched=current.matched+previous.matched,days=now.days+old.days
+ const common={version:1 as const,revision:c.rev,through,days,matched}
+ const owner=s.profiles.find(p=>!p.parent)?.name||'Founder'
+ const open=prior?.incident&&prior.incident.state!=='Recovered'?prior.incident:undefined
+ if(change===null||matched!==14){
+  return {...common,priority:current.hold?'Receipt mismatch':days<14?'Missing daily metrics':'Receipt coverage incomplete',
+   owner:'Founder',next:'Reconcile missing or changed daily figures. Keep conclusions on hold.',
+   incident:open?{...open,state:'Awaiting evidence'}:undefined}
+ }
+ const unit=s.metrics![0].currency
+ const evidence='Prior net '+unit+' '+(old.net/100).toFixed(2)+' · Recent net '+unit+' '+(now.net/100).toFixed(2)
+ if(change<0){
+  const opened=open?.opened||day
+  return {...common,priority:'Net income declined',owner,next:'Review refunds and cost changes. Check seasonality before attributing cause.',
+   incident:{id:open?.id||c.id+'-net-'+opened,opened,state:open?'Continuing':'New',severity:now.net<0?'Urgent':'Review',evidence}}
+ }
+ return {...common,priority:'No weekly net decline',owner,next:'Check the latest experiment against its original target.',
+  incident:open?{...open,state:'Recovered',evidence}:undefined}
 }

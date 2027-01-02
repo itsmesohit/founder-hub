@@ -61,7 +61,7 @@ async function heartbeat(){
      }catch{stopWarning='Check the local review notes directory.'}
     }
    }
-   const companies=await hub.reviewFeed()
+   const companies=await hub.reviewFeed(fs.readFileSync(feedFlag,'utf8')==='with-totals')
    if(fs.existsSync(feedFlag)&&!exiting)atomic(feedFile,JSON.stringify({at:Date.now(),companies}))
   }catch{stopWarning='Private review snapshot unavailable.'}
  }
@@ -670,7 +670,8 @@ async function command(op,p={}){
    fs.rmSync(feedFlag,{force:true});fs.rmSync(feedFile,{force:true});return 'Private snapshots disabled.'
   }
   if(!await confirm('Enable private review snapshots?','Task titles and status for all pending decisions will be written to a local file every minute. No server starts. Optional review-notes files add advisory comments only. Protect both folders.','Enable snapshots'))return
-  atomic(feedFlag,'yes');await heartbeat();return 'Snapshot ready. See the private review guide.'
+  const share=await confirm('Include weekly financial totals in private snapshots?','This adds revenue, expenses, refunds, traffic, experiment status and file, role and team counts to the local snapshot for every business. Only explicitly enrolled reviewers can request these totals. Cancel keeps the original title-only mode.','Include totals')
+  atomic(feedFlag,share?'with-totals':'yes');await heartbeat();return 'Snapshot ready. See the private review guide.'
  }
  if(op==='emergency')return emergency()
  if(op==='unlock'){

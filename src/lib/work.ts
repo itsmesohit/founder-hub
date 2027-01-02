@@ -1,3 +1,4 @@
+import {importReceipts} from './settlements'
 import {metrics,weeklyExperiment,outcome,marketSignals,ranked,comparison,pulse} from './insights'
 import {factInput} from './intelligence'
 import {mission,belongs,engineeringBasis} from './missions'
@@ -184,9 +185,20 @@ export function apply(c:Business,op:string,p:any,a:Actor){
   const input=z.object({id:z.string(),result:outcome}).strict().parse(p)
   const trial=studio(c).experiments?.find(v=>v.id===input.id)
   requireIt(trial&&!trial.result&&trial.end<today(),'Results require a completed window and no previous measurement')
+  requireIt(!studio(c).experiments?.some(v=>v.result?.reference.toLowerCase()===input.result.reference.toLowerCase()),'That measurement reference was already used')
   trial.result=input.result;trial.recorded=now()
   log('Recorded controlled experiment result',trial.id)
   return trial.id
+ }
+ case 'reconcileDay':{
+  admin()
+  const input=z.object({csv:z.string().min(1).max(75000),replace:z.boolean()}).strict().parse(p)
+  const s=c.studio??=studio(c)
+  try{
+   s.book=importReceipts(input.csv,input.replace,s.metrics||[],s.book,now())
+  }catch(e){throw new Problem((e as Error).message)}
+  log('Reconciled daily receipts')
+  return c.id
  }
  case 'metrics':{
   admin();const s=c.studio??=studio(c)

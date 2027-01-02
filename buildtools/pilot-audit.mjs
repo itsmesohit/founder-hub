@@ -63,14 +63,14 @@ export function audit(input,now=Date.now()){
  minutes.sort((a,b)=>a-b)
  const worst=minutes.at(-1)??null,n=minutes.length
  if(worst===null||worst>30)issues.add('Founder time missing or above 30 minutes')
- const detail=assessEvidence(input,active,issues)
+ const detail=assessEvidence(input,active,issues,new Set([...reports,...receipts,...approvals]))
  if(kind!=='measured')issues.add('Synthetic evidence cannot qualify a pilot')
  return {kind,release,counts,detail,days:days.length,due,onTime,highRisk,unknown,weeks,workingDays:n,
   medianMinutes:n?(minutes[Math.floor((n-1)/2)]+minutes[Math.floor(n/2)])/2:null,worstMinutes:worst,
   issues:[...issues],manualReview:['Source support and fabricated citations','Scoped charges and limits','Business outcomes for each company','Rollback, key rotation and second-device restore','Release identity and independent sign-off']}
 }
 // References point to separately held records. This code cannot authenticate the operator.
-function assessEvidence(input,active,issues){
+function assessEvidence(input,active,issues,linked){
  const e=input.evidence
  if(!e){
   if(input.kind==='measured')issues.add('No evidence register for this pilot')
@@ -78,7 +78,7 @@ function assessEvidence(input,active,issues){
  }
  const {companies}=input
  const check=(ok,what)=>{if(!ok)issues.add(what)}
- const linked=new Set()
+ const first=Date.parse(input.days[0].date+'T00:00:00+05:30'),end=first+30*dayMs
  const unique=x=>{if(!ref(x)||linked.has(x))return false;linked.add(x);return true}
  const drills=e.drills||{}
  check(integer(drills.restoreMinutes)&&drills.restoreMinutes<=60&&integer(drills.gapMinutes)&&drills.gapMinutes<=1440,
@@ -90,14 +90,19 @@ function assessEvidence(input,active,issues){
  assert(Array.isArray(samples),'Invalid source sample')
  let supported=0
  for(const s of samples){
-  check(unique(s.id)&&ref(s.passage)&&ref(s.reviewer)&&Number.isFinite(Date.parse(s.date))&&
-   Date.parse(s.date)<=Date.parse(input.days.at(-1).date+'T18:29:59.999Z'),'Incomplete or repeated source sample')
+  const isDay=typeof s.date==='string'&&/^\d{4}-\d\d-\d\d$/.test(s.date)
+  const instant=Date.parse(isDay?s.date+'T00:00:00+05:30':s.date)
+  const dated=typeof s.date==='string'&&(isDay||/^\d{4}-\d\d-\d\dT.*(Z|[+-]\d\d:\d\d)$/.test(s.date))
+  const date=s.date?.slice?.(0,10)
+  const real=dated&&Number.isFinite(Date.parse(date))&&new Date(date).toISOString().slice(0,10)===date
+  check(unique(s.id)&&ref(s.passage)&&ref(s.reviewer)&&real&&instant>=first&&instant<end&&
+   typeof s.supported==='boolean','Incomplete, out-of-period or repeated source sample')
   check(s.fabricated===false,'Fabricated or unresolved citation')
   if(s.supported===true)supported++
  }
  check(samples.length>=50&&100*supported>=95*samples.length,'Source support sample below target')
  check(integer(e.materialClaims)&&e.materialClaims>=samples.length&&e.covered===e.materialClaims&&unique(e.coverageRecord),'Missing material claim coverage')
- const accounts=new Map(),scopes=new Set(),loops=new Set()
+ const accounts=new Map(),scopes=new Set(),loops=new Set(),charges=new Set()
  assert(Array.isArray(e.loops)&&Array.isArray(e.usage),'Missing business comparisons or usage')
  for(const row of e.loops){
   assert(companies.includes(row.company),'Unknown business comparison')
@@ -107,6 +112,9 @@ function assessEvidence(input,active,issues){
   assert(companies.includes(row.company)&&ref(row.provider)&&ref(row.account)&&/^[A-Z]{3}$/.test(row.currency)&&
    ['limit','used','reserved','failed','unknown','remaining'].every(k=>integer(row[k])),'Invalid provider ledger')
   check(unique(row.record),'Missing or repeated provider evidence')
+  const key=JSON.stringify([row.company,row.provider,row.account])
+  check(!charges.has(key),'Repeated company and provider account total')
+  charges.add(key)
   const item=accounts.get(row.account)??{limit:row.limit,currency:row.currency,total:0,remaining:row.remaining}
   assert(item.currency===row.currency&&item.limit===row.limit&&item.remaining===row.remaining,'Inconsistent shared account ceiling')
   item.total+=row.used+row.reserved+row.failed+row.unknown
@@ -123,7 +131,7 @@ function assessEvidence(input,active,issues){
  check(integer(e.candidateCount)&&Array.isArray(e.candidates)&&e.candidateCount===e.candidates.length&&unique(e.changeRegister),'Missing candidate register')
  for(const v of e.candidates||[]){
   check(/^[0-9a-f]{40,64}$/.test(v.base)&&/^[0-9a-f]{40,64}$/.test(v.sha)&&v.base!==v.sha&&
-    ref(v.reviewer)&&ref(v.author)&&v.reviewer!==v.author&&unique(v.receipt)&&ref(v.rollback)&&v.requiredPassed===true&&
+    ref(v.reviewer)&&ref(v.author)&&v.reviewer.trim().toLowerCase()!==v.author.trim().toLowerCase()&&unique(v.receipt)&&ref(v.rollback)&&v.requiredPassed===true&&
     (v.reproducible===false||v.reproducible===true&&ref(v.failingReproduction)),'Missing engineering proof')
  }
  return {supported,sampled:samples.length,accounts:accounts.size,companiesMeasured:loops.size}

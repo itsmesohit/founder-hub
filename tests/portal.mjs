@@ -15,7 +15,7 @@ test('Private review enforces company, step-up, replay, role and device revocati
  t.after(()=>rmSync(spentDir,{recursive:true,force:true}))
  const devices=structuredClone(people)
  let now=view.at
- const launch=()=>portal({devices:()=>devices,snapshot:()=>view,clock:()=>now,spentDir})
+ const launch=()=>portal({devices:()=>devices,snapshot:()=>({...view,companies:view.companies.map(c=>({...c,overview:{summary:"Private total",experiments:[]}}))}),clock:()=>now,spentDir})
  let review=launch()
  async function visit(peer,url='/',cookie='',post=''){
   const res={statusCode:200,setHeader(k,v){this[k]=v},end(s){this.body=s}}
@@ -28,7 +28,9 @@ test('Private review enforces company, step-up, replay, role and device revocati
  assert.match(a.body,/bizA/);assert.doesNotMatch(a.body,/bizB|Secret/)
  assert.match(b.body,/bizB/);assert.doesNotMatch(b.body,/form|bizA|Secret/)
  const args=['A','/review',cookie,'code=test&nonce='+a.body.match(/name="nonce" type="hidden" value="([^"]+)/)[1]]
- assert.match((await visit(...args)).body,/Secret &#60;label&#62;/)
+ const detail=await visit(...args)
+ assert.match(detail.body,/Secret &#60;label&#62;/)
+ assert.doesNotMatch(detail.body,/Private total|Weekly results/)
  assert.equal((await visit(...args)).statusCode,403)
  assert.equal((await visit('B','/review',cookie)).statusCode,403)
  assert.equal((await visit('A','/approve',cookie,'ok')).statusCode,403)
@@ -59,8 +61,10 @@ test('Mutual TLS loopback server rejects a missing certificate and immediately r
  ssl('req','-x509','-newkey','rsa:2048','-nodes','-subj','/CN=localhost','-keyout','key','-out','cert','-days','1','-addext','subjectAltName=IP:127.0.0.1')
  const fingerprint=ssl('x509','-in','cert','-noout','-fingerprint','-sha256').trim().split('=')[1]
  const host='127.0.0.1',cert=join(cwd,'cert'),key=join(cwd,'key'),devices=join(cwd,'devices'),snapshot=join(cwd,'snapshot')
- writeFileSync(devices,JSON.stringify({[fingerprint]:people.A}));writeFileSync(snapshot,JSON.stringify({...view,at:Date.now()}))
- const s=server({host,cert,key,ca:cert,devices,snapshot})
+ const metrics=structuredClone(view)
+ metrics.companies.forEach((c,i)=>c.overview={summary:i?'Forbidden other data':'Revenue INR 560.00',files:3,members:2,roles:4,active:2,paused:false,experiments:[{end:'2026-01-07',result:'Measurement due'}]})
+ writeFileSync(devices,JSON.stringify({[fingerprint]:{...people.A,portfolio:true}}));writeFileSync(snapshot,JSON.stringify({...metrics,at:Date.now()}))
+ const s=server({host,cert,key,ca:cert,devices,snapshot,spentDir:cwd})
  await new Promise(ok=>s.listen(0,host,ok));t.after(()=>s.close())
  const get=auth=>new Promise((ok,fail)=>request({host,port:s.address().port,agent:false,ca:readFileSync(cert),...(auth?{cert:readFileSync(cert),key:readFileSync(key)}:{})},res=>{res.resume();ok(res.statusCode)}).on('error',fail).end())
  await assert.rejects(get(false))
@@ -78,11 +82,19 @@ test('Mutual TLS loopback server rejects a missing certificate and immediately r
    await page.goto(origin)
    await page.getByRole('heading',{name:'bizA'}).waitFor()
    assert.doesNotMatch(await page.locator('body').innerText(),/bizB|Secret/)
+   assert.doesNotMatch(await page.locator('body').innerText(),/Revenue|Forbidden other data/)
+   await page.locator('[name=code]').fill('test')
+   await page.getByRole('button',{name:'View titles'}).click()
+   await page.getByText('Revenue INR 560.00').waitFor()
+   const detail=await page.locator('body').innerText()
+   assert.match(detail,/2 people · 4 roles · 3 files/)
+   assert.match(detail,/Measurement due/)
+   assert.doesNotMatch(detail,/Forbidden other data|bizB/)
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),360)
    await page.getByRole('button',{name:'End device session'}).click()
    await page.getByText('Session closed.',{exact:false}).waitFor()
    assert.equal((await ctx.cookies()).length,0)
-   console.log('MOBILE UI PASS · 360px, mutual TLS, private scope and logout')
+   console.log('MOBILE UI PASS · 360px, mutual TLS, protected business totals, private scope and logout')
    // Browser workers require a trusted origin. Serve only the public shell files on ephemeral localhost.
    const {createServer}=await import('node:http')
    const assets=portal({devices:()=>people,snapshot:()=>{throw Error('No snapshots in this fixture')}})
