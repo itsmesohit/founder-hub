@@ -66,6 +66,12 @@ async function openProfile(base,version,hub,gate){
  hub.init(base)
  try{
   if(gate.stopped)await hub.pauseAutomatic(true)
+  if(receipt){
+   // Older signatures do not cover dispatch mode. Never re-sign a pending action.
+   await hub.restoreJournal()
+   hub.database().prepare("UPDATE run_grants SET expires=0 WHERE run IN (SELECT run FROM run_log WHERE started='' AND closed='')").run()
+   await hub.releaseExpired()
+  }
   if(old!==version){
    const tmp=stamp+'.'+randomUUID()
    fs.writeFileSync(tmp,version,{mode:0o600,flag:'wx',flush:true})

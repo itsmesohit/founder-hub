@@ -102,7 +102,7 @@ else{
   fs.mkdirSync(home,{recursive:true,mode:0o700})
   const migration=await require('./upgrade.cjs').openProfile(base,versionNumber,hub,gate)
   hub.usePolicyVersion((business,role,action)=>require('./policy-version.cjs').policyVersion(base,read,business,role,action))
-  if(migration)stopWarning='Upgrade snapshot checked. Inspect the paused queue and validate your backup before unlocking.'
+  if(migration)stopWarning='Upgrade snapshot checked. Pending jobs need fresh authorization. Check Decisions and validate the backup before unlocking.'
   await hub.restoreJournal()
   await hub.releaseExpired()
   const reconciled=await hub.reconcileInterrupted(undefined,undefined,held,()=>gate.block())

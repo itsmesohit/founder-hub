@@ -226,3 +226,25 @@ test('A role fact revision is assigned locally, stable on replay and isolated fr
   assert.equal(profiles[2].entries?.length||0,0)
  }
 })
+test('Manual grants cannot be promoted by a stored flag and the owner promotion preserves the deadline',async t=>{
+ const {a,write,work}=await fixture(t)
+ const task=await write('task',{title:'Deliberate start',assignee:'Engineer'})
+ const run=await write('queue',{id:task,action:'model',params:{}})
+ const d=hub.database(),initial=d.prepare('SELECT data FROM portfolio WHERE id=?').get(a.id).data
+ const permit=()=>d.prepare('SELECT expires,grant_hash FROM run_grants WHERE run=?').get(run)
+ const grant=permit(),save=v=>d.prepare('UPDATE portfolio SET data=? WHERE id=?').run(v,a.id)
+ for(const change of [
+  c=>c.studio.runs[0].automatic=true,
+  c=>c.studio.profiles.find(p=>p.name==='Engineer').instructions='Changed scope'
+ ]){
+  const c=JSON.parse(initial);change(c);save(JSON.stringify(c))
+  assert.equal((await work('next')).status,409)
+  assert.equal(d.prepare('SELECT 1 FROM job_leases').get(),undefined)
+  save(initial)
+ }
+ await write('startDraft',{id:task})
+ assert.notEqual(permit().grant_hash,grant.grant_hash)
+ assert.equal(permit().expires,grant.expires)
+ assert.equal((await hub.automaticQueue())[0].run,run)
+ assert.equal((await work('next')).status,200)
+})
