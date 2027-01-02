@@ -130,7 +130,7 @@ export const automaticPaused=()=>!!database().prepare("SELECT paused FROM run_se
 export const pauseAutomatic=(paused:boolean)=>serial(async()=>database().prepare('UPDATE run_settings SET paused=? WHERE id=1').run(Number(paused)))
 import {due,belongs} from './lib/missions'
 import {reconciliation} from './lib/settlements'
-import {assessment,type Assessment} from './lib/insights'
+import {assessment,operatingPlan,planningDue,type Assessment} from './lib/insights'
 // One actual snapshot on the first available turn. Missed days remain gaps.
 export function captureBriefing(at=Date.now()){
  return serial(async()=>{
@@ -177,7 +177,7 @@ export function captureBriefing(at=Date.now()){
      m.phase==='stopped'?m.issue==='Completed'||m.issue==='Internal review passed'?'Closed':'Inspect blocker':
      m.phase==='sleep'?'Wait for schedule':'Check next assignment'
    }})
-   return {id:c.id,name:c.name,assessment:assessment(c,day,prior.find(row=>row.id===c.id)?.assessment),reconciliation:reconciliation(s.metrics,s.book,day).summary,allowance,exceptions,trials,capacity,paused:c.stage==='Paused'||!!s.paused,metrics:score.summary,
+   return {id:c.id,name:c.name,plan:operatingPlan(c,day),assessment:assessment(c,day,prior.find(row=>row.id===c.id)?.assessment),reconciliation:reconciliation(s.metrics,s.book,day).summary,allowance,exceptions,trials,capacity,paused:c.stage==='Paused'||!!s.paused,metrics:score.summary,
     sources:(s.observations||[]).map(x=>({name:x.source,at:x.at,end:x.end})),goals}
   })
   const result=await transaction(async()=>{
@@ -195,6 +195,15 @@ export function advanceMissions(){
   let n=0
   for(let c of (await all(owner)).companies){
    if(c.stage==='Paused'||studio(c).paused)continue
+   if(planningDue(c)){
+    const schedule=async(op:string)=>transaction(async()=>{
+     const out=await mutate({...owner,name:'Portfolio planner'},op,c.id,c.rev,{})
+     c=out.company
+     return Response.json({ok:true})
+    })
+    try{await schedule('advancePlanning');n++}
+    catch{await schedule('planningHold');n++}
+   }
    for(const m of studio(c).missions||[]){
     if(!due(c,m))continue
     try{

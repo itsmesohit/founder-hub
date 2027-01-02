@@ -78,6 +78,7 @@ export async function trimActivity(d:DatabaseSync,clear=false){
     delete task.candidate
    }
    delete s.pilot
+   delete s.planning
    Object.assign(s,{runs:[],missions:[],alerts:[],channels:[],paused:true,paired:false})
    changed=true
   }
@@ -130,7 +131,7 @@ export async function mutate(a:Actor,op:string,business:string,rev:number,payloa
  const data=await pack(c)
  if(snapshot){
   const safe=visible(c,true)
-  const copy={...safe,log:[],tasks:safe.tasks.map(({queued,...t})=>t),studio:{...safe.studio,missions:[],channels:[],alerts:[],runs:[],paired:false,paused:true,snapshots:[]}}
+  const copy={...safe,log:[],tasks:safe.tasks.map(({queued,...t})=>t),studio:{...safe.studio,planning:undefined,missions:[],channels:[],alerts:[],runs:[],paired:false,paused:true,snapshots:[]}}
   requireIt(env.BUCKET,'Backup storage unavailable',503)
   await env.BUCKET.put(key,new TextEncoder().encode(JSON.stringify(copy)))
  }

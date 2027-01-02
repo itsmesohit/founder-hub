@@ -595,7 +595,12 @@ async function autoTurn(){
  if(gate.stopped||host.importing()||hub.automaticPaused()||exiting)return false
  if(seenChange===hub.changes()&&Date.now()<autoNext)return false
  // A reporting fault must not starve other businesses of their next claim.
- try{await hub.captureBriefing()}catch{stopWarning='Daily briefing unavailable. Check local storage.'}
+ try{
+  if(await hub.captureBriefing()){
+   host.changed()
+   try{if(Notification.isSupported())new Notification({title:'Founder Hub',body:'Your daily portfolio briefing is ready in Operations.'}).show()}catch{}
+  }
+ }catch{stopWarning='Daily briefing unavailable. Check local storage.'}
  if(await hub.advanceMissions())host.changed()
  seenChange=hub.changes()
  autoNext=Date.now()+12000

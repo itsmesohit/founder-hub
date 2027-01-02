@@ -1,5 +1,5 @@
 import {importReceipts} from './settlements'
-import {pilotStatus,metrics,weeklyExperiment,outcome,marketSignals,ranked,comparison,pulse} from './insights'
+import {pilotStatus,metrics,operatingPlan,planningDue,weeklyExperiment,outcome,marketSignals,ranked,comparison,pulse} from './insights'
 import {factInput} from './intelligence'
 import {mission,belongs,engineeringBasis} from './missions'
 import {createHash} from 'node:crypto'
@@ -170,6 +170,33 @@ export function apply(c:Business,op:string,p:any,a:Actor){
   records.push(fact)
   log('Recorded cited fact revision '+fact.version,fact.id)
   return fact.id
+ }
+ case 'weeklyPlanning':{
+  admin()
+  const {enabled}=z.object({enabled:z.boolean()}).strict().parse(p)
+  const s=c.studio??=studio(c),old=s.planning
+  if(enabled)requireIt(!s.paused&&c.stage!=='Paused','Resume this business first')
+  s.planning={previous:old?.previous||[],next:old?.next||0,until:enabled?Date.now()+28*86400000:0}
+  log(enabled?'Enabled four weeks of local assignment planning':'Stopped weekly assignment planning')
+  return c.id
+ }
+ case 'planningHold':{
+  admin()
+  const plan=studio(c).planning
+  requireIt(plan,'Planning unavailable')
+  plan.held=true
+  log('Weekly assignments paused after an error. Review roles and capacity.')
+  return c.id
+ }
+ case 'advancePlanning':{
+  admin()
+  const s=studio(c),plan=s.planning
+  requireIt(plan&&planningDue(c),'Planning is paused, not due or has unfinished work')
+  const draft=operatingPlan(c)
+  plan.previous=draft.actions.map(a=>add(a).id)
+  plan.next=Date.now()+7*86400000
+  log('Created two internal review assignments · '+draft.week)
+  return plan.previous[0]
  }
  case 'planTrial':{
   admin()

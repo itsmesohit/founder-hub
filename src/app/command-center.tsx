@@ -2,7 +2,7 @@ import {supportDraft,feedbackGroups,currentFacts,lessons,dailyReport,documentati
 import React,{useState} from 'react'
 import {agents,canDraft,studio} from '@/lib/agents'
 import {tracePassages,comparisonSheet,sourceReview,supportedBrief,intentGroups} from '@/lib/research'
-import {pilotStatus,rolloutSteps,comparison,ranked,marketSignals,pulse,weeklyExperiment,trialStatus,type Assessment,type Comparison,type Trial} from '@/lib/insights'
+import {operatingPlan,pilotStatus,rolloutSteps,comparison,ranked,marketSignals,pulse,weeklyExperiment,trialStatus,type Assessment,type Comparison,type Trial} from '@/lib/insights'
 import {today,type Business} from '@/lib/model'
 import {reconciliation} from '@/lib/settlements'
 type Props={items:Business[],query:string,open:(c:Business,id:string)=>void,send:(c:Business,op:string,payload:any)=>Promise<void>}
@@ -47,6 +47,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
  const [question,ask]=useState('')
  const suggestion=question? supportDraft(c,question):undefined
  const [term,search]=useState(''),[raw,feedback]=useState('')
+ const plan=operatingPlan(c),planning=s.planning,scheduled=!!planning&&planning.until>Date.now()&&!planning.held
  const score=pulse(c),experiment=weeklyExperiment(c),balance=reconciliation(s.metrics,s.book,today())
  const [signalId,selectSignal]=useState('')
  const signals=marketSignals(c),signal=signals.find(x=>x.receipt===signalId)
@@ -114,6 +115,14 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     <label className="tick"><input type="checkbox" required name="authorize"/>I authorize these model calls and selected searches for {c.name} until expiry. Provider usage may be billed.</label>
     <button className="primary" disabled={busy||roles.length<3||manager===reviewer}>Start goal</button>
    </form>
+  </details>
+  <details><summary>Weekly engineering and growth assignments · {scheduled?'On':planning?.held?'Check settings':'Off'}</summary>
+   <p>Every seven days for four weeks, create these two tasks using the latest closed days. The first pair is due immediately. Planning waits for both tasks to close. Running an agent requires a separate authorization.</p>
+   {plan.actions.map(a=><section key={a.title}><strong>{a.title} · {a.assignee}</strong><p style={{whiteSpace:'pre-line'}}>{a.details}</p></section>)}
+   {!!plan.open&&<p>Waiting for {plan.open} previous assignments.</p>}
+   {planning&&scheduled&&<p>Next eligible turn · {when(Math.max(Date.now(),planning.next))} · Ends {when(planning.until)}. Automatic work must be running.</p>}
+   {planning?.held&&<p>Planning stopped after an error. Review roles and storage before enabling it again.</p>}
+   <button className="secondary" disabled={busy||!scheduled&&(s.paused||c.stage==='Paused')} onClick={()=>run('weeklyPlanning',{enabled:!scheduled},scheduled?'Weekly planning stopped':'Four weeks of local planning enabled')}>{scheduled?'Stop weekly planning':'Enable four weeks of planning'}</button>
   </details>
   {(s.checkedDisabled||goals.some(m=>m.typed))&&<details><summary>Checked research settings</summary>
     <p>Disabling checked research revokes active checked goals for {c.name}. Existing records remain available. Check any interrupted request before starting again.</p>
@@ -389,7 +398,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
  </article>
 }
 type Briefing={day:string,at:string,summary:{id:string,name:string,metrics:string,paused:boolean,
- assessment?:Assessment,reconciliation?:string,
+ plan?:ReturnType<typeof operatingPlan>,assessment?:Assessment,reconciliation?:string,
  allowance?:{utc:string,used:number,reserved:number,remaining:number},
  exceptions?:{id:string,owner:string,reason:string,due:string}[],trials?:{id:string,owner:string,end:string,outcome:string}[],
  capacity?:{week:string,waiting:number,active:number,limit:number,roles:{name:string,open:number,blocked:number}[]},sources:{name:string,at:string,end:string}[],goals:{id:string,owner:string,phase:string,receipt:boolean,unknown:boolean,jobs:number,next:string,reviewAt?:string}[]}[]}
@@ -417,6 +426,9 @@ function BriefingArchive(){
      {c.assessment.incident&&<p>{c.assessment.incident.severity} · {c.assessment.incident.state} · Opened {c.assessment.incident.opened} · Last verified comparison · {c.assessment.incident.evidence}</p>}
      <p>{c.assessment.next}</p>
     </section>}
+    {c.plan&&<details><summary>Proposed work for the week of {c.plan.week}</summary>
+     {c.plan.actions.map(a=><section key={a.title}><strong>{a.assignee} · {a.title}</strong><p style={{whiteSpace:'pre-line'}}>{a.details}</p></section>)}
+    </details>}
     {c.reconciliation&&<small>Receipts · {c.reconciliation}</small>}
     {c.allowance&&<small>Company requests · {c.allowance.utc} UTC · {c.allowance.used} consumed · {c.allowance.reserved} reserved · {c.allowance.remaining} remaining · Provider charges unknown</small>}
     {c.capacity&&<details><summary>Weekly resource review · {c.capacity.week}</summary>
