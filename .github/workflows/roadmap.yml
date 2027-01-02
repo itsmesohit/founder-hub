@@ -1,7 +1,10 @@
 name: Public offline regression
 on:
   push:
-    branches: [roadmap/w0-w9]
+    branches: [main, roadmap/w0-w9]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 concurrency:

@@ -16,7 +16,7 @@ Run tests/autonomy.mjs and tests/portal.mjs, then the full packaged suite. The c
 
 ## Consolidated Windows source
 
-The current build is 3.1.0. The original 2.10.1 acceptance history is kept separately. For D01, D03 and D04 start at buildtools/windows/README.md. Use buildtools/windows/Source for the optional native routine helper. The dashboard does not install it. The review directory preserves the original installer evidence, which predates the separate helper build. PROGRESS.md records the newer build status.
+The current build is 3.1.1. The original 2.10.1 acceptance history is kept separately. For D01, D03 and D04 start at buildtools/windows/README.md. Use buildtools/windows/Source for the optional native routine helper. The dashboard does not install it. The review directory preserves the original installer evidence, which predates the separate helper build. PROGRESS.md records the newer build status.
 
 ## Where changes belong
 

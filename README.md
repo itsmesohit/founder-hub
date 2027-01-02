@@ -1,4 +1,4 @@
-# Founder Hub Local 3.1.0
+# Founder Hub Local 3.1.1
 
 Founder Hub is a local Windows desktop workspace for running multiple businesses with AI specialists and human teammates. It keeps company records and a task queue in SQLite, runs authorized jobs on the machine and brings exceptions back to the founder.
 

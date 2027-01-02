@@ -63,6 +63,23 @@ export async function trimActivity(d:DatabaseSync,clear=false){
   const c=await unpack(String(row.data),true)
   const logs=clear?[]:recent(c)
   let changed=false
+  if(clear){
+   // Rollback is data recovery. Do not revive schedules or dispatchable authority.
+   const s=c.studio=studio(c)
+   const assigned=new Set(s.runs.map(r=>r.task))
+   for(const task of c.tasks){
+    if(task.queued||assigned.has(task.id)){
+     if(!['Done','Cancelled'].includes(task.status)){
+      task.status='Blocked'
+      task.reason='Restored from a snapshot. Check prior receipts before issuing a new authorization.'
+     }
+     delete task.queued
+    }
+    delete task.candidate
+   }
+   Object.assign(s,{runs:[],missions:[],alerts:[],channels:[],paused:true,paired:false})
+   changed=true
+  }
   for(const p of c.studio?.profiles||[])if(p.entries){
    const current=activeEntries(p.entries)
    if(current.length!==p.entries.length){changed=true;p.entries=current}

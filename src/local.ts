@@ -231,7 +231,12 @@ export function draftBusinesses(){
 export function configurations(){
  return serial(async()=>(await all(await actor())).companies.map(c=>({name:c.name,paused:!!studio(c).paused,stagePaused:c.stage==="Paused",policy:localConfig(c)})))
 }
-export async function sanitizeSnapshot(d:DatabaseSync){d.exec(schema);if(d.prepare("SELECT 1 FROM sqlite_master WHERE name='run_grants'").get())d.exec('DELETE FROM run_grants');await trimActivity(d,true)}
+export async function sanitizeSnapshot(d:DatabaseSync){
+ d.exec(schema+schemaGrants)
+ // SQLite copies may not have foreign-key cascades enabled. Keep usage counters.
+ d.exec('DELETE FROM job_leases; DELETE FROM checked_claims; DELETE FROM run_grants; DELETE FROM run_log; DELETE FROM local_identity; UPDATE run_settings SET paused=1 WHERE id=1')
+ await trimActivity(d,true)
+}
 export function backup(dest:string){
  return serial(async()=>{
   if(existsSync(dest))throw Error('Choose a new filename')
