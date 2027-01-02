@@ -241,3 +241,17 @@ To correct a day, replace its metrics if needed and resubmit the complete receip
 Saved daily briefings compare two consecutive seven-day periods through yesterday. The current dashboard includes today. All fourteen dates must have matching figures and receipts for an income incident. A decline opens a review, with urgent priority for negative net. Further declines retain the incident, a gap keeps it open and a reconciled non-decline records recovery. The comparison cannot establish causality or account for seasonality. Assessments assign follow-up without sending messages or launching changes.
 
 For the pilot audit, record one aggregate per business, provider and account. Tag each sample with an IST calendar date or a timestamp including its timezone. The audit checks the declared window and references. A human still has to authenticate the supporting records.
+
+### Local JavaScript preview
+
+The inline Studio pane still renders without scripts. For a trusted standalone HTML file with inline JavaScript, select Run or reload JS and confirm that buffer. Each Studio gets a temporary loopback port, an in-memory browser session and a separate preview window without a workspace bridge. After an edit, confirm again. Stop JS closes this preview. Closing Studio or reaching the five-minute limit ends the session. Use non-sensitive code you trust. Remote bundles, a backend, package scripts and filesystem imports are outside this preview.
+
+### Reviewing a minimal dependency patch
+
+For a clean standalone npm project, obtain an independently reviewed v3 candidate lockfile. Run `node buildtools/engineering-lab.mjs patch PROJECT CANDIDATE-LOCK.json` and keep the resulting JSON as a receipt outside the project. The command creates a review worktree for one direct, unscoped registry leaf with a caret or tilde range. It checks the version, location, license label, integrity field and unchanged surrounding metadata. It neither downloads the package nor authenticates its contents. Verify the tarball, license and application tests separately.
+
+To undo that exact unstaged candidate, run `node buildtools/engineering-lab.mjs undo-patch REVIEW-WORKTREE RECEIPT.json`. The branch, location, base commit and candidate bytes must match. Changed, staged or committed work needs manual review.
+
+### Support drafts
+
+Under Knowledge and lessons → Company facts, save an approved public passage with the exact question as its name, High confidence, an expiry and the FAQ box selected. Customer support retrieves that passage only while its completed source is current. A question with several possible answers, a protected topic or a missing match goes to human review. A founder can assign the case by opaque reference. Keep customer information in the original system. Topic rules cover common English and Hindi examples and require human judgment. No reply is sent.

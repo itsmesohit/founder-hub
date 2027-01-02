@@ -1,4 +1,4 @@
-import {feedbackGroups,currentFacts,lessons,dailyReport,documentation,findRelated,graph,feedbackSummary,observationText} from '@/lib/intelligence'
+import {supportDraft,feedbackGroups,currentFacts,lessons,dailyReport,documentation,findRelated,graph,feedbackSummary,observationText} from '@/lib/intelligence'
 import React,{useState} from 'react'
 import {agents,canDraft,studio} from '@/lib/agents'
 import {comparisonSheet,sourceReview,supportedBrief,intentGroups} from '@/lib/research'
@@ -44,6 +44,8 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
  const [manager,lead]=useState(roles[0]),[reviewer,review]=useState(roles.at(-1))
  const [goal,describe]=useState(''),[research,enable]=useState(false)
  const [message,say]=useState(''),[busy,wait]=useState(false)
+ const [question,ask]=useState('')
+ const suggestion=question? supportDraft(c,question):undefined
  const [term,search]=useState(''),[raw,feedback]=useState('')
  const score=pulse(c),experiment=weeklyExperiment(c),balance=reconciliation(s.metrics,s.book,today())
  const [signalId,selectSignal]=useState('')
@@ -136,13 +138,13 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     {lessons(c,term).map(f=><button key={f.id} className="taskRow" onClick={()=>open(c,f.source)}>Prior remedy · {f.passage} · Check applicability</button>)}
     <details><summary>Company facts · {currentFacts(c).length} current</summary>
      <p>Only cited passages from approved work qualify. Saving the same name adds a revision. Previous versions stay in the local history. Facts do not grant permissions.</p>
-     {currentFacts(c).map(f=><button key={f.id} className="taskRow" onClick={()=>open(c,f.source)}><span>{f.key} · v{f.version} · {f.passage}<small>{f.confidence} confidence · {f.owner} · expires {f.expires}</small></span></button>)}
+     {currentFacts(c).map(f=><button key={f.id} className="taskRow" onClick={()=>open(c,f.source)}><span>{f.faq?'FAQ · ':''}{f.key} · v{f.version} · {f.passage}<small>{f.confidence} confidence · {f.owner} · expires {f.expires}</small></span></button>)}
      {!!s.facts?.length&&<details><summary>Revision history</summary>{[...s.facts].reverse().map(f=><p key={f.id+':'+f.version}>{f.key} · v{f.version} · {f.passage} · {f.confidence} · {f.owner} · {f.source} · {f.expires}</p>)}</details>}
      {!!eligibleFacts.length&&<form className="form" onSubmit={async e=>{
       e.preventDefault()
       const form=e.currentTarget,data=new FormData(form)
       if(!data.get('incident'))data.delete('incident')
-      if(await run('recordFact',Object.fromEntries(data),'Cited fact recorded')){form.reset();selectSource('')}
+      if(await run('recordFact',{...Object.fromEntries(data),...(data.has('faq')?{faq:true}:{})},'Cited fact recorded')){form.reset();selectSource('')}
      }}>
       <label>Fact name<input name="key" minLength={3} maxLength={80} required/></label>
       <label>Approved outcome<select name="source" required value={source} onChange={e=>selectSource(e.target.value)}><option value="">Select a source</option>{eligibleFacts.map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
@@ -151,11 +153,31 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
       <label>Confidence<select name="confidence">{['Low','Medium','High'].map(x=><option key={x}>{x}</option>)}</select></label>
       <label>Expires on<input type="date" name="expires" required/></label>
       <label>Optional blocker this remedy addresses<select name="incident"><option value="">None</option>{c.tasks.filter(t=>t.status==='Blocked'&&!t.diagnostic&&!t.internalCycle).map(t=><option key={t.id} value={t.id}>{t.title}</option>)}</select></label>
+      <label className="tick"><input type="checkbox" name="faq"/>Approve this public passage for support drafts. Use the exact question as the fact name and select High confidence. Never include private information.</label>
       <button className="secondary" disabled={busy}>Record passage</button>
      </form>}
     </details>
     <details><summary>Relationships</summary>{graph(c).edges.slice(0,90).map((edge,i)=><p key={i}>{edge.from} → {edge.kind} → {c.tasks.find(t=>t.id===edge.to)?.title||edge.to}</p>)}</details>
     <details><summary>Current business notes</summary><pre className="pre">{documentation(c)}</pre></details>
+   </details>
+   <details><summary>Customer support</summary>
+    <p>Check a redacted question against approved public answers in Knowledge and lessons → Company facts. Drafts quote one current answer exactly. Review the source before use. No message is sent.</p>
+    <label>Question without customer details<input name="supportQuestion" value={question} maxLength={500} onChange={e=>ask(e.target.value)}/></label>
+    {suggestion&&<section aria-label="Support review">
+     {suggestion.source?<><strong>Draft for review</strong><blockquote>{suggestion.source.passage}</blockquote>
+      <button className="text" onClick={()=>open(c,suggestion.source!.source)}>Inspect source · v{suggestion.source.version} · expires {suggestion.source.expires}</button></>:
+      <p>Human review required · {suggestion.reason}</p>}
+     <form className="form" onSubmit={async e=>{
+      e.preventDefault()
+      const f=e.currentTarget,d=new FormData(f)
+      if(await run('supportCase',{reference:d.get('caseRef'),assignee:d.get('owner'),reason:suggestion.reason||'Manual review'},'Human review assigned. See Tasks.')){f.reset();ask('')}
+     }}>
+      <label>Opaque case reference<input name="caseRef" required maxLength={40} minLength={3} placeholder="CASE-012"/></label>
+      <label>Human owner<select name="owner">{['Founder',...c.members.map(m=>m.email)].map(x=><option key={x}>{x}</option>)}</select></label>
+      <small>The task records the reference and reason only. Keep customer details in the original support system.</small>
+      <button className="secondary" disabled={busy}>Assign human review</button>
+     </form>
+    </section>}
    </details>
    <details><summary>Content calendar</summary>
     <form className="form" onSubmit={e=>{e.preventDefault();const d=new FormData(e.currentTarget);void run('calendar',Object.fromEntries(d),'Seven dated tasks created. Review them under Tasks.')}}>

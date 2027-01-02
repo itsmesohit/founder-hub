@@ -311,6 +311,7 @@
         "buildtools/windows/Tests/Checks.csproj",
         "buildtools/windows/Tests/Compatibility.mjs",
         "tests/lab.mjs",
+        "tests/checked-ui.cjs",
         "tests/studio.cjs"
       ],
       "guide": "worker/computer-guide.txt",
@@ -468,7 +469,7 @@
     {
       "id": "managed-goals",
       "entry": "src/lib/missions.ts",
-      "goal": "Operations and recurring goal assignments with manager, specialists, independent review, scoped research, daily briefings, business metrics and receipt reconciliation.",
+      "goal": "Operations and recurring goal assignments with manager, specialists, independent review, scoped research, FAQ drafts, daily briefings, business metrics and receipt reconciliation.",
       "files": [
         "src/app/command-center.tsx",
         "src/lib/insights.ts",

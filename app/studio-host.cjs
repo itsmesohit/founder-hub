@@ -49,11 +49,74 @@ function guestFrames(clock=()=>performance.now()){
   }
  }
 }
+// Each preview serves only the confirmed buffer to its own temporary window.
+// No repository paths, workspace bridges or persistent browser profile.
+async function previewWindow(parent,name,show=true){
+ const {BrowserWindow}=require('electron')
+ const key=randomUUID()
+ let markup='',ended=false,win,timer,loading=false
+ const server=require('node:http').createServer({maxHeaderSize:4096,requestTimeout:5000},(req,res)=>{
+  if(ended||req.headers.host!=='127.0.0.1:'+server.address().port||req.headers['x-fh-preview']!==key||
+     req.method!=='GET'||req.url!=='/'){
+   res.writeHead(404,{'Connection':'close'});return res.end()
+  }
+  res.writeHead(200,{
+   'Content-Type':'text/html; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff',
+   'Content-Security-Policy':"sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'; connect-src 'none'; worker-src 'none'",
+   'Referrer-Policy':'no-referrer','X-DNS-Prefetch-Control':'off','Connection':'close'
+  })
+  res.end(markup)
+ })
+ const stop=()=>{
+  if(ended)return
+  ended=true;markup='';clearTimeout(timer)
+  parent.removeListener('closed',stop)
+  server.close();server.closeAllConnections()
+  if(win&&!win.isDestroyed())win.destroy()
+ }
+ try{
+  await new Promise((ok,no)=>{server.once('error',no);server.listen(0,'127.0.0.1',ok)})
+  if(parent.isDestroyed())throw Error('Studio closed')
+  const url='http://127.0.0.1:'+server.address().port+'/'
+  win=new BrowserWindow({parent,title:'Local preview · '+name,width:900,height:690,show:false,
+   webPreferences:{partition:'preview-'+randomUUID(),sandbox:true,contextIsolation:true,nodeIntegration:false,
+    webviewTag:false,webSecurity:true,devTools:false,disableDialogs:true,backgroundThrottling:true}})
+  win.removeMenu()
+  const wc=win.webContents,s=wc.session
+  s.setPermissionCheckHandler(()=>false)
+  s.setPermissionRequestHandler((_w,_p,reply)=>reply(false))
+  s.on('will-download',e=>e.preventDefault())
+  wc.setWindowOpenHandler(()=>({action:'deny'}))
+  for(const event of ['will-navigate','will-frame-navigate','will-attach-webview','page-title-updated'])wc.on(event,e=>e.preventDefault())
+  s.webRequest.onBeforeRequest((d,reply)=>reply({cancel:!loading||d.webContentsId!==wc.id||d.method!=='GET'||d.resourceType!=='mainFrame'||d.url!==url}))
+  s.webRequest.onBeforeSendHeaders((d,reply)=>{
+   if(ended||!loading||d.webContentsId!==wc.id||d.url!==url||d.resourceType!=='mainFrame')return reply({cancel:true})
+   reply({requestHeaders:{...d.requestHeaders,'X-FH-Preview':key}})
+  })
+  parent.once('closed',stop)
+  win.once('closed',stop)
+  win.once('unresponsive',stop)
+  wc.once('render-process-gone',stop)
+  timer=setTimeout(stop,300000)
+  const reload=async text=>{
+   if(ended||loading||typeof text!=='string'||text.length>1000000)throw Error('Invalid preview')
+   markup=text;loading=true
+   try{
+    await win.loadURL(url)
+    if(ended)throw Error('Preview closed')
+    if(show)win.show()
+   }catch(error){stop();throw error}
+   finally{loading=false;markup=''}
+  }
+  return {win,stop,reload,live:()=>!ended}
+ }catch(error){stop();throw error}
+}
 function open({active,id,name,win,available,image,safeEnv}){
  const {BrowserWindow,ipcMain,dialog}=require('electron')
  const channel='studio-'+randomUUID(),file=join(__dirname,'studio.html')
  const w=new BrowserWindow({parent:win,width:1230,height:850,minWidth:720,minHeight:540,title:'Engineering · '+name,
   webPreferences:{preload:join(__dirname,'studio-preload.cjs'),additionalArguments:['--fh-studio='+channel],partition:channel,sandbox:true,contextIsolation:true,nodeIntegration:false}})
+ let preview,opening=false
  const frames=guestFrames()
  const contents=w.webContents
  contents.setWindowOpenHandler(()=>({action:'deny'}))
@@ -80,7 +143,25 @@ function open({active,id,name,win,available,image,safeEnv}){
     if(terminal)await call(['rm','-f',terminal])
     return 'Stop requested'
    }
+   if(p.op==='stopPreview'){
+    preview?.stop();preview=undefined
+    return 'Local preview stopped'
+   }
    available()
+   if(p.op==='preview'){
+    if(opening||typeof p.text!=='string'||!p.text.trim()||p.text.length>1000000)throw Error()
+    opening=true
+    try{
+     const choice=await dialog.showMessageBox(w,{type:'warning',buttons:['Cancel','Run this HTML'],defaultId:0,cancelId:0,
+      message:'Run inline JavaScript from this buffer?',detail:'Use only trusted, non-sensitive HTML. Opens a separate temporary window on loopback for up to five minutes. External scripts and page requests are restricted. No workspace tools are available.'})
+     if(choice.response!==1||closed)return 'Preview cancelled'
+     available()
+     if(!preview?.live())preview=await previewWindow(w,name)
+     if(closed){preview.stop();throw Error()}
+     await preview.reload(p.text)
+     return 'Preview running · confirm again after edits · closes within five minutes'
+    }finally{opening=false}
+   }
    if(p.op==='terminal'){
     if(working||!/^sha256:[a-f0-9]{64}$/.test(image)||typeof p.text!=='string'||!p.text.trim()||p.text.length>12000||typeof p.source!=='string'||p.source.length>1000000)throw Error()
     working=true;stopRequested=false
@@ -125,7 +206,7 @@ function open({active,id,name,win,available,image,safeEnv}){
  })
  const disconnect=()=>{
   if(closed)return
-  closed=true;cleanup();ipcMain.removeHandler(channel)
+  closed=true;preview?.stop();cleanup();ipcMain.removeHandler(channel)
   for(const g of list())handoff(g,channel,'disconnect')
  }
  w.on('closed',disconnect)
@@ -133,5 +214,5 @@ function open({active,id,name,win,available,image,safeEnv}){
  contents.on('destroyed',disconnect)
  w.loadFile(file)
 }
-module.exports={open,action,handoff,guestFrames}
+module.exports={open,action,handoff,guestFrames,previewWindow}
 

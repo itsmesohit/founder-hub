@@ -75,6 +75,11 @@ on('replaceOne',()=>{
  message('Edited '+buffers[selected].name)
 })
 on('save',async()=>message(await call('save',{text:editor.getValue()})))
+on('runPreview',async()=>{
+ if($('lang').value!=='html')return message('Use one trusted HTML buffer with inline script and style tags.')
+ message(await call('preview',{text:editor.getValue()}))
+})
+on('stopPreview',async()=>message(await call('stopPreview')))
 on('stopTerminal',async()=>message(await call('stopTerminal')))
 on('run',async()=>{
  $('run').disabled=true;$('stopTerminal').disabled=false

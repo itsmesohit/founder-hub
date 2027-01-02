@@ -1,7 +1,7 @@
 import {today,type Business,type Task} from './model'
 import {pulse} from './insights'
 import {z} from 'zod'
-export const factInput=z.object({key:z.string().trim().min(3).max(80),source:z.string().min(1).max(100),
+export const factInput=z.object({faq:z.literal(true).optional(),key:z.string().trim().min(3).max(80),source:z.string().min(1).max(100),
  passage:z.string().trim().min(8).max(600),confidence:z.enum(['Low','Medium','High']),
  expires:z.string().date(),incident:z.string().max(100).optional()}).strict()
 export const factRecord=factInput.extend({id:z.string().min(1).max(100),version:z.number().int().positive(),
@@ -14,6 +14,18 @@ export function currentFacts(c:Business,day=today()){
   const t=c.tasks.find(t=>t.id===f.source)
   return f.expires>day&&t?.status==='Done'&&!t.diagnostic&&!t.internalCycle&&t.updated===f.updated&&t.evidence.includes(f.passage)
  })
+}
+// Only the exact approved question may return a verbatim draft. Everything else goes to a person.
+const protectedTopic=/refund|charge|invoice|payment|withdraw|billing|account|password|passcode|login|sign.?in|security|privacy|recovery|address|phone|identity|personal|medical|lawyer|legal|threat|abuse|unsafe|cancel|फीस|धनवापसी|रिफंड|खाता|पासवर्ड|भुगतान|सुरक्षा|शिकायत|लॉगिन|वापसी|paisa|paise|\b(?:otp|pin|card|token|secret|delete|bank|email|money|fraud)\b|@|https?:|[0-9०-९]{5}/iu
+const normalizeQuestion=(value:string)=>value.normalize('NFKC').toLowerCase().trim().replace(/\s+/g,' ').replace(/\?$/,'').trim()
+export function supportDraft(c:Business,question:string,day=today()){
+ const key=normalizeQuestion(question)
+ if(protectedTopic.test(key))return {reason:'Sensitive or financial request' as const}
+ const answers=currentFacts(c,day).filter(f=>f.faq&&f.confidence==='High'&&!f.incident&&normalizeQuestion(f.key)===key)
+ const source=answers[0]
+ if(!key||answers.length!==1||protectedTopic.test(source.passage.normalize('NFKC'))||/[\r\n]/.test(question))
+  return {reason:'No unique approved answer' as const}
+ return {source}
 }
 export function lessons(c:Business,query:string){
  if(!query.trim())return []

@@ -142,19 +142,30 @@ export function apply(c:Business,op:string,p:any,a:Actor){
    return t.id
  }
  switch(op){
+ case 'supportCase':{
+  admin()
+  const input=z.object({reference:z.string().trim().regex(/^[a-zA-Z][a-zA-Z0-9_-]{2,39}$/),
+   reason:z.enum(['Sensitive or financial request','No unique approved answer','Manual review']),assignee:z.string().max(256)}).strict().parse(p)
+  requireIt(input.assignee==='Founder'||c.members.some(m=>m.email===input.assignee),'Choose a human owner')
+  const title='Support review · '+input.reference.toUpperCase()
+  requireIt(!c.tasks.some(t=>t.title===title),'This reference already has a task')
+  return add({title,details:input.reason+'. Review the original case privately. Verify identity and authority before any response. No action granted.',
+   assignee:input.assignee,due:today(),priority:'High'}).id
+ }
  case 'recordFact':{
   admin()
   const s=c.studio??=studio(c),records=s.facts??=[]
   const input=factInput.parse(p),t=find(input.source)
   requireIt(t.status==='Done'&&!t.internalCycle&&!t.diagnostic&&t.evidence.includes(input.passage),'Select an exact passage from an approved outcome')
   requireIt(input.expires>today()&&records.length<500,'Set a future expiry or archive older facts')
+  requireIt(!input.faq||input.confidence==='High'&&!input.incident,'FAQ requires high confidence and a public answer without an incident')
   if(input.incident){
    const failure=find(input.incident)
    requireIt(failure.status==='Blocked'&&!failure.diagnostic&&!failure.internalCycle,'Choose an eligible blocker from this business')
   }
   const prior=records.filter(x=>x.key.toLowerCase()===input.key.toLowerCase()).at(-1)
   requireIt(!prior||prior.passage!==input.passage||prior.source!==input.source||prior.updated!==t.updated||
-   prior.expires!==input.expires||prior.confidence!==input.confidence||prior.incident!==input.incident,'This revision is already recorded')
+   prior.expires!==input.expires||prior.confidence!==input.confidence||prior.incident!==input.incident||prior.faq!==input.faq,'This revision is already recorded')
   const fact={...input,id:prior?.id||uid(),version:(prior?.version??0)+1,owner:t.assignee||'Founder',updated:t.updated,at:now()}
   records.push(fact)
   log('Recorded cited fact revision '+fact.version,fact.id)

@@ -163,3 +163,45 @@ test('Fifty bilingual retrieval questions compare top-five recall with literal m
  c.studio.index=[{id:'wrong',tokens:[],label:'Outcome'}]
  assert.ok(findRelated(c,'बिक्री').length)
 })
+
+test('Support drafts quote only a current opted-in public answer. Unknown, ambiguous and protected requests require a human',async t=>{
+ const {supportDraft}=await load('src/lib/intelligence.ts')
+ const root=mkdtempSync(join(tmpdir(),'fh-help-'))
+ t.after(()=>{hub.close();rmSync(root,{recursive:true,force:true})})
+ hub.init(root)
+ const list=async()=> (await(await hub.dispatch(new Request('fh://workspace/api/hub'))).json()).companies
+ const submit=async(op,payload)=>{
+  const c=(await list())[0]
+  const res=await hub.dispatch(new Request('fh://workspace/api/hub',{method:'POST',headers:{'x-founder-hub':'1'},body:JSON.stringify({op,business:c.id,rev:c.rev,payload})}))
+  const out=await res.json();assert.equal(res.status,200,out.error);return out.id
+ }
+ const source=await submit('task',{title:'Public guide',assignee:'Founder'})
+ const passage='Click the practice button to start a round.'
+ await submit('move',{id:source,status:'In review',evidence:passage+' Contact personal@example.invalid for help.'})
+ await submit('move',{id:source,status:'Done'})
+ const fact={key:'How do I practice?',source,passage,confidence:'High',expires:'2099-01-01'}
+ await submit('recordFact',fact)
+ assert.ok(supportDraft((await list())[0],fact.key).reason)
+ await assert.rejects(submit('recordFact',{...fact,faq:true,confidence:'Low'}),/high confidence/)
+ await submit('recordFact',{...fact,faq:true})
+ await submit('recordFact',{...fact,key:'Where is help?',passage:'Contact personal@example.invalid for help.',faq:true})
+ await submit('recordFact',{...fact,key:'How do I get a refund?',faq:true})
+ hub.close();hub.init(root)
+ const [one,two]=await list()
+ const draft=supportDraft(one,'  how do I  practice ')
+ assert.equal(draft.source.passage,passage)
+ assert.equal(draft.source.version,2)
+ assert.ok(supportDraft(two,fact.key).reason)
+ assert.ok(supportDraft(one,fact.key,'2099-01-01').reason)
+ for(const text of ['Where is help?','How do I get a refund?','How do I practice? and where?','My password','मुझे रिफंड चाहिए','Please share details','How do I practice?\n'])assert.ok(supportDraft(one,text).reason)
+ const request={assignee:'Engineer',reference:'demo-42',reason:'Sensitive or financial request'}
+ await assert.rejects(submit('supportCase',request),/human owner/)
+ request.assignee='Founder'
+ await submit('supportCase',request)
+ await assert.rejects(submit('supportCase',{...request,reference:'DEMO-42'}),/already has a task/)
+ assert.deepEqual(await hub.automaticQueue(),[])
+ await submit('recordFact',{...fact,faq:true,key:'How do I practice'})
+ assert.ok(supportDraft((await list())[0],fact.key).reason)
+ await submit('move',{id:source,status:'To do'})
+ assert.ok(supportDraft((await list())[0],fact.key).reason)
+})

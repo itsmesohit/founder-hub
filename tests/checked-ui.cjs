@@ -94,6 +94,30 @@ async function check(){
  assert.equal((await goal()).phase,'stopped')
  assert.equal((await hub.automaticQueue()).length,0)
  const openSummary=label=>go("(()=>{const target=Array.from(document.querySelectorAll('.opcard summary')).find(e=>e.textContent.startsWith("+JSON.stringify(label)+"));target.parentElement.open=true})()")
+ const post=async(op,payload)=>{
+  const state=await read()
+  const r=await hub.dispatch(new Request('fh://workspace/api/hub',{method:'POST',headers:{'x-founder-hub':'1'},body:JSON.stringify({op,business:c.id,rev:state.rev,payload})}))
+  const result=await r.json()
+  assert.equal(r.status,200,result.error)
+  return result.id
+ }
+ const faqTask=await post('task',{title:'Public game guide',assignee:'Founder'})
+ await post('move',{id:faqTask,status:'In review',evidence:'Choose Practice from the home screen.'})
+ await post('move',{id:faqTask,status:'Done'})
+ await post('recordFact',{key:'Where is practice?',source:faqTask,passage:'Choose Practice from the home screen.',faq:true,confidence:'High',expires:'2099-01-01'})
+ await go("document.querySelector('.redraw').click()")
+ await wait(()=>go("document.querySelector('.opcard').textContent.includes('Company facts · 1 current')"))
+ await openSummary('Customer support')
+ const question=value=>go("(()=>{const input=document.querySelector('.opcard [name=supportQuestion]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,"+JSON.stringify(value)+");input.dispatchEvent(new Event('input',{bubbles:true}))})()")
+ await question('Where is practice?')
+ await wait(()=>go("document.querySelector('.opcard [aria-label=\"Support review\"] blockquote')?.textContent==='Choose Practice from the home screen.'"))
+ await question('Please issue a refund')
+ await wait(()=>go("document.querySelector('.opcard [aria-label=\"Support review\"]').innerText.includes('Human review required')"))
+ await go("(()=>{const f=document.querySelector('.opcard [name=caseRef]');f.value='CASE-012';f.form.requestSubmit()})()")
+ await wait(async()=> (await read()).tasks.some(t=>t.title==='Support review · CASE-012'&&t.assignee==='Founder'))
+ await wait(()=>go("!document.querySelector('.opcard [name=caseRef]')"))
+ assert.ok(!JSON.stringify(await read()).includes('Please issue a refund'))
+ console.log('SUPPORT UI PASS · approved answer, refund routed to a person, original question omitted')
  await openSummary('Business metrics')
  const end=Date.parse(new Date(Date.now()+330*60000).toISOString().slice(0,10))
  const csv=Array.from({length:14},(_,i)=>new Date(end-i*86400000).toISOString().slice(0,10)+',USD,50,10,100,4').join('\n')
@@ -171,11 +195,16 @@ async function check(){
  const {ipcMain}=require('electron')
  const channel='studio-'+require('node:crypto').randomUUID()
  const studio=new BrowserWindow({show:false,width:1350,height:850,webPreferences:{preload:path.join(archive,'studio-preload.cjs'),additionalArguments:['--fh-studio='+channel],sandbox:true,nodeIntegration:false,contextIsolation:true,backgroundThrottling:false}})
+ const {previewWindow}=require(path.join(archive,'studio-host.cjs'))
+ const previewA=await previewWindow(studio,'Sample A',false),previewB=await previewWindow(studio,'Sample B',false)
+ const readPage=p=>p.win.webContents.executeJavaScript('document.body.innerText')
  const copies=[]
  const guest={job:'example-guest',agent:'Local analyst',held:false,requested:false}
  let watch=false,delivered=0
  const screenshot=require('electron').nativeImage.createFromBitmap(Buffer.alloc(16,210),{width:2,height:2}).toDataURL()
  ipcMain.handle(channel,(_,p)=>{
+  if(p.op==='preview')return previewA.reload(p.text).then(()=> 'Local preview running')
+  if(p.op==='stopPreview'){previewA.stop();return 'Local preview stopped'}
   if(p.op==='info')return {name:'Sample Studio',guests:watch?[guest]:[]}
   if(p.op==='view')return {token:'current',age:30,url:screenshot}
   if(p.op==='take'){guest.held=true;guest.requested=true;return 'Taking control'}
@@ -204,6 +233,30 @@ async function check(){
  await click('undo');await click('save')
  await click('redo');await click('save')
  assert.deepEqual(copies,['Edited one.html','two.html','Edited one.html','one.html','Edited one.html'])
+ await run("(()=>{const f=document.querySelector('#file'),d=new DataTransfer();d.items.add(new File(['<body><script>document.body.textContent=2+3</script>'],'counter.html'));f.files=d.files;return f.onchange()})()")
+ await click('runPreview')
+ await previewB.reload('<body><script>document.body.textContent=9+1</script>')
+ const address=p=>p.win.webContents.getURL()
+ const urlA=address(previewA)
+ assert.notEqual(urlA,address(previewB))
+ assert.equal(await readPage(previewA),'5')
+ assert.equal(await readPage(previewB),'10')
+ assert.equal((await fetch(urlA)).status,404)
+ const inspect=expr=>previewA.win.webContents.executeJavaScript(expr)
+ assert.deepEqual(await inspect('[typeof require,typeof window.studio,typeof window.founder]'),['undefined','undefined','undefined'])
+ assert.equal(await inspect("fetch("+JSON.stringify(address(previewB))+").then(()=>false,()=>true)"),true)
+ await run("document.querySelector('#find').value='2+3';document.querySelector('#replace').value='2+6'")
+ await click('replaceOne')
+ await click('runPreview')
+ assert.equal(address(previewA),urlA)
+ assert.equal(await readPage(previewA),'8')
+ await click('stopPreview')
+ await assert.rejects(fetch(urlA))
+ assert.equal(await readPage(previewB),'10')
+ await previewB.reload('<body>Still running</body>')
+ assert.equal(await readPage(previewB),'Still running')
+ previewB.stop()
+ console.log('PREVIEW UI PASS · two loopback windows, JS reload, denied cross-read, scoped stop and surviving tenant')
  watch=true
  await run("document.querySelector('[data-tab=desktop]').click()")
  await wait(()=>run("document.querySelector('#age').innerText.includes('Frame age')"))
