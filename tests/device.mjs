@@ -113,10 +113,15 @@ import {computer,routine} from '../worker/desktop.mjs'
 const sandboxPolicy={business:'A',desktop:{enabled:true,imageId:'sha256:'+'a'.repeat(64),maxSteps:8},agents:[{name:'Reporter',tools:['routine','computer']}]}
 const sandboxJob={...base,action:'computer',params:{mode:'script',command:'printf 42'},files:[]}
 const verify=async()=>{}
+const imageFrame=(pixel=1)=>{
+ const chunk=(name,b)=>{const size=Buffer.alloc(4);size.writeUInt32BE(b.length);return Buffer.concat([size,Buffer.from(name),b,Buffer.alloc(4)])}
+ const header=Buffer.alloc(13);header.writeUInt32BE(1280);header.writeUInt32BE(800,4)
+ return Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),chunk('IHDR',header),chunk('IDAT',Buffer.of(pixel)),chunk('IEND',Buffer.alloc(0))])
+}
 const fakeEngine=(calls,engine='rootless')=>async(bin,args,opts={})=>{
  calls.push({bin,args,opts})
  const result=Buffer.from(args[0]==='info'?engine:args.includes('timeout')?'42':'')
- return {code:0,stderr:'',bytes:args.some(x=>x.includes('scrot '))?Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(48)]):result}
+ return {code:0,stderr:'',bytes:args.some(x=>x.includes('scrot '))?imageFrame():result}
 }
 test('Fixed action enforces platform policy and rejects program, role or folder changes.',async()=>{
  const policy={...sandboxPolicy,routines:{version:{program:process.execPath,args:['--version'],cwd:process.cwd(),agents:['Reporter']}}}
@@ -200,4 +205,27 @@ test('Workflow status cannot turn a lost reply, missing run or mismatched run in
   await assert.rejects(run(),/receipt/)
  }
  assert.equal(sends,3)
+})
+
+test('Human intervention or changed screenshot discards stale model input and takes another observation',async()=>{
+ const {sameScreen}=await import('../worker/desktop.mjs')
+ assert(!sameScreen('broken','broken'))
+ const job={...sandboxJob,analyse:true,format:'Responses',brief:'Check a disposable guest',params:{mode:'vision',steps:4}}
+ for(const reason of ['handoff','changed']){
+  const calls=[],engine=fakeEngine(calls)
+  let handoff=0,turns=0,shots=0
+  const run=async(...args)=>{
+   const res=await engine(...args)
+   if(args[1].some(x=>x.includes('scrot '))&&++shots===2&&reason==='changed')res.bytes=imageFrame(9)
+   return res
+  }
+  const ask=async()=>{
+   if(++turns===1){if(reason==='handoff')handoff++;return JSON.stringify({op:'type',text:'must not execute'})}
+   return JSON.stringify({op:'done',text:'Inspected updated guest'})
+  }
+  const report=await computer(job,sandboxPolicy,{verify:async()=>({handoff}),run,ask})
+  assert.equal(turns,2);assert.match(report,/Inspected updated guest/)
+  assert(!calls.some(c=>c.args.includes('xdotool')))
+  assert.equal(calls.at(-1).args[0],'rm')
+ }
 })

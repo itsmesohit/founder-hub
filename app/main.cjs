@@ -400,6 +400,7 @@ async function start(id,mode,session=null){
      }
      if(msg.op==='check'){
       if(control.owned){
+       if(!control.held)control.handoff=(control.handoff||0)+1
        control.held=true
        while(control.owned){verifyPass();await new Promise(r=>setTimeout(r,150))}
        control.held=false
@@ -420,6 +421,7 @@ async function start(id,mode,session=null){
      if(data.notice)data.credentials=safety.credentials(c,keys,null,data.notice)
      if(activeJob&&msg.op==='file')await hub.progress(id,activeJob.id,'files')
      if(activeJob&&msg.op==='check'&&msg.extra.job===activeJob.id){
+      if(activeJob.action==='computer')data.handoff=control.handoff||0
       const phase=msg.extra.phase
       if(['model','response','working','testing','editing','research','reviewing','saving','reviewer'].includes(phase))await hub.progress(id,activeJob.id,phase)
      }

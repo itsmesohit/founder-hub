@@ -62,6 +62,27 @@ function parseAction(value,vision){
  return item
 }
 const receipt=(r,steps)=>r+'\n\nSession log\n'+steps.join('\n').slice(-9000)
+// Ignore variable PNG time and text chunks. Compare image data and palette
+// byte-for-byte. Any format change stops the input rather than guessing.
+export function sameScreen(left,right){
+ const compare=data=>{
+  const b=Buffer.from(data,'base64')
+  if(b.length>4000000||b.subarray(0,8).toString('hex')!=='89504e470d0a1a0a')return null
+  const chunks=[]
+  let pixels=false
+  for(let i=8;i+12<=b.length;){
+   const length=b.readUInt32BE(i),kind=b.toString('ascii',i+4,i+8),end=i+length+12
+   if(end>b.length||i===8&&(kind!=='IHDR'||length!==13||b.readUInt32BE(i+8)!==1280||b.readUInt32BE(i+12)!==800))return null
+   if(!['tIME','tEXt','zTXt','iTXt'].includes(kind))chunks.push(b.subarray(i,end))
+   if(kind==='IDAT'&&length)pixels=true
+   if(kind==='IEND')return pixels&&end===b.length?Buffer.concat(chunks):null
+   i=end
+  }
+  return null
+ }
+ const a=compare(left),b=compare(right)
+ return !!a&&!!b&&a.equals(b)
+}
 export async function computer(job,c,{verify,ask,run=execute}){
  const settings=c.desktop,p=job.params
  insist(c.business===job.business&&job.action==='computer'&&c.agents.some(a=>a.name===job.agent&&a.tools.includes('computer')),'Computer access is disabled for this role')
@@ -95,8 +116,9 @@ export async function computer(job,c,{verify,ask,run=execute}){
    await inside(['sh','-c','umask 077; cat > "$1"','copy',path],{input:Buffer.from(f.data,'base64')})
    files.push(path)
   }
-  const script=async source=>{
-   await verify()
+  const script=async (source,epoch)=>{
+   const check=await verify()
+   if(epoch!==undefined&&check?.handoff!==epoch)throw new DesktopError('Human control changed. Review the guest before issuing another command.')
    const r=await call([...idArg,'timeout','-k','2','40','/bin/bash','--noprofile','--norc','-e','-o','pipefail','-s'],{input:source+'\n',timeout:46000})
    history.push('$ '+source.slice(0,1400)+'\n'+transcript(r).slice(0,3000))
    return r
@@ -127,15 +149,28 @@ export async function computer(job,c,{verify,ask,run=execute}){
     'Task files in this guest: '+JSON.stringify(files),job.brief].join('\n')
   for(let i=1;i<=p.steps;i++){
    insist(Date.now()-started<270000,'Computer budget expired. Check the task and reduce the scope.')
-   await verify()
+   const epoch=(await verify())?.handoff
    const images=vision?[await screen()]:[]
    const modelJob={...job,files:images,attachments:images.map(({id})=>({id}))}
    const action=parseAction(await ask(modelJob,c,instruction+'\nTurn '+i+' of '+p.steps+'. '+(i===p.steps?'Return done or ask now.':'')+'\nPrior observations:\n'+history.join('\n').slice(-10000)),vision)
-   await verify()
+   // Ignore model output created before control passed to a human. A new
+   // observation costs an ordinary turn and cannot extend the existing budget.
+   if((await verify())?.handoff!==epoch){
+    history.push('Human intervention. The prior proposal was discarded. Check the current state before continuing.')
+    continue
+   }
    if(action.op==='done')return await finish(receipt(action.text,history))
    if(action.op==='ask')return receipt('NEEDS_INPUT '+action.text,history)
    if(i===p.steps)break
-   if(action.op==='shell'){await script(action.text);continue}
+   if(action.op==='shell'){await script(action.text,epoch);continue}
+   if(['click','key','type'].includes(action.op)){
+    // A model can spend many seconds thinking. Compare the screen image data again before acting, even without a takeover.
+    const current=await screen()
+    if(!sameScreen(images[0].data,current.data)||(await verify())?.handoff!==epoch){
+     history.push('Screen or control changed. No input sent. Recheck the latest screen.')
+     continue
+    }
+   }
    if(action.op==='click')await inside(['xdotool','mousemove',String(action.x),String(action.y),'click','1'])
    if(action.op==='key')await inside(['xdotool','key','--clearmodifiers',action.key])
    if(action.op==='type')await inside(['xdotool','type','--clearmodifiers','--delay','10','--',action.text])
