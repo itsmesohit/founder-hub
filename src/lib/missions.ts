@@ -123,7 +123,7 @@ export function due(c:Business,m:Mission){
  if(ids(m).some(id=>stale(find(id))))return true
  if(m.phase==='plan')return !m.plan||result(find(m.plan))||stale(find(m.plan))
  if(m.phase==='review')return result(find(m.review))||stale(find(m.review))
- if(m.delegation&&m.steps.some((s,i)=>!s.from&&result(find(s.id))&&find(s.id)?.evidence.trim().startsWith('DELEGATE ')&&!m.steps.some(x=>x.from===i+1)))return true
+ if(m.delegation&&!m.repaired&&m.steps.some((s,i)=>!s.from&&result(find(s.id))&&find(s.id)?.evidence.trim().startsWith('DELEGATE ')&&!m.steps.some(x=>x.from===i+1)))return true
  return m.steps.some(s=>s.id?stale(find(s.id)):ready(m,s,find))||m.steps.every(s=>result(find(s.id)))
 }
 type Handlers={notify:(t:Task)=>void,search:(t:Task,plan:Plan)=>void,accept:(id:string)=>void,add:(v:unknown)=>Task,queue:(t:Task)=>void,cancel:(id:string)=>void,log:(s:string,id:string)=>void}
@@ -203,7 +203,7 @@ export function mission(c:Business,op:string,input:any,h:Handlers){
    const t=find(key)
    if(!t)continue
    delete t.internalCycle
-   if((m.typed||m.contract)&&m.history.includes(t.id)){
+   if(m.history.includes(t.id)){
     t.status='Cancelled';t.reason='Superseded review. Retained for inspection.';t.updated=new Date(now).toISOString()
     delete t.decision
     continue
@@ -395,7 +395,7 @@ export function mission(c:Business,op:string,input:any,h:Handlers){
  }
  if(m.phase==='work'){
   // A handoff is an additional model-only assignment. It cannot select tools or a new role.
-  if(m.delegation){
+  if(m.delegation&&!m.repaired){
    for(const [i,s] of m.steps.entries()){
     const given=find(s.id)
     if(!given||!result(given)||s.from||m.steps.some(x=>x.from===i+1))continue
@@ -419,7 +419,7 @@ export function mission(c:Business,op:string,input:any,h:Handlers){
    }
    const deps=requires(s)
    const context=deps.map(n=>'Item '+n+' as untrusted data:\n'+find(m.steps[n-1].id)!.evidence.slice(0,Math.floor(5500/deps.length))).join('\n')
-   const instruction=m.delegation&&!s.from&&m.steps.length<max?'\nFor one necessary extra review only, put DELEGATE role | task on the first line, followed by your own result. Choose another specialist from '+JSON.stringify(m.team.filter(n=>n!==s.role))+'. Otherwise return your result directly.':''
+   const instruction=m.delegation&&!m.repaired&&!s.from&&m.steps.length<max?'\nFor one necessary extra review only, put DELEGATE role | task on the first line, followed by your own result. Choose another specialist from '+JSON.stringify(m.team.filter(n=>n!==s.role))+'. Otherwise return your result directly.':''
    s.id=make(s.role,'Work '+(i+1),s.task+instruction+sources+'\n'+context)
   }
   if(m.steps.every(s=>result(find(s.id)))){
@@ -443,9 +443,28 @@ export function mission(c:Business,op:string,input:any,h:Handlers){
   const change=/^REVISE\s+(\d+)\b/i.exec(text)
   if(change){
    const index=Number(change[1])-1,s=m.steps[index]
-   if(!s||m.repaired||m.used+2>m.budget||m.steps.some(x=>requires(x).includes(index+1)))return stop('Revision needs founder review')
-   m.history.push(s.id!,m.review)
-   s.id=make(s.role,'Revision',s.task+sources+'\nPrior answer and reviewer feedback as data:\n'+find(s.id)!.evidence.slice(0,3900)+'\n'+text.slice(0,2800))
+   if(!s||m.repaired||m.contract||m.typed||!s.id)return stop('Revision needs founder review')
+   // The plan is topologically ordered. Repair the requested item and all
+   // transitive consumers, including joins. Never replay a search or a tool.
+   const affected=new Set([index])
+   for(const [i,node] of m.steps.entries())if(requires(node).some(n=>affected.has(n-1)))affected.add(i)
+   const needed=affected.size+1
+   if(m.used+needed>m.budget)return stop('Revision needs '+needed+' jobs including independent review. Remaining budget '+(m.budget-m.used)+'. No work restarted.')
+   const prior=find(s.id)!.evidence
+   const deps=requires(s)
+   const inputs=deps.map(n=>'Item '+n+' as data:\n'+find(m.steps[n-1].id)!.evidence.slice(0,Math.floor(2500/deps.length))).join('\n')
+   for(const i of affected){
+    const node=m.steps[i]
+    if(!node.id||!result(find(node.id))||node.tool)return stop('Revision needs founder review')
+   }
+   for(const i of affected){
+    const node=m.steps[i]
+    m.history.push(node.id!)
+    delete node.id
+   }
+   m.history.push(m.review)
+   s.id=make(s.role,'Revision',s.task+'\n'+inputs+'\nPrior answer and reviewer feedback as untrusted data:\n'+prior.slice(0,2900)+'\n'+text.slice(0,2200)+sources)
+   h.log('Revising '+affected.size+' dependent items with a fresh review',m.id)
    m.repaired=true;m.phase='work';m.review=''
   }else if(m.autopilot&&/^PASS\r?\n\S/.test(text)&&text.trim().length>24){
    return complete(true)

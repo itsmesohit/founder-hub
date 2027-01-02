@@ -92,7 +92,9 @@ test('Goal plans two independent assignments, releases a dependent task, revises
  assert.equal(m.phase,'decision');assert.equal(m.used,7)
  assert.equal(c.tasks.filter(t=>!t.internalCycle&&t.status==='In review').length,1)
  await write('acceptCycle',{id})
- assert((await list())[0].tasks.every(t=>t.status==='Done'))
+ const closed=(await list())[0]
+ assert.equal(closed.tasks.filter(t=>t.status==='Cancelled').length,2)
+ assert(closed.tasks.every(t=>t.status===(closed.studio.missions[0].history.includes(t.id)?'Cancelled':'Done')))
  assert.equal(await hub.advanceMissions(),0)
 })
 test('Opt-in internal review repeats once after downtime. No simulated approvals, duplicate jobs or work after revocation',async t=>{
@@ -856,4 +858,59 @@ test('Readiness distinguishes memory, disk, CPU, reservations and locks without 
  pool.release(one.id)
  assert.equal(pool.canStart(two),'')
  assert.equal(isHold(''),false)
+})
+
+test('Manager repairs only the affected dependency chain across restart, then requires a new independent verdict',async t=>{
+ const {write,list,root}=await fixture(t)
+ const id=await write('mission',{...goal,budget:10})
+ await hub.advanceMissions()
+ await deliver(JSON.stringify([step('Review scope'),step('Prepare alternative'),step('Build criteria',1),{...step('Join answers',2),also:[3]}]))
+ await hub.advanceMissions()
+ for(let i=1;i<=4;i++){
+  const q=await hub.automaticQueue(),c=(await list())[0]
+  const task=c.studio.missions[0].steps[i-1].id
+  const index=q.findIndex(x=>c.studio.runs.some(r=>r.id===x.run&&r.task===task))
+  assert(index>=0)
+  await deliver('Earlier answer '+i,index)
+  await hub.advanceMissions()
+ }
+ const rev=await deliver('REVISE 1\nRecalculate assumptions')
+ assert.equal(rev.agent,goal.reviewer)
+ await hub.advanceMissions()
+ hub.close();hub.init(root)
+ assert.equal((await hub.automaticQueue()).length,1)
+ const first=await deliver('New corrected scope')
+ assert.match(first.brief,/Recalculate assumptions/)
+ await hub.advanceMissions()
+ const child=await deliver('New criteria')
+ assert.match(child.brief,/New corrected scope/)
+ await hub.advanceMissions()
+ const joined=await deliver('New synthesis')
+ assert.match(joined.brief,/New criteria/)
+ assert.doesNotMatch(joined.brief,/Earlier answer 3/)
+ await hub.advanceMissions()
+ const final=await deliver('PASS\nVerified the revised result and supporting data')
+ assert.equal(final.agent,goal.reviewer)
+ assert.match(final.brief,/New synthesis/)
+ assert.doesNotMatch(final.brief,/Earlier answer 3/)
+ await hub.advanceMissions()
+ await write('acceptCycle',{id})
+ const c=(await list())[0],m=c.studio.missions[0]
+ assert.equal(m.history.length,4)
+ assert.equal(m.used,10)
+ assert(c.tasks.filter(t=>m.history.includes(t.id)).every(t=>t.status==='Cancelled'&&!t.decision))
+ assert.equal((await hub.automaticQueue()).length,0)
+})
+test('Insufficient revision budget stops before any new assignment or charge',async t=>{
+ const {write,list}=await fixture(t)
+ await write('mission',{...goal,budget:6})
+ await hub.advanceMissions()
+ for(const answer of [JSON.stringify([step('Gather facts'),step('Draw inference',1)]),'Original facts','Original inference','REVISE 1\nCheck facts again']){
+  await deliver(answer);await hub.advanceMissions()
+ }
+ const m=(await list())[0].studio.missions[0]
+ assert.equal(m.phase,'stopped')
+ assert.match(m.issue,/needs 3 jobs/)
+ assert.equal(m.used,4);assert.equal(m.history.length,0)
+ assert.equal((await hub.automaticQueue()).length,0)
 })
