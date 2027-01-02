@@ -1,7 +1,7 @@
 import {feedbackGroups,currentFacts,lessons,dailyReport,documentation,findRelated,graph,feedbackSummary,observationText} from '@/lib/intelligence'
 import React,{useState} from 'react'
 import {agents,canDraft,studio} from '@/lib/agents'
-import {sourceReview,supportedBrief,intentGroups} from '@/lib/research'
+import {comparisonSheet,sourceReview,supportedBrief,intentGroups} from '@/lib/research'
 import {comparison,ranked,marketSignals,pulse,weeklyExperiment,trialStatus,type Comparison,type Trial} from '@/lib/insights'
 import type {Business} from '@/lib/model'
 type Props={items:Business[],query:string,open:(c:Business,id:string)=>void,send:(c:Business,op:string,payload:any)=>Promise<void>}
@@ -60,7 +60,9 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
   const form=e.currentTarget,data=new FormData(form)
   const lines=(name:string)=>String(data.get(name)||'').split('\n').map(x=>x.trim()).filter(Boolean)
   const plan=research?{kind:'plan',...(data.has('providers')?{providers:data.getAll('providers')}:{}),queries:lines('queries'),origins:lines('origins'),target:Number(data.get('target')),region:String(data.get('region')||'ALL').toUpperCase(),limit:5,cap:12,render:false,assisted:false,modelQueries:false,retain:true,grant:true,resume:false}:undefined
-  const done=await run('mission',{...(data.has('typed')?{...(data.has('monitor')?{monitor:true}:{}),ranked:data.has('ranked'),typed:data.has('quotesOnly')?1:2}:{}),manager,reviewer,goal,delegation:data.has('delegate'),director:data.has('director'),inputs:data.getAll('inputs'),budget:Number(data.get('budget')),repeat:data.get('repeat'),expiresDays:Number(data.get('days')),team:data.getAll('team'),includeMetrics:data.has('metrics'),autopilot:data.has('auto'),research:plan,authorize:data.has('authorize')},'Goal saved. Follow assignments in Agent logs.')
+  const contract=data.get('kpi')||data.get('scope')||data.get('exclude')||data.get('acceptCheck')?
+   {version:1,kpi:data.get('kpi'),scope:data.get('scope'),exclude:data.get('exclude'),accept:data.get('acceptCheck')}:undefined
+  const done=await run('mission',{...(contract?{contract}:{}),...(data.has('typed')?{...(data.has('monitor')?{monitor:true}:{}),ranked:data.has('ranked'),typed:data.has('quotesOnly')?1:2}:{}),manager,reviewer,goal,delegation:data.has('delegate'),director:data.has('director'),inputs:data.getAll('inputs'),budget:Number(data.get('budget')),repeat:data.get('repeat'),expiresDays:Number(data.get('days')),team:data.getAll('team'),includeMetrics:data.has('metrics'),autopilot:data.has('auto'),research:plan,authorize:data.has('authorize')},'Goal saved. Follow assignments in Agent logs.')
   if(done){form.reset();describe('');enable(false);form.closest('details')?.removeAttribute('open')}
  }
  const goals=s.missions||[]
@@ -75,6 +77,10 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
   <details><summary>New managed goal</summary>
    <form className="form" onSubmit={create}>
     <label>Objective and acceptance criteria<textarea required minLength={5} maxLength={1600} value={goal} onChange={e=>describe(e.target.value)} rows={3} placeholder="Compare two onboarding flows and propose a measurable test."/></label>
+    <details><summary>Evidence-based local plan · optional</summary>
+     <p>Fill in all four fields and select completed work or metrics below. Use Once and leave public research, delegation, director and automatic acceptance off. The manager can combine approved readings, calculations and drafts. Each reading counts as a job. Independent review and founder acceptance are required.</p>
+     {['Metric and target','Included work','Excluded work','Acceptance check'].map((label,i)=><label key={i}>{label}<input name={['kpi','scope','exclude','acceptCheck'][i]} minLength={3} maxLength={180}/></label>)}
+    </details>
     <div className="two"><label>Manager<select value={manager} onChange={e=>lead(e.target.value)}>{roles.map(n=><option key={n}>{n}</option>)}</select></label>
     <label>Independent reviewer<select value={reviewer} onChange={e=>review(e.target.value)}>{roles.map(n=><option key={n}>{n}</option>)}</select></label></div>
     <fieldset><legend>Specialists</legend>{roles.filter(r=>r!==manager&&r!==reviewer).map(r=><label className="tick" key={r}><input type="checkbox" name="team" value={r} defaultChecked/>{r}</label>)}</fieldset>
@@ -239,6 +245,10 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
    <div className="subhead"><strong>{m.goal}</strong><span className="tag">{m.phase}</span></div>
    <p>{m.manager} → {m.team.join(', ')} → {m.reviewer}</p>
    <small>Cycle {m.round} · {m.used}/{m.budget} jobs · {m.repeat} · {m.autopilot?'Internal completion':'Founder review'} · {m.phase==='sleep'?'Next '+when(m.next)+' · ':''}Expires {when(m.expires)}</small>
+   {m.contract&&<section><p>Target · {m.contract.kpi} · Scope · {m.contract.scope}</p>
+    <p>Excluded · {m.contract.exclude} · Accept when · {m.contract.accept}</p>
+    {m.steps.map((item,i)=><p key={i}>{i+1} · {item.tool} · {item.role} · {item.task} · {item.after?'After '+[item.after,...item.also||[]].join(', '):'Independent'}</p>)}
+    {m.receipt&&<small>Local evidence receipt · {m.receipt.slice(0,16)}</small>}</section>}
    {m.typed&&<div>
     <button className="secondary" disabled={busy} onClick={()=>run('pauseJobs',{paused:!s.paused},s.paused?'Company resumed':'Company claims paused')}>{s.paused?'Resume company':'Pause company'}</button>
     {!!m.accepted?.length&&<details><summary>Accepted monitoring reports · {m.accepted.length}</summary>
@@ -252,6 +262,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
      const brief=m.typed===2&&m.receipt?supportedBrief(c.tasks.find(t=>t.id===m.steps[0]?.id)?.evidence||'',rows,m.phase==='sleep'||m.phase==='stopped'):null
      return <details open={m.phase==='decision'}><summary>{review.length} of {m.research?.target} sites inspected</summary>
       <p>Traffic and demand are unknown. Repeated text may be syndicated. Compare flagged figures before relying on them.</p>
+      {m.research&&<ComparisonSheet plan={m.research} rows={rows}/>}
       {m.research&&<details><summary>Search intent · {m.research.region}</summary>
        <p>Estimated from query wording. Search volume remains unknown.</p>
        {intentGroups(m.research,rows).map(g=><p key={g.intent}>{g.intent} · {g.queries.join(' / ')} · Inspected sources {g.ids.join(', ')||'none'}</p>)}
@@ -339,4 +350,31 @@ export function CommandCenter({items,query,open,send}:Props){
  <div className="line">{[['all','All'],['issues','Needs attention'],['active','Active goals']].map(([id,name])=><button key={id} className={focus===id?'primary':'secondary'} onClick={()=>filter(id)}>{name}</button>)}</div>
  {!shown.length&&<p>No businesses match these filters.</p>}
  {shown.map(({c})=><Company key={c.id} c={c} open={open} send={send}/>)}</div>
+}
+
+function ComparisonSheet({plan,rows}:{plan:import('@/lib/research').Plan,rows:import('@/lib/research').Artifact['rows']}){
+ const {sites,count,missing,groups}=comparisonSheet(plan,rows)
+ return <details aria-label="Source comparison"><summary>Compare sources · {count} inspected · {missing} missing</summary>
+  <p>{missing?'Partial report. Resolve missing pages before making a recommendation.':'Page coverage reached. Confirm each passage and inspect conflicts.'} Keyword matches are reading aids. Traffic, popularity, weaknesses and commercial impact are unknown without separate evidence.</p>
+  {sites.map(({row,play,price,experience,duplicates,possibleConflicts})=><details key={row.id}>
+   <summary>[{row.id}] {row.target} · {row.at.slice(0,10)}</summary>
+   <p>{row.method} · {row.url}</p>
+   {duplicates.length>0&&<p>Repeated passage · {duplicates.join(', ')}</p>}
+   {possibleConflicts.length>0&&<p>Review differing figures · {possibleConflicts.join(', ')}</p>}
+   {Object.entries({'Gameplay':play,'Pricing and ads':price,'User experience':experience}).map(([name,text])=><details key={name}>
+    <summary>{name} · {text||'Unknown'}</summary><blockquote>{row.claim}</blockquote><small>Source [{row.id}] · {row.at}</small>
+   </details>)}
+  </details>)}
+  {rows.filter(r=>r.failure).map(r=><p key={r.id}>Unverified · {r.target} · {r.failure}</p>)}
+  {!missing&&<details><summary>Plan a game discovery trial · proposed 90 days</summary>
+   <p>Ideas for a test only. Confirm an unmet need with players before scheduling any build.</p>
+   <ol>{['Daily word ladder','Number path','Pattern memory','Clue matching','Letter grid','Logic islands','Picture pairs','Sequence repair','Category sorting','Timed mental arithmetic'].map(idea=><li key={idea}>{idea}</li>)}</ol>
+   <h4>Days 1–30 · Validate interest</h4>
+   {groups.map(g=><p key={g.intent}>{g.region} · {g.intent} · {g.queries.join(' / ')} · {g.intent==='Transaction'?'Test a transparent pricing page.':g.intent==='Comparison'?'Compare verified features with citations.':g.intent==='Information'?'Write rules and worked examples.':'Check search intent with players first.'} {g.ids.length?'Review sources '+g.ids.join(', '):'No supporting pages.'}</p>)}
+   <h4>Days 31–60 · Prototype one game</h4>
+   <p>Test the shortest playable round. Check mobile access, guest progress, retries and consent before measuring completion.</p>
+   <h4>Days 61–90 · Compare return visits</h4>
+   <p>Compare one consented cohort against an unchanged version. Stop for lost progress or unreliable data. Bring the measured result to the founder before any launch.</p>
+  </details>}
+ </details>
 }

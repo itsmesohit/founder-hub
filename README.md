@@ -201,3 +201,11 @@ Review the ranking before saving. Founder Hub checks the counts against the curr
 With automatic work enabled, the first turn from 08:30 IST saves the daily snapshot. Starting later that day saves one catch-up report. The live dashboard can change after that snapshot.
 
 A checked finding pairs a quotation with a fixed review topic. Inspect the passage, date and proposal before accepting. A citation receipt does not certify a hypothesis. For a rejected interpretation, Retry analysis and review uses the retained sources and two new model calls. It needs a valid mandate and two available jobs. If an earlier draft has free-form interpretations, use the new review path before acceptance.
+
+### Combining local readings and drafts
+
+Choose Operations → New managed goal → Evidence-based local plan. Supply the metric and target, scope, exclusions and acceptance check. Choose completed records, fourteen days of business metrics, or both. Use the once-only schedule and founder review. The budget includes the manager, each local read, each draft and the reviewer. A correction or date change invalidates a metrics mandate.
+
+The manager can use the selected evidence slots, baseline and trend once each as independent roots. Drafts reference earlier items. A separate reviewer must return an extract from every item. Local reads do not use model quota. No alias enables a browser, command, code push, publication or charge beyond the selected model jobs. A receipt proves matching extracts and requires founder review of their meaning.
+
+Knowledge search recognizes a small local English, Hindi and transliterated vocabulary. This is a lexical index. In a checked public research goal, open Compare sources for dated verbatim excerpts. The optional game discovery outline is a planning template. It does not establish market demand or execute experiments.

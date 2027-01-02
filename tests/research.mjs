@@ -218,3 +218,30 @@ test('Page evidence flags conflicting canonicals, robots, refresh and broken sit
   console.log('PAGE CHECK PASS · isolated Edge inspection before and after correction')
  }
 })
+
+test('A comparison shows only source excerpts, gaps and dated candidate evidence after a partial retry',async()=>{
+ const {build}=await import('../src/node_modules/esbuild/lib/main.js')
+ const out=await build({entryPoints:['src/lib/research.ts'],platform:'node',bundle:true,format:'cjs',write:false})
+ const mod={}
+ new Function('module',out.outputFiles[0].text)(mod)
+ const {comparisonSheet}=mod.exports
+ let saved
+ const initial=await run({cap:7},{save:v=>{saved=v}})
+ assert.match(initial,/NEEDS_INPUT/)
+ const partial=comparisonSheet(params,saved.rows)
+ assert.equal(partial.count,7);assert.equal(partial.missing,3)
+ assert.ok(partial.sites.every(x=>x.play&&x.row.claim.includes(x.play)&&!x.price&&!x.experience))
+ const fresh=[]
+ await runPlan({...job,prior:saved,params:{...params,resume:true}},policy,{
+  verify,save:v=>{saved=v},search:async()=>assert.fail('Repeated query'),
+  read:async row=>{fresh.push(row.id);return {engine:'HTTPS',extract:'Play the daily grid. Guest scores are local. Premium costs $7.'}}
+ })
+ assert.deepEqual(fresh,[8,9,10])
+ const full=comparisonSheet(params,saved.rows)
+ assert.equal(full.count,10);assert.equal(full.missing,0)
+ const last=full.sites.at(-1)
+ assert.equal(last.price,'Premium costs $7.')
+ assert.equal(last.experience,'Guest scores are local.')
+ assert.equal(last.play,'Play the daily grid.')
+ assert.ok(last.row.url&&last.row.at&&last.duplicates.length===2)
+})

@@ -94,3 +94,19 @@ export function intentGroups(plan:Plan,rows:Artifact['rows']){
  }
  return [...groups.values()]
 }
+
+// Only show exact source sentences as leads. Category tags are search aids,
+// not claims that a feature is available, effective or missing.
+export function comparisonSheet(plan:Plan,rows:Artifact['rows']){
+ const checked=sourceReview(rows)
+ const sites=checked.map(({row,duplicates,possibleConflicts})=>{
+  const sentences=row.claim.match(/[^.!?。！？]+[.!?。！？]*/gu)?.map(x=>x.trim()).filter(Boolean)||[]
+  const select=(rx:RegExp)=>sentences.find(line=>rx.test(line))||''
+  return {row,duplicates,possibleConflicts,
+   play:select(/\b(puzzles?|games?|crosswords?|play|quizzes|quiz|daily|multiplayer|wordle)\b/i),
+   price:select(/\b(pricing|prices?|free|paid|subscriptions?|subscribe|premium|ads?|membership)\b|[$₹€£]/i),
+   experience:select(/\b(sign[- ]?in|log[- ]?in|guest|accessibility|offline|mobile|streaks?|leaderboards?|scores?|hints?|share|save)\b/i)}
+ })
+ const count=new Set(sites.map(s=>s.row.target)).size
+ return {sites,count,missing:Math.max(0,plan.target-count),groups:intentGroups(plan,rows)}
+}

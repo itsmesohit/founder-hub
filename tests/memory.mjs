@@ -106,3 +106,60 @@ test('Feedback groups collapse repeats and retain redacted line references with 
  assert.equal(result.groups.find(x=>x.tag==='Reliability').examples[0].line,4)
  assert.doesNotMatch(JSON.stringify(result),/demo|123-456/)
 })
+
+test('Fifty bilingual retrieval questions compare top-five recall with literal matching and exclude stale or foreign content',async()=>{
+ const {findRelated,indexCompany}=await load('src/lib/intelligence.ts')
+ const cases=[
+  ['Revenue June','Where is June income?','जून की कमाई कितनी थी?'],
+  ['Summer costs expense','How much did we spend?','गर्मी का खर्च क्या था?'],
+  ['Traffic monthly','Monthly visitors?','महीने के आगंतुक कितने थे?'],
+  ['Campaign growth','Which advertising worked?','प्रचार कैसा रहा?'],
+  ['Mobile failure','Mobile regression?','मोबाइल की खराबी क्या है?'],
+  ['Payment tests','Where are billing checks?','भुगतान की जांच हुई?'],
+  ['Wholesale clients','Who are wholesale buyers?','थोक ग्राहक कौन हैं?'],
+  ['Catalog pricing','What is the catalog price?','सूची की कीमत क्या है?'],
+  ['Organic discovery','What was search ranking?','खोज रैंकिंग क्या थी?'],
+  ['Release August','Which rollout shipped?','तैनाती कब हुई?'],
+  ['Customer consent','Who has authorization?','किसको अनुमति है?'],
+  ['Refund totals','Which reversals need a refund?','रिफंड कितने थे?'],
+  ['Weekly retention','Are players returning?','लोग दोबारा आए?'],
+  ['Orders daily','How many purchases?','कितनी खरीद हुई?'],
+  ['Backup snapshot','How to restore?','बहाली कैसे करें?'],
+  ['Search traffic','How many organic visitors?','खोज से आगंतुक कितने थे?'],
+  ['Campaign revenue','Advertising income?','अभियान से कितनी बिक्री हुई?'],
+  ['Deployment error','Release failure?','रिलीज की त्रुटि क्या थी?'],
+  ['Verification privacy','Where are permission checks?','गोपनीयता का परीक्षण हुआ?'],
+  ['Refund failure','Reversal bug?','रिफंड में गलती हुई?'],
+  ['Cost rollout','What did deployment cost?','तैनाती की लागत कितनी है?'],
+  ['Customers returning','Which clients show retention?','ग्राहक दोबारा आए?'],
+  ['Billing error','Which payment failed?','भुगतान की विफलता क्या थी?'],
+  ['Orders income','What sales came from purchases?','ऑर्डर से कितनी कमाई हुई?'],
+  ['Backup checks','Which recovery tests ran?','बैकअप का सत्यापन हुआ?']
+ ]
+ const row=(title,id)=>({id,title,status:'Done',evidence:'',updated:'2026-01-01'})
+ const c={tasks:cases.map(([title],i)=>row(title,String(i))),studio:{}}
+ for(let i=0;i<45;i++)c.tasks.push(row('Unrelated archive '+i,'other'+i))
+ const old=row('Visits traffic visitors','retired')
+ c.tasks.push(old)
+ c.studio.index=indexCompany(c)
+ old.status='To do'
+ const other={tasks:[row('Sales and payments','private')]}
+ other.studio={index:indexCompany(other)}
+ let literal=0,hits=0,stale=0,foreign=0
+ const words=v=>new Set(v.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]+/gu)||[])
+ for(const [i,[,en,hi]] of cases.entries())for(const q of [en,hi]){
+  const terms=words(q)
+  const base=c.tasks.filter(t=>t.status==='Done').map(t=>({t,n:[...words(t.title)].filter(x=>terms.has(x)).length}))
+   .filter(v=>v.n).sort((x,y)=>y.n-x.n).slice(0,5)
+  if(base.some(v=>v.t.id===String(i)))literal++
+  const top=findRelated(c,q).slice(0,5).map(r=>r.task.id)
+  if(top.includes(String(i)))hits++
+  if(top.includes('retired'))stale++
+  if(top.includes('private')||findRelated(other,q).some(r=>r.task.id!=='private'))foreign++
+ }
+ console.log('RETRIEVAL @5',JSON.stringify({queries:cases.length*2,literal,hits,stale,foreign}))
+ assert.equal(cases.length,25);assert.ok(hits>literal&&hits>=40);assert.equal(stale+foreign,0)
+ assert.equal(findRelated(c,'!!').length,0)
+ c.studio.index=[{id:'wrong',tokens:[],label:'Outcome'}]
+ assert.ok(findRelated(c,'बिक्री').length)
+})

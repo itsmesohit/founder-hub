@@ -21,9 +21,17 @@ export function lessons(c:Business,query:string){
  return currentFacts(c).filter(f=>f.incident&&ids.has(f.incident))
 }
 
-export type VectorRow={id:string,tokens:number[],label:string}
+export type VectorRow={version?:number,id:string,tokens:number[],label:string}
 export type Observation={source:'Analytics'|'Search Console'|'AdSense',start:string,end:string,values:{name:string,value:string}[],at:string}
 const groups=['revenue sales income earnings paisa proceeds turnover','cost spend spending expense expenses expenditure','visits traffic sessions audience visitors','growth acquisition marketing campaign advertising','failed failure error bug incident regression blocked','verification tests testing checks qa verify','clients customers buyers users','pricing price prices payment billing','search seo organic ranking keyword keywords','deploy deployment release rollout','privacy permissions consent authorization']
+// Stable concept numbers keep earlier English indexes readable. Older
+// profiles rebuild in memory until their next ordinary save.
+const additional=['राजस्व बिक्री कमाई आय आमदनी kamai bikri aamdani','खर्च लागत भुगतान-लागत kharcha kharch',
+ 'ट्रैफिक आगंतुक यातायात सत्र दर्शक','विकास वृद्धि प्रचार अभियान विज्ञापन','त्रुटि विफलता खराबी गलती बग अटका',
+ 'सत्यापन परीक्षण जांच जाँच','ग्राहक खरीदार उपयोगकर्ता','मूल्य कीमत भुगतान बिल दाम',
+ 'खोज रैंकिंग कीवर्ड','रिलीज़ रिलीज प्रकाशन तैनाती','गोपनीयता अनुमति सहमति अधिकार']
+additional.forEach((text,i)=>groups[i]+=' '+text)
+groups.push('refund refunds reversal वापसी रिफंड','retention returning वापसीदर दोबारा पुनरागमन','conversion orders purchases ऑर्डर खरीद रूपांतरण','backup recovery restore बहाली पुनर्प्राप्ति बैकअप')
 const concepts=new Map(groups.flatMap((s,i)=>s.split(' ').map(x=>[x,'c'+i] as const)))
 function hash(s:string){
  let n=2166136261
@@ -33,11 +41,12 @@ function hash(s:string){
 // Sparse binary vectors. Only the current company's eligible task text is used.
 // There is no external embedding call or persistent copy of a private prompt.
 export function vector(text:string){
- const tokens=text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}]{3,}/gu)||[]
+ const tokens=text.normalize('NFKC').toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]+/gu)||[]
  const terms=new Set<number>()
  for(const t of tokens){
   if(terms.size>=96)break
   const group=concepts.get(t)
+  if(!group&&t.length<3)continue
   if(group)terms.add(hash('concept:'+group))
   terms.add(hash('term:'+t))
  }
@@ -46,14 +55,17 @@ export function vector(text:string){
 const eligible=(t:Task)=>!t.diagnostic&&!t.internalCycle&&['Done','Blocked'].includes(t.status)
 export function indexCompany(c:Business){
  return c.tasks.filter(eligible).sort((a,b)=>b.updated.localeCompare(a.updated)).slice(0,180).map(t=>({
-  id:t.id,tokens:vector(t.title+' '+(t.status==='Done'?t.evidence:t.reason).slice(0,1400)),
+  version:2,id:t.id,tokens:vector(t.title+' '+(t.status==='Done'?t.evidence:t.reason).slice(0,1400)),
   label:t.status==='Blocked'?'Failure':t.research?'Research':t.candidate?'Change':'Outcome'
  }))
 }
 export function findRelated(c:Business,text:string){
  const q=new Set(vector(text))
  const tasks=new Map(c.tasks.filter(eligible).map(t=>[t.id,t]))
- return (c.studio?.index??indexCompany(c)).map(row=>({task:tasks.get(row.id),label:row.label,score:q.size?row.tokens.filter(t=>q.has(t)).length/Math.sqrt(q.size*(row.tokens.length||1)):1})).filter(x=>x.task&&x.score>0).sort((a,b)=>b.score-a.score).slice(0,15)
+ const saved=c.studio?.index
+ const index=saved?.every(r=>r.version===2)?saved:indexCompany(c)
+ if(text.trim()&&!q.size)return []
+ return index.map(row=>({task:tasks.get(row.id),label:row.label,score:q.size?row.tokens.filter(t=>q.has(t)).length/Math.sqrt(q.size*(row.tokens.length||1)):1})).filter(x=>x.task&&x.score>0).sort((a,b)=>b.score-a.score).slice(0,15)
 }
 export function feedbackGroups(raw:string){
  const unique=new Map<string,{line:number,example:string}>()

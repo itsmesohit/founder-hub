@@ -665,3 +665,70 @@ test('The 08:30 IST report includes overnight changes and is captured once acros
  assert.equal(await hub.captureBriefing(at('2027-01-02T10:01:00Z')),false)
  assert.equal((await read()).length,2)
 })
+
+const outcomeContract={version:1,kpi:'Orders per visit above 3%',scope:'Only the latest two weeks',exclude:'No outreach or production changes',accept:'Compare both periods and identify a check'}
+async function localPlan(t){
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-14T04:00Z')})
+ const f=await fixture(t)
+ const evidence=await f.write('task',{title:'Measurement policy',assignee:'Founder'})
+ await f.write('move',{id:evidence,status:'In review',evidence:'Count confirmed orders only.'})
+ await f.write('move',{id:evidence,status:'Done'})
+ const csv=Array.from({length:14},(_,i)=>'2026-01-'+String(i+1).padStart(2,'0')+',USD,100,25,100,'+(i<7?2:4)).join('\n')
+ const grant={...goal,budget:14,contract:outcomeContract,inputs:[evidence],includeMetrics:true}
+ await assert.rejects(f.write('mission',grant),/fourteen/)
+ await f.write('metrics',{csv})
+ await assert.rejects(f.write('mission',{...grant,autopilot:true}))
+ const id=await f.write('mission',grant)
+ await hub.advanceMissions()
+ const rows=['baseline','trend','evidence1'].map(tool=>({...step('Calculate '+tool),tool}))
+ for(let i=3;i<12;i++)rows.push({...step('Inspect observation '+i,i),tool:'draft',...(i===3?{also:[1,2]}:{})})
+ return {...f,rows,id,state:async()=>(await f.list())[0].studio.missions[0]}
+}
+test('Twelve local steps bind two periods, authorized evidence, nine drafts and an independent reviewer across restart',async t=>{
+ const {id,root,list,state,rows,write}=await localPlan(t)
+ const planning=await deliver(JSON.stringify(rows))
+ assert.match(planning.brief,/Orders per visit above 3%/)
+ for(let i=3;i<12;i++){
+  await hub.advanceMissions()
+  if(i===4){hub.close();hub.init(root);await hub.advanceMissions()}
+  assert.equal((await hub.automaticQueue()).length,1)
+  const job=await deliver('Observation number '+i+' and limitations for this test')
+  if(i===3){
+   assert.match(job.brief,/2.00% to 4.00%/)
+   assert.match(job.brief,/Count confirmed orders only/)
+  }
+ }
+ await hub.advanceMissions()
+ const before=await state(),c=(await list())[0]
+ const quotes=before.steps.map(s=>c.tasks.find(x=>x.id===s.id).evidence.slice(0,60).trim())
+ const reviewer=await deliver(JSON.stringify({decision:'PASS',summary:'Reviewed both periods and the counting rule.',quotes}))
+ assert.equal(reviewer.agent,goal.reviewer)
+ await hub.advanceMissions()
+ assert.equal((await state()).used,14)
+ assert.ok((await state()).receipt)
+ await write('acceptCycle',{id})
+ assert.equal((await state()).issue,'Completed')
+ assert.equal((await hub.automaticQueue()).length,0)
+})
+for(const bad of ['cycle','shell','duplicate','unapproved','additional field'])test('Mixed plan rejects '+bad+' before child dispatch',async t=>{
+ const {rows,state}=await localPlan(t)
+ if(bad==='cycle')rows[3].after=12
+ if(bad==='shell')rows[3].tool='shell'
+ if(bad==='duplicate')rows[2].tool='trend'
+ if(bad==='unapproved')rows[2].tool='evidence2'
+ if(bad==='additional field')rows[3].path='other'
+ await deliver(JSON.stringify(rows))
+ await hub.advanceMissions()
+ assert.equal((await state()).phase,'stopped');assert.equal((await state()).used,1)
+ assert.equal((await hub.automaticQueue()).length,0)
+})
+test('A corrected metric invalidates pending local assignments',async t=>{
+ const {rows,write,state}=await localPlan(t)
+ await deliver(JSON.stringify(rows));await hub.advanceMissions()
+ const [entry]=await hub.automaticQueue()
+ assert.ok(entry)
+ await write('metrics',{csv:'2026-01-14,USD,12,2,100,1',replace:true})
+ await assert.rejects(invoke(entry,'next'))
+ await hub.advanceMissions()
+ assert.equal((await state()).phase,'stopped')
+})
