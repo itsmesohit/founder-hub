@@ -914,3 +914,32 @@ test('Insufficient revision budget stops before any new assignment or charge',as
  assert.equal(m.used,4);assert.equal(m.history.length,0)
  assert.equal((await hub.automaticQueue()).length,0)
 })
+
+test('Mobile operator can unqueue a standalone draft only while it is still waiting, without seeing run parameters',async t=>{
+ const {a,b,write,list}=await fixture(t)
+ const op={user:'Manager',role:'operator',companies:[a.id]}
+ const view=async(who=op)=>(await hub.teamView(who))[0]
+ const task=await write('task',{title:'Check the mobile layout',assignee:'Engineer',startDraft:true})
+ const {jobs,rev}=await view(),job=jobs[0].id
+ assert.equal(jobs[0].removable,true)
+ assert.equal(jobs[0].task,task)
+ assert(!('params' in jobs[0]))
+ const cancel=(who=op,patch={})=>hub.teamChange(who,{business:a.id,rev,op:'unqueue',job,...patch})
+ for(const role of ['reviewer','contributor']){
+  const member={...op,role}
+  assert.equal((await view(member)).jobs,undefined)
+  assert(!(await cancel(member)).ok)
+ }
+ assert(!(await cancel(op,{business:b.id})).ok)
+ assert(!(await cancel(op,{rev:rev-1})).ok)
+ assert((await cancel()).ok)
+ assert.equal((await view()).jobs.length,0)
+ assert.equal((await list())[0].tasks.find(t=>t.id===task).status,'To do')
+ await write('task',{title:'Already running',assignee:'Engineer',startDraft:true})
+ const pending=await view()
+ await invoke((await hub.automaticQueue())[0],'next')
+ const active=await view()
+ assert.equal(active.jobs[0].removable,false)
+ for(const v of [pending,active])assert(!(await cancel(op,{job:v.jobs[0].id,rev:v.rev})).ok)
+ assert.equal((await view()).jobs.length,1)
+})

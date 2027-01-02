@@ -128,7 +128,7 @@ export function work(business:string,op:string,extra:Record<string,unknown>={},k
 export const progress=(business:string,run:string,code:string)=>serial(async()=>recordStep(business,run,code))
 export const automaticPaused=()=>!!database().prepare("SELECT paused FROM run_settings WHERE id=1").get()?.paused
 export const pauseAutomatic=(paused:boolean)=>serial(async()=>database().prepare('UPDATE run_settings SET paused=? WHERE id=1').run(Number(paused)))
-import {due} from './lib/missions'
+import {due,belongs} from './lib/missions'
 import {reconciliation} from './lib/settlements'
 import {assessment,type Assessment} from './lib/insights'
 // One actual snapshot on the first available turn. Missed days remain gaps.
@@ -407,11 +407,23 @@ type Assignment=import('./lib/model').Task
 const personal=(c:Company,u:Teammate,t:Assignment)=>!!u.email&&c.members.some(p=>p.email===u.email)&&u.email===t.assignee
 const shared=(c:Company,u:Teammate,t:Assignment)=>!t.internalCycle&&!t.diagnostic&&(u.role!=='contributor'||personal(c,u,t))
 const acceptable=(c:Company,u:Teammate,t:Assignment)=>u.role==='operator'&&t.status==='In review'&&!!t.evidence.trim()&&!t.candidate&&!t.queued&&!personal(c,u,t)&&c.members.some(p=>p.email===t.assignee)
+function mobileJobs(c:Company,u:Teammate){
+ if(u.role!=='operator')return undefined
+ const s=studio(c)
+ return s.runs.flatMap(r=>{
+  const t=c.tasks.find(t=>t.id===r.task)
+  if(!t||!shared(c,u,t)||r.diagnostic)return []
+  const removable=!r.started&&r.action==='model'&&r.device&&r.automatic===true&&t.status==='To do'&&!s.missions?.some(m=>belongs(m,t.id))
+  return [{id:r.id,task:t.id,title:t.title,agent:r.agent,operation:r.action,started:r.started,created:r.created,removable}]
+ })
+}
+const triage=(t:Assignment)=>['Blocked','In review','In progress','To do','Done','Cancelled'].indexOf(t.status)
 export const teamView=(u:Teammate)=>serial(async()=>(await all(await actor())).companies.filter(c=>u.companies.includes(c.id)).map(c=>({
  id:c.id,name:c.name,rev:c.rev,paused:!!c.studio?.paused,summary:u.role==='contributor'?'Your assignments':pulse(c).summary,
  assignees:u.role==='operator'?['Founder',...c.members.map(p=>p.email),...studio(c).profiles.map(p=>p.name)]:[],
- status:c.studio?.paused?'Paused':studio(c).runs.length+' jobs in the queue or running',
- tasks:c.tasks.filter(t=>shared(c,u,t)).slice(0,200).map(t=>({id:t.id,title:t.title,assignee:t.assignee,status:t.status,due:t.due,details:t.details,evidence:t.evidence,reason:t.reason,comments:t.comments||[],mine:personal(c,u,t),accept:acceptable(c,u,t)}))
+ jobs:mobileJobs(c,u),
+ status:c.studio?.paused?'Paused':u.role==='operator'?studio(c).runs.length+' jobs in the queue or running':'Team workspace',
+ tasks:c.tasks.filter(t=>shared(c,u,t)).sort((a,b)=>triage(a)-triage(b)).slice(0,200).map(t=>({id:t.id,title:t.title,assignee:t.assignee,status:t.status,due:t.due,details:t.details,evidence:t.evidence,reason:t.reason,comments:t.comments||[],mine:personal(c,u,t),accept:acceptable(c,u,t)}))
 })))
 export const teamChange=(u:Teammate,p:any)=>serial(async()=>transaction(async()=>{
  try{
@@ -420,6 +432,11 @@ export const teamChange=(u:Teammate,p:any)=>serial(async()=>transaction(async()=
   if(!u.companies.includes(c.id)||p.rev!==c.rev)return no()
   const act=async(op:string,data:unknown)=>mutate({...owner,name:u.user},op,c.id,c.rev,data)
   if(p.op==='pause'&&u.role==='operator')await act('pauseJobs',{paused:true})
+  else if(p.op==='unqueue'&&u.role==='operator'){
+   const job=mobileJobs(c,u)?.find(j=>j.id===p.job&&j.removable)
+   if(!job)return no()
+   await act('cancelJob',{id:job.task})
+  }
   else if(p.op==='assign'&&u.role==='operator')await act('task',{title:p.title,assignee:p.assignee})
   else{
    const t=c.tasks.find(x=>x.id===p.task)
