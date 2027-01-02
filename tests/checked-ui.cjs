@@ -210,7 +210,28 @@ async function check(){
  const {ipcMain}=require('electron')
  const channel='studio-'+require('node:crypto').randomUUID()
  const studio=new BrowserWindow({show:false,width:1350,height:850,webPreferences:{preload:path.join(archive,'studio-preload.cjs'),additionalArguments:['--fh-studio='+channel],sandbox:true,nodeIntegration:false,contextIsolation:true,backgroundThrottling:false}})
- const {previewWindow}=require(path.join(archive,'studio-host.cjs'))
+ const {previewWindow,projectWindow}=require(path.join(archive,'studio-host.cjs'))
+ const routes=[]
+ const service=require('node:http').createServer((req,res)=>{
+  routes.push([req.method,req.url,!!req.headers.cookie])
+  res.setHeader('Set-Cookie','internal=a')
+  if(req.url==='/api'){res.end('local data');return}
+  res.setHeader('Content-Type','text/html')
+  res.end('<body>waiting<script>fetch("/api").then(r=>r.text()).then(t=>document.body.innerText=t);fetch("/write",{method:"POST"}).catch(()=>{})</script>')
+ })
+ await new Promise(ok=>service.listen(0,'127.0.0.1',ok))
+ let project,permit=true
+ try{
+  project=await projectWindow(studio,String(service.address().port),()=>assert(permit),false)
+  const browser=project.win.webContents
+  await wait(async()=>(await browser.executeJavaScript('document.body.innerText'))==='local data')
+  assert(routes.some(r=>r[1]==='/api'))
+  assert(routes.every(([method,url,cookie])=>method==='GET'&&!cookie&&url!=='/write'))
+  permit=false
+  assert(await browser.executeJavaScript('fetch("/revoked").then(()=>false,()=>true)'))
+  assert(!routes.some(r=>r[1]==='/revoked'))
+  console.log('DEV UI PASS · local app and API, no POST or cookie, revocation enforced')
+ }finally{project?.stop();service.close();service.closeAllConnections()}
  const previewA=await previewWindow(studio,'Sample A',false),previewB=await previewWindow(studio,'Sample B',false)
  const readPage=p=>p.win.webContents.executeJavaScript('document.body.innerText')
  const copies=[]

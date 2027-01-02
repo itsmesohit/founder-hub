@@ -79,6 +79,7 @@ on('runPreview',async()=>{
  if($('lang').value!=='html')return message('Use one trusted HTML buffer with inline script and style tags.')
  message(await call('preview',{text:editor.getValue()}))
 })
+on('openProject',async()=>message(await call('project',{port:$('devPort').value})))
 on('stopPreview',async()=>message(await call('stopPreview')))
 on('stopTerminal',async()=>message(await call('stopTerminal')))
 on('run',async()=>{
