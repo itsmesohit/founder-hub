@@ -195,3 +195,9 @@ The loopback test uses disposable credentials and a synthetic company. Separate 
 In Operations, open Business metrics for the selected company. Supply fourteen consecutive daily observations and open Compare two proposals. Estimate the conversion gain in basis points, confidence as a percentage and hours of work for each idea. Record the uncertainties and evidence. Rank options multiplies the gain by the confidence fraction and divides by hours. A tie favors the shorter test.
 
 Review the ranking before saving. Founder Hub checks the counts against the current baseline and requires a result for the previous experiment before saving a ranked follow-up. The manual planning form remains available. Neither form launches a live experiment. Inspect the saved assumptions and the link to the prior measurement under Comparison and rationale.
+
+### Morning briefings and research review
+
+With automatic work enabled, the first turn from 08:30 IST saves the daily snapshot. Starting later that day saves one catch-up report. The live dashboard can change after that snapshot.
+
+A checked finding pairs a quotation with a fixed review topic. Inspect the passage, date and proposal before accepting. A citation receipt does not certify a hypothesis. For a rejected interpretation, Retry analysis and review uses the retained sources and two new model calls. It needs a valid mandate and two available jobs. If an earlier draft has free-form interpretations, use the new review path before acceptance.

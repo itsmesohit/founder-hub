@@ -137,3 +137,11 @@ The new measurement controller and outbound worker use an operator-maintained li
 | W9 | Thirty measured days, independent drills, second-device restore and publisher review. |
 
 No row grants live privileges or declares an entire milestone accepted.
+
+## 2 January 2027 · Independent regression checks on e4bf421
+
+* W0 · The branch matched the GitHub tree. All three manifest checks passed. Release trust still needs the original package and independent signing review.
+* W1 and W3 · A positive reviewer used to produce a receipt for an invented monthly audience in an interpretation attached to a real quotation. Checked interpretations now select a review topic. The founder can authorize a fresh analysis and independent review on unchanged sources with two remaining jobs. The superseded tasks end cancelled. Old reports remain inspectable. Pending old-format drafts require a new analysis. Proposals and unknowns still require human judgment.
+* W8 · A turn at 00:01 IST used to occupy the daily slot. The report now waits for 08:30 IST, then catches up once when automatic work is available. Reopening and concurrent turns preserved one snapshot with the overnight metric.
+* Verification · Both new regressions failed before the fix. Rebuild, typecheck and node --test tests/typed.mjs tests/autonomy.mjs tests/provenance.mjs tests/recovery.mjs passed 54 checks. Four separate local probes and the hidden packaged Electron research, growth and Studio cases passed with simulated data. No live operation was attempted.
+* Recovery · Pause checked goals and archive their source rows before reverting. Preserve the briefing history. A prior version can record a snapshot before the morning threshold.

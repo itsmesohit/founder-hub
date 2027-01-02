@@ -57,16 +57,19 @@ export function sourceReview(rows:Artifact['rows'],previous:Artifact['rows']=[])
  })
 }
 
-// The page text is evidence. Interpretation and proposed tests are explicitly opinions.
+// The only factual part of a checked finding is the exact passage.
+// A model may classify why to investigate it, never append a factual assertion.
+export const reviewTopics=['Acquisition','Engagement','Retention','Monetization','Accessibility','Usability','Discovery','Needs more evidence'] as const
 const note=z.string().trim().min(8).max(280)
 const briefSchema=z.object({
  findings:z.array(z.object({id:ref,quote:z.string().min(1).max(400),interpretation:note}).strict()).min(1).max(20),
  proposal:z.object({ids:z.array(ref).min(1).max(20),test:note,metric:note,stop:note}).strict(),
  unknowns:z.array(note).min(1).max(6)
 }).strict()
-export function supportedBrief(raw:string,rows:Artifact['rows']){
+export function supportedBrief(raw:string,rows:Artifact['rows'],historical=false){
  try{
   const brief=briefSchema.parse(JSON.parse(raw))
+  if(!historical&&brief.findings.some(f=>!reviewTopics.some(topic=>topic===f.interpretation)))return null
   const inspected=rows.filter(r=>r.claim&&!r.failure&&r.method!=='Snippet')
   if(brief.findings.length!==inspected.length||inspected.some((r,i)=>{
    const f=brief.findings[i]

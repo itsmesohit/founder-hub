@@ -206,7 +206,7 @@ test('Checked claims atomically reserve one call, one lease and the exact task',
 })
 
 const brief={
- findings:rows.map(({id,claim})=>({id,quote:claim,interpretation:'Daily play may offer a reason to return.'})),
+ findings:rows.map(({id,claim})=>({id,quote:claim,interpretation:'Retention'})),
  proposal:{ids:[1,2],test:'Try a daily reminder in one consented group.',metric:'Seven day returns',stop:'Stop at the first unwanted notification.'},
  unknowns:['Traffic, demand and retention are unknown.']
 }
@@ -229,6 +229,7 @@ test('Cited experiment survives reopen and a superseded review never enters appr
  assert.equal((await f.state()).typed,2)
 })
 for(const [name,bad] of Object.entries({
+ unsupportedInterpretation:{...brief,findings:brief.findings.map((f,i)=>i?f:{...f,interpretation:'Nine million people play this game every month.'})},
  invented:{...brief,findings:brief.findings.map((f,i)=>i?f:{...f,quote:'Unfounded traffic claim for this site'})},
  unrelated:{...brief,proposal:{...brief.proposal,ids:[39]}},
  missing:{...brief,unknowns:[]},
@@ -306,4 +307,27 @@ test('Two approved research cycles link a changed passage to a dated controlled 
  const result=await(await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
  assert.match(result[0].summary[0].trials[0].outcome,/Observed target met/)
  assert.equal((await read()).signal.prior,first.source)
+})
+
+test('A corrected draft needs two new jobs and a new review while retaining the exact research grant',async t=>{
+ const f=await fixture(t,2)
+ const bad=structuredClone(brief)
+ bad.findings[0].interpretation='Reaches a million daily players.'
+ await f.sources();await f.model(plan);await f.model(bad);await f.model(assessment)
+ await hub.advanceMissions()
+ const before=await f.state()
+ assert.ok(!before.receipt)
+ await assert.rejects(f.write('retryAnalysis',{id:f.id}))
+ await f.write('retryAnalysis',{id:f.id,authorize:true})
+ hub.close();hub.init(f.root)
+ assert.equal(await f.model(brief),'Engineer')
+ assert.equal(await f.model(assessment),'Reviewer')
+ await hub.advanceMissions()
+ const after=await f.state()
+ assert.equal(after.source,before.source);assert.equal(after.plan,before.plan)
+ assert.equal(after.used,6);assert.ok(after.receipt)
+ await f.write('acceptCycle',{id:f.id})
+ const company=(await f.list())[0]
+ for(const id of [before.steps[0].id,before.review])assert.equal(company.tasks.find(t=>t.id===id).status,'Cancelled')
+ assert.equal((await f.state()).issue,'Completed')
 })

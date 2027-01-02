@@ -88,7 +88,9 @@ import {due} from './lib/missions'
 export function captureBriefing(at=Date.now()){
  return serial(async()=>{
   if(automaticPaused())return false
-  const day=new Date(at+330*60000).toISOString().slice(0,10)
+  const ist=new Date(at+330*60000)
+  if(ist.getUTCHours()*60+ist.getUTCMinutes()<8*60+30)return false
+  const day=ist.toISOString().slice(0,10)
   const d=database()
   if(d.prepare('SELECT 1 FROM founder_days WHERE day=?').get(day))return false
   const owner=await actor()

@@ -470,7 +470,7 @@ test('One through four mixed jobs preserve peak samples and release all locks af
 test('Nine company briefings survive restarts, catch up once and expose missing days without raw prompts',async t=>{
  const {root,write}=await fixture(t)
  await write('mission',{...goal,goal:'Private objective deliberately omitted'})
- const start=Date.parse('2027-01-01T18:31:00Z'),day=86400000
+ const start=Date.parse('2027-01-02T03:00:00Z'),day=86400000
  const read=async()=> (await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
  await hub.pauseAutomatic(true);assert.equal(await hub.captureBriefing(start),false)
  await hub.pauseAutomatic(false)
@@ -644,4 +644,24 @@ test('Growth comparisons reject invented baselines and unmeasured dependencies, 
  assert.equal(follow.proposal,options[0].proposal)
  assert.equal(original.comparison.options[1].confidence,60)
  assert.ok(follow.stop&&follow.owner&&follow.end==='2026-01-29')
+})
+
+test('The 08:30 IST report includes overnight changes and is captured once across restart',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-31T18:31:00Z')})
+ const {root,write}=await fixture(t)
+ const at=s=>Date.parse(s)
+ const read=async()=> (await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+ assert.equal(await hub.captureBriefing(),false)
+ await write('metrics',{csv:'2027-01-01,INR,900,50,100,4'})
+ assert.equal(await hub.captureBriefing(at('2027-01-01T02:59:59Z')),false)
+ assert.equal((await read()).length,0)
+ hub.close();hub.init(root)
+ const morning=at('2027-01-01T03:00:00Z')
+ assert.deepEqual(await Promise.all([hub.captureBriefing(morning),hub.captureBriefing(morning)]),[true,false])
+ const [d]=await read()
+ assert.equal(d.day,'2027-01-01')
+ assert.match(d.summary[0].metrics,/Revenue INR 900.00/)
+ assert.equal(await hub.captureBriefing(at('2027-01-02T10:00:00Z')),true)
+ assert.equal(await hub.captureBriefing(at('2027-01-02T10:01:00Z')),false)
+ assert.equal((await read()).length,2)
 })

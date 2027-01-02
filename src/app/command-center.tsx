@@ -249,7 +249,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
      const prior=goals.slice(goals.indexOf(m)+1).find(x=>x.typed&&x.receipt&&x.issue==='Completed'&&JSON.stringify(x.research)===JSON.stringify(m.research))
      const baseline=m.accepted?.filter(a=>a.round<m.round).at(-1)?.source||prior?.source
      const review=sourceReview(rows,c.tasks.find(t=>t.id===baseline)?.research?.artifact.rows)
-     const brief=m.typed===2&&m.receipt?supportedBrief(c.tasks.find(t=>t.id===m.steps[0]?.id)?.evidence||'',rows):null
+     const brief=m.typed===2&&m.receipt?supportedBrief(c.tasks.find(t=>t.id===m.steps[0]?.id)?.evidence||'',rows,m.phase==='sleep'||m.phase==='stopped'):null
      return <details open={m.phase==='decision'}><summary>{review.length} of {m.research?.target} sites inspected</summary>
       <p>Traffic and demand are unknown. Repeated text may be syndicated. Compare flagged figures before relying on them.</p>
       {m.research&&<details><summary>Search intent · {m.research.region}</summary>
@@ -257,10 +257,10 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
        {intentGroups(m.research,rows).map(g=><p key={g.intent}>{g.intent} · {g.queries.join(' / ')} · Inspected sources {g.ids.join(', ')||'none'}</p>)}
       </details>}
       {brief&&<section aria-label="Cited findings">
-       <h4>Findings for founder review</h4>
+       <h4>Findings for founder review</h4><p>Only exact quotations are matched against the source. Topics, proposed tests and unknowns require your judgment.</p>
        {brief.findings.map(f=>{
         const r=rows.find(r=>r.id===f.id)!
-        return <details key={f.id}><summary>[{r.id}] {r.target} · Interpretation · {f.interpretation}</summary>
+        return <details key={f.id}><summary>[{r.id}] {r.target} · Review topic · {f.interpretation}</summary>
          <blockquote>{f.quote}</blockquote><p>{r.url} · {r.at}</p><p>Full passage · {r.claim}</p></details>
        })}
        <h4>Unknowns</h4><ul>{brief.unknowns.map((s,i)=><li key={i}>{s}</li>)}</ul>
@@ -288,7 +288,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
    })}
    {m.steps.filter(x=>!x.id).map(x=><p key={x.task}>{x.role} waiting for {[x.after,...x.also||[]].filter(Boolean).join(', ')} · {x.task}</p>)}
    {m.typed&&m.phase==='decision'&&!m.review&&<button disabled={busy||s.paused} className="secondary" onClick={()=>run('retrySources',{id:m.id,authorize:true},'Resuming missing evidence')}>Authorize retry of missing sources · usage may be billed</button>}
-   {m.typed&&m.phase==='decision'&&m.review&&!m.receipt&&<button disabled={busy} className="secondary" onClick={()=>run('retryReview',{id:m.id},'Requested another review')}>Retry review only · 1 job</button>}
+   {m.typed&&m.phase==='decision'&&m.review&&!m.receipt&&(m.typed===2&&!supportedBrief(c.tasks.find(t=>t.id===m.steps[0]?.id)?.evidence||'',c.tasks.find(t=>t.id===m.source)?.research?.artifact.rows||[])?<button disabled={busy||s.paused||m.used+2>m.budget} className="secondary" onClick={()=>run('retryAnalysis',{id:m.id,authorize:true},'Requested fresh analysis and review')}>Retry analysis and review · 2 jobs</button>:<button disabled={busy} className="secondary" onClick={()=>run('retryReview',{id:m.id},'Requested another review')}>Retry review only · 1 job</button>)}
    {m.phase==='decision'&&(!m.typed||m.receipt)&&<details><summary>Read final report</summary><div className="pre">{c.tasks.find(t=>t.id===m.review)?.evidence}</div><button disabled={busy} className="primary" onClick={()=>run('acceptCycle',{id:m.id},'Cycle accepted')}>Accept cycle</button></details>}
    {m.phase!=='stopped'&&<button disabled={busy} className="secondary" onClick={()=>run('stopMission',{id:m.id},'Authorization revoked. Check in-flight activity in Agent logs.')}>Stop goal</button>}
   </section>)}
@@ -312,7 +312,7 @@ function BriefingArchive(){
  const gap=days.length?1+Math.round((Date.parse(days[0].day)-Date.parse(days[days.length-1].day))/86400000)-days.length:0
  return <details onToggle={e=>{if(e.currentTarget.open)void refresh()}}>
   <summary>Saved daily briefings</summary><p role="status">{status}</p>
-  {!!days.length&&<p>{days.length} days captured · {gap} missing between snapshots · First available turn each day, IST. Job counts do not measure business success.</p>}
+  {!!days.length&&<p>{days.length} days captured · {gap} missing between snapshots · First automatic turn at or after 08:30 IST each day. Job counts do not measure business success.</p>}
   {days.map(d=><details key={d.day}><summary>{d.day} · {d.summary.length} companies</summary>
    <small>Captured {when(Date.parse(d.at))}</small>
    {d.summary.map(c=><section key={c.id}><strong>{c.name}{c.paused?' · Paused':''}</strong><p>{c.metrics}</p>

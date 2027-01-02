@@ -274,7 +274,7 @@ export function apply(c:Business,op:string,p:any,a:Actor){
   log('Imported read-only totals from '+observation.source)
   return c.id
  }
- case 'checkedDispatch':case 'repeatChecked':case 'retrySources':case 'mission':case 'retryReview':case 'acceptCycle':case 'stopMission':case 'advanceMission':{
+ case 'checkedDispatch':case 'repeatChecked':case 'retrySources':case 'mission':case 'retryAnalysis':case 'retryReview':case 'acceptCycle':case 'stopMission':case 'advanceMission':{
   admin();c.studio??=studio(c)
   return mission(c,op,p,{add,notify,search:(t,plan)=>{apply(c,'queue',{id:t.id,action:'research',params:plan,toolAuto:true,analyse:false},a)},accept:id=>{transition({id,status:"Done"})},queue:queueDraft,cancel:id=>{apply(c,'cancelJob',{id},a)},log})
  }

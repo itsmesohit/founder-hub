@@ -40,7 +40,7 @@ async function check(){
  const quote='A new five letter game is available daily.'
  const outputs=[
   {version:1,steps:[{tool:'publicResearch',after:0},{tool:'analyze',after:1},{tool:'verify',after:2}]},
-  {findings:[{id:1,quote,interpretation:'A fixed schedule may help returning players.'}],unknowns:['Actual audience size is unknown.'],proposal:{ids:[1],test:'Try a daily puzzle',metric:'Weekly returns',stop:'Stop if returns fall.'}},
+  {findings:[{id:1,quote,interpretation:'Retention'}],unknowns:['Actual audience size is unknown.'],proposal:{ids:[1],test:'Try a daily puzzle',metric:'Weekly returns',stop:'Stop if returns fall.'}},
   {decision:'PASS',checks:[{id:1,supported:true}],limitationsChecked:true,proposalIsHypothesis:true}
  ]
  const owners=[]
