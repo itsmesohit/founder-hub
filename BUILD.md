@@ -36,13 +36,13 @@ Use FOUNDER_BROWSER_LAB=1 for the combined browser and offline suite. FH_CHROMIU
 
 ## Two-version recovery regression
 
-Use a separate checkout of the trusted prior revision. Test both [3.1.0](https://github.com/itsmesohit/founder-hub/tree/7c8af5ee0b8c3da5846b7b625852c19761027409) and [3.1.1](https://github.com/itsmesohit/founder-hub/tree/07eb3b82eb232696b1488db2fc8484183c42fd20), one run per revision. Use the same locked build workflow, then set FOUNDER_PREVIOUS_APP to the absolute path of its app directory when running node --test tests/recovery.mjs in this checkout. The optional test executes the earlier reader and creates a fresh temporary SQLite profile, a file and one pending grant. It checks the upgrade, the downgrade refusal and the prior reader on the isolated rollback copy. Never point this variable at unreviewed code or a user data directory.
+Use a separate checkout of the trusted prior revision. Test [3.1.0](https://github.com/itsmesohit/founder-hub/tree/7c8af5ee0b8c3da5846b7b625852c19761027409), [3.1.1](https://github.com/itsmesohit/founder-hub/tree/07eb3b82eb232696b1488db2fc8484183c42fd20) and [3.1.2](https://github.com/itsmesohit/founder-hub/tree/58f2ca8326692626dd3c49a32431a9f69f109a58), one run per revision. Use the same locked build workflow, then set FOUNDER_PREVIOUS_APP to the absolute path of its app directory when running node --test tests/recovery.mjs in this checkout. The optional test executes the earlier reader and creates a fresh temporary SQLite profile, a file and one pending grant. It checks the upgrade, the downgrade refusal and the prior reader on the isolated rollback copy. Never point this variable at unreviewed code or a user data directory.
 
 
-## Reproducing the 3.1.2 Linux results
+## Reproducing the 3.2.0 Linux results
 
 Use the Linux worker dependencies in a separate checkout for these tests. Install all three lockfiles using npm ci --ignore-scripts. Use the Windows worker dependencies only in the Windows staging tree. Rebuild the dashboard before exercising the storage reader.
 
 With a trusted system Chrome installation, set FOUNDER_BROWSER_LAB=1 and FH_CHROMIUM to the absolute browser executable path. The source delivery also includes linux-fixture-browser.cjs outside the project folder. In a Linux lab with a standalone Chromium, pass --import=../linux-fixture-browser.cjs to Node before --test. The helper redirects Playwright's Chrome channel to FH_CHROMIUM, checks the requested sandbox option and leaves explicit executables alone. Use it only with synthetic pages and the test process. Do not load it into the desktop or worker. Edge and the Windows installer require separate acceptance.
 
-Run the previous-reader regression twice, with different FOUNDER_PREVIOUS_APP directories. For a focused check run `node --test --test-name-pattern="Prior release" tests/recovery.mjs`. A successful result must show the named test. Leaving the variable unset omits this optional check.
+Run the previous-reader regression three times, with different FOUNDER_PREVIOUS_APP directories. For a focused check run `node --test --test-name-pattern="Prior release" tests/recovery.mjs`. A successful result must show the named test. Leaving the variable unset omits this optional check.

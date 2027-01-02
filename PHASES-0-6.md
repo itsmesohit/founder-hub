@@ -1,5 +1,7 @@
 # Founder Hub Local 3.1.2 · Windows readiness and next improvements
 
+This is the historical 3.1.2 baseline. Read [the 3.2.0 record](PHASES-7-15.md) for the latest work.
+
 **2 January 2027 · Development build · Keep production on hold.**
 
 [GitHub main at review](https://github.com/itsmesohit/founder-hub/tree/7c8af5ee0b8c3da5846b7b625852c19761027409) contains 3.1.0. [The roadmap branch](https://github.com/itsmesohit/founder-hub/tree/roadmap/desktop-3.1.1) retains its original name and now includes 3.1.2. The seven phase checkpoints are linked below. These source updates do not install anything on the laptop. There was no deployment, paid model test or live message.

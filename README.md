@@ -1,4 +1,4 @@
-# Founder Hub Local 3.1.2
+# Founder Hub Local 3.2.0
 
 Founder Hub is a local Windows desktop workspace for running multiple businesses with AI specialists and human teammates. It keeps company records and a task queue in SQLite, runs authorized jobs on the machine and brings exceptions back to the founder.
 
@@ -6,7 +6,7 @@ Founder Hub is a local Windows desktop workspace for running multiple businesses
 
 ## Release review on 2 January 2027
 
-Open [Windows readiness, all 35 roadmap items and the acceptance checklist](PHASES-0-6.md) before installing or upgrading. The 3.1.2 development build includes paused rollback copies, narrower grants, provider-specific search evidence, workflow receipt checks and a rollout review for each business. The publisher check now requires a signed candidate with recorded Windows upgrade and rollback passes.
+Read [the 3.2.0 feature and acceptance record](PHASES-7-15.md) for changes, setup, tests and outstanding work. The [earlier 35-item roadmap](PHASES-0-6.md) records the 3.1.2 baseline. This release keeps paused rollback copies, narrower grants, provider-specific search evidence, workflow receipt checks and a rollout review for each business. The publisher check now requires a signed candidate with recorded Windows upgrade and rollback passes.
 
 If an assignment waits, open **Agent logs → Check readiness**. The app can distinguish CPU pressure, insufficient disk or memory, reservations, a shared resource in use and missing search credentials. Only the configured search plan determines which credentials are required. A keyless local SearXNG plan still needs a running service. Old pending jobs require a new authorization. Reconcile any unconfirmed operation first.
 
@@ -40,21 +40,21 @@ The dashboard is the Electron app. The worker scripts are internal components. T
 4. Use the default founder gate for the first run. Select up to three completed results to share evidence with this team. Open the final report before accepting. Optional automatic completion applies to internal drafts only. Stop goal revokes pending work. Emergency stop interrupts active processes. Check external receipts before retrying any operation.
 5. For a coding job configure a trusted repository and fixed checks. Select Run agent → Write and test code. Opt in to automatic start for this job if needed. Review the tested candidate locally before a separately authorized draft PR. See [engineering guide](worker/engineering-guide.txt).
 
-## 3.1.2 operating guide
+## 3.2.0 operating guide
 
 **Mission.** Give one founder a daily view of several companies. Let independent agents research, propose, test and verify work within an explicit mandate. Surface the decisions that need a person. This development release needs a Windows pilot before use on production businesses.
 
 | Phase | Working path | Remaining boundary |
 | --- | --- | --- |
-| 7. Orchestration | Operations → New managed goal. Select the manager, at least one specialist and a distinct reviewer. Enable handoffs to let a specialist request one additional assignment. A plan can join multiple prerequisites. | A failure diagnosis uses status and error categories. Check uncertain receipts before retrying. There is no unbounded recursive delegation. |
-| 8. Research | Select approved services, public queries, minimum unique sites and HTTPS origins in a multi-search plan. Daily or weekly goals can repeat it. | Coverage, matching passages and term frequencies are indicators. They cannot establish factual truth, demand or keyword volume. Authenticated Agent Reach channels are outside this integration. |
-| 9. Engineering | Local workers → Code review → Open studio. Load a text file in Monaco, try HTML and CSS, export a new file, test the change and request a separate review. | The inline preview has no scripts or networking. Run or reload JS opens a separate loopback preview for a confirmed HTML buffer. Full application tests use an independent local test server. CI and incident diagnostics consume a supplied log. |
-| 10. Computer | In Studio select Agent screen, choose the running isolated desktop, then Take over. Wait for “Under your control” before giving input. Resume explicitly. | A pending action can finish. Closing Studio leaves a takeover held. Reopen Studio, reclaim control and resume explicitly. The guest expires. Native Windows automation requires a trusted installed routine. |
-| 11. Memory | Operations → Knowledge and lessons shows outcomes, failures, skill suggestions, relationships and automatically rebuilt notes. | The local vector index covers up to 180 eligible records per company using normalized terms and a small synonym vocabulary. It does not use a neural embedding model. Role-private entries are excluded. |
-| 12. Intelligence | Import daily figures, examine two complete weeks, import service totals and paste comments into Feedback themes. | Google imports are on demand with operator-supplied tokens. Feedback is a local keyword summary. Service totals stay separate from the accounting ledger. |
+| 7. Orchestration | Operations → New managed goal. Select the manager, at least one specialist and a distinct reviewer. Enable handoffs to let a specialist request one additional assignment. A plan can join multiple prerequisites. A revision invalidates affected dependent drafts and requires a new verdict. | A failure diagnosis uses status and error categories. Check uncertain receipts before retrying. There is no unbounded recursive delegation. |
+| 8. Research | Select approved services, public queries, minimum unique sites and HTTPS origins in a multi-search plan. Daily or weekly goals can repeat it. Open Check citations to inspect evidence coverage and conflicts. | Coverage, matching passages and term frequencies are indicators. They cannot establish factual truth, demand or keyword volume. Authenticated Agent Reach channels are outside this integration. |
+| 9. Engineering | Local workers → Code review → Open studio. Load a text file in Monaco, try HTML and CSS, export a new file, test the change and request a separate review. | The inline preview has no scripts or networking. Run or reload JS opens a separate loopback preview for a confirmed HTML buffer. Preview local app uses an existing loopback port and permits same-origin GET and HEAD reads. Test only a disposable project with safe read routes. CI and incident diagnostics consume a supplied log. |
+| 10. Computer | In Studio select Agent screen, choose the running isolated desktop, then Take over. Wait for “Under your control” before giving input. Resume explicitly. | A fresh guest capture checks for changed pixels before input. An action already in flight can finish. Closing Studio leaves a takeover held. Reopen Studio, reclaim control and resume explicitly. The guest expires. Native Windows automation requires a trusted installed routine. |
+| 11. Memory | Operations → Knowledge and lessons shows outcomes, failures, skill suggestions, relationships and automatically rebuilt notes. | Search full history scans older eligible tasks too. SQLite stores sparse term vectors with a small synonym vocabulary. Neural embeddings are absent. Role-private entries stay separate. |
+| 12. Intelligence | Import daily figures, examine two complete weeks, import service totals and paste comments into Feedback themes. | Google totals support one-time tokens or a 30-day read-only OAuth schedule. Feedback is a local keyword summary. Service totals stay separate from the accounting ledger. |
 | 13. Communication | Review signed messages, authorize a support draft, then inspect the exact reply in Connections. Generate a seven-day content calendar. Schedule one reviewed post. | Live channels, prices, dedicated Gmail, provider permissions and account receipts need testing. The inbox is for configured contacts. Drafts do not send themselves. |
-| 14. Team | Use local contacts or start the optional private team dashboard. Operators can assign work, pause new jobs and accept another human’s result. | Mobile access covers tasks and results. No remote shell, external-action approvals or background push service. Enroll each device separately. |
-| 15. Portfolio | Open the daily consolidated report under Operations. Enable business review, metrics, two specialists and at least five jobs. Set the cadence. | The report is calculated on view. The manager can propose engineering and marketing assignments. Code execution, PRs, campaigns and releases require their own authorization. |
+| 14. Team | Use local contacts or start the optional private team dashboard. Operators can assign work, pause new jobs, remove unclaimed standalone drafts and accept another human’s result. | Mobile access covers tasks and results. Background alerts require additional setup. External-action approvals and the terminal stay on the desktop. Enroll each device separately. |
+| 15. Portfolio | Open the daily consolidated report under Operations. Enable business review, metrics, two specialists and at least five jobs. Set the cadence. | The archive retains up to 31 daily snapshots. Enable four weeks of local planning to create engineering and growth assignments. Code execution, PRs, campaigns and releases require their own authorization. |
 
 ### Try an internal cycle
 
@@ -90,7 +90,7 @@ Worktree creates an independent branch at HEAD. Dependencies uses an existing lo
 
 ### Google totals and conversations
 
-Store read-only OAuth access tokens in FH_KEY_ANALYTICS, FH_KEY_CONSOLE or FH_KEY_ADSENSE for the selected business. Under Connections → Google reports supply a numeric GA4 property, a Search Console property URL or sc-domain property, or an AdSense pub-ID, plus dates. Check reporting currency, time zone and data delay. Tokens need replacement when they expire. A missing result stays unknown.
+For a renewable schedule use [Google report setup](PHASES-7-15.md#google-reports). For a one-off import store read-only OAuth access tokens in FH_KEY_ANALYTICS, FH_KEY_CONSOLE or FH_KEY_ADSENSE for the selected business. Under Connections → Google reports supply a numeric GA4 property, a Search Console property URL or sc-domain property, or an AdSense pub-ID, plus dates. Check reporting currency, time zone and data delay. Tokens need replacement when they expire. A missing result stays unknown.
 
 The optional conversation listener uses a separate loopback port per company. Configure signed HTTPS relay routes externally for /Slack, /Telegram or /WhatsApp only after verifying the account. Preserve raw request bodies and signature headers. Keep the relay isolated from all desktop APIs. Slack uses FH_KEY_SLACK_SIGN plus FH_KEY_SLACK and FH_SLACK_CHANNEL. Telegram uses FH_KEY_TELEGRAM_HOOK plus FH_KEY_TELEGRAM and FH_TELEGRAM_CHAT. WhatsApp uses FH_KEY_WHATSAPP_SIGN, FH_KEY_WHATSAPP_VERIFY, FH_KEY_WHATSAPP, FH_WHATSAPP_TO, FH_WHATSAPP_PHONE_ID and FH_WHATSAPP_VERSION. Use long distinct secrets, never a personal password. Stop listeners before changing accounts. The workspace retains up to 100 conversations. A reserved or uncertain reply requires provider reconciliation. No automatic retry. System lock stops listeners.
 
@@ -106,7 +106,7 @@ The devices JSON maps each uppercase colon-separated SHA-256 client certificate 
 {"user":"Test collaborator","role":"contributor","email":"team@example.invalid","companies":["example-id"],"until":"2027-01-08T00:00:00Z"}
 ~~~
 
-Use contributor, reviewer or operator. Visit the configured HTTPS address from the enrolled device and install from the browser if supported. The PWA works online only. Alerts use foreground notification permission while open. Removing a fingerprint revokes future requests. Stop the dashboard from Connections. Expiry, a locked device or loss of the private route may interrupt access.
+Use contributor, reviewer or operator. Visit the configured HTTPS address from the enrolled device and install from the browser if supported. The PWA works online only. Foreground alerts work while open. [Optional Web Push](PHASES-7-15.md#private-team-alerts) requires permission per enrolled device. Removing a fingerprint revokes future requests. Stop the dashboard from Connections. Expiry, a locked device or loss of the private route may interrupt access.
 
 ### Additional verification
 
@@ -139,7 +139,7 @@ No part of the review service can run a local command, supply an agent instructi
 
 ## Verification scope
 
-The desktop harness uses mock model endpoints and disposable profiles. During the 3.1.0 private release checks, two company goals produced eight scoped assignments and three distinct loopback model requests overlapped. Crash tests covered pre-response loss, recovery of saved text and a lost post-commit acknowledgment. This is offline execution evidence only. Signed Windows installation, sustained CPU and memory behavior on a physical laptop, private-network enrollment, real model throughput and live integration credentials remain operator acceptance items.
+The desktop harness uses mock model endpoints and disposable profiles. During desktop release checks, two company goals produced eight scoped assignments and three distinct loopback model requests overlapped. Crash tests covered pre-response loss, recovery of saved text and a lost post-commit acknowledgment. This is offline execution evidence only. Signed Windows installation, sustained CPU and memory behavior on a physical laptop, private-network enrollment, real model throughput and live integration credentials remain operator acceptance items.
 
 ## Tests and contributing
 
