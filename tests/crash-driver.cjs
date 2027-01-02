@@ -97,7 +97,7 @@ app.whenReady().then(async()=>{
   await until(()=>go("document.querySelectorAll('.opcard').length===9"),'nine operations cards')
   await go("window.makeGoal=async(index,name)=>{const card=document.querySelectorAll('.opcard')[index];card.querySelector('details').open=true;const form=card.querySelector('form'),goal=form.querySelector('textarea');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(goal,name+' objective');goal.dispatchEvent(new Event('input',{bubbles:true}));form.querySelector('[name=auto]').click();form.querySelector('[name=authorize]').click();form.requestSubmit()};true")
   await go("makeGoal(0,'Alpha')")
-  await until(()=>go("document.querySelectorAll('.opcard section').length===1"),'goal one')
+  await until(()=>go("Array.from(document.querySelectorAll('.opcard > section > .subhead > strong')).some(e=>e.textContent==='Alpha objective')"),'goal one')
   await go("makeGoal(1,'Beta')")
   const snapshot=()=>go("fetch('/api/hub').then(r=>r.json()).then(d=>d.companies.slice(0,2).map(c=>[c.studio.missions?.[0]?.issue,c.tasks.map(t=>[t.status,t.by])]))")
   try{await until(async()=>(await snapshot()).every(([issue])=>issue==='Internal review passed'),'reviewed goals')}
@@ -105,6 +105,15 @@ app.whenReady().then(async()=>{
   assert((await snapshot()).every(([,tasks])=>tasks.length===4&&tasks.every(([state,by])=>state==='Done'&&by==='Internal review')))
   assert.equal((await run('state')).claw.used,8)
   log('two goals, eight scoped jobs, two reviewed reports')
+  await go("window.clickPlanning=label=>{const card=document.querySelectorAll('.opcard')[2];const button=Array.from(card.querySelectorAll('button')).find(e=>e.textContent===label);button.closest('details').open=true;button.click()};clickPlanning('Enable four weeks of planning')")
+  const planning=()=>go("fetch('/api/hub').then(r=>r.json()).then(d=>{const c=d.companies[2];return {until:c.studio.planning?.until,roles:c.tasks.map(t=>t.assignee),waiting:c.studio.runs.length}})")
+  await until(async()=>(await planning()).roles.length===2,'weekly assignments')
+  assert.deepEqual((await planning()).roles.sort(),['Engineer','Product & Growth'])
+  assert.equal((await planning()).waiting,0)
+  await go("clickPlanning('Stop weekly planning')")
+  await until(async()=>(await planning()).until===0,'stop planning')
+  assert.equal((await run('state')).claw.used,8)
+  log('two reviewed goals, eight scoped jobs and two local weekly assignments with no new calls')
   app.exit(0);return
  }
  if(phase==='parallel'){
