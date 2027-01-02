@@ -91,7 +91,7 @@ async function loadProof(){
   [['Runtime',r.installed],['Configured',r.setup?'Yes':'No'],['Allowed',r.allowed?'Yes':'No'],['Authentication',r.auth]].map(([k,v])=>'<div><small>'+esc(k)+'</small><b>'+esc(v)+'</b></div>').join('')+'</div><small>'+esc(r.account)+' · '+esc(r.next)+'</small></div>'
  box.innerHTML='<p class="help">Local evidence from this session, up to 24 hours. An accepted request confirms the credential used, not who owns the account or whether a deployment is healthy.</p>'+
   rows.filter(r=>r.allowed||['model','research'].includes(r.action)).map(show).join('')+
-  (search?.allowed&&search.setup?button('searchTest','Test Brave · 1 search','search'):'')+
+  (search?.allowed&&search.brave?button('searchTest','Test Brave · 1 search','search'):'')+
   '<details><summary>Other tools</summary>'+rows.filter(r=>!r.allowed&&!['model','research'].includes(r.action)).map(show).join('')+'</details>'
 }
 function openHumanPanel(p){

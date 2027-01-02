@@ -44,3 +44,11 @@ test('Brave probe makes one fixed public query, no redirects, no automatic retry
  await assert.rejects(testSearch('dummy',abort.signal,async()=>{calls++;return new Response('secret',{status:403})}),e=>e.message.includes('403')&&!e.message.includes('secret'))
  assert.equal(calls,1)
 })
+test('Multi-engine plan proof never authenticates a specific provider or offers a missing Brave probe',()=>{
+ const facts=evidence(),c={business:'fixture',agents:[role]}
+ facts.note(c,role.name,'research','scope',true,'plan')
+ const status=facts.rows(c,role,['FH_KEY_SERPER'],{},null,'scope',false).find(x=>x.action==='research')
+ assert.equal(status.brave,false)
+ assert.equal(status.account,'Serper')
+ assert.equal(status.auth,'Verify individual sources')
+})

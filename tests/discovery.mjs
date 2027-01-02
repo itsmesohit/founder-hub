@@ -34,3 +34,19 @@ test('Repeated text is labeled as corroboration only and snippets cannot increas
  assert.match(quality({rows:[{claim:''}]},{target:2}),/0\/100/)
 })
 
+test('Snippet-only and same-host hits cannot crowd out allowed providers. Canonical links retain provenance',async()=>{
+ const old=process.env.FH_KEY_TAVILY
+ process.env.FH_KEY_TAVILY='fixture'
+ try{
+  const plan={origins:['https://a.example','https://b.example'],providers:['searxng','tavily']}
+  const calls=[]
+  const result=await discover(plan,'market',2,'ALL',()=>{},async u=>{
+   calls.push(u)
+   const links=calls.length===1?['https://other.example/','https://a.example/game?utm_source=x']:['https://a.example/game#again','https://b.example/']
+   return Response.json({results:links.map(url=>({url}))})
+  })
+  assert.equal(calls.length,2)
+  assert.deepEqual(result,[{url:'https://a.example/game',provider:'searxng'},{url:'https://b.example/',provider:'tavily'}])
+  await assert.rejects(discover(plan,'market',1,'ALL',()=>{},async()=>new Response('',{status:429})),{status:429})
+ }finally{if(old===undefined)delete process.env.FH_KEY_TAVILY;else process.env.FH_KEY_TAVILY=old}
+})

@@ -431,7 +431,7 @@ async function start(id,mode,session=null){
      if(msg.op==='finish'&&data.ok){
       if(activeJob&&activeJob.id===msg.extra.job){
        const ok=!(data.blocked??msg.extra.blocked)
-       proof.note(c,activeJob.agent,activeJob.action,fingerprint,ok)
+       proof.note(c,activeJob.agent,activeJob.action,fingerprint,ok,activeJob.params?.kind==='plan'||activeJob.params?.engine==='openhuman'?'plan':undefined)
        if(activeJob.action==='code'&&activeJob.reviewer)proof.note(c,activeJob.reviewer.agent,'review',fingerprint,ok)
       }
       activeJob=null;done=true;ack=!!(data.blocked??msg.extra.blocked);awaiting=false}
