@@ -77,6 +77,7 @@ export async function trimActivity(d:DatabaseSync,clear=false){
     }
     delete task.candidate
    }
+   delete s.pilot
    Object.assign(s,{runs:[],missions:[],alerts:[],channels:[],paused:true,paired:false})
    changed=true
   }

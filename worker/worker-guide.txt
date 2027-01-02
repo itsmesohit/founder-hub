@@ -1,3 +1,11 @@
+3.1.1 DEVELOPMENT UPDATE
+Use only a disposable test profile until signing and device validation.
+The latest queue requires new authorization for pending work after upgrade.
+Select search providers explicitly. Snippets are leads only. Confirm each
+page and quotation. A plan response does not authenticate every provider.
+A workflow without a matching run receipt needs manual reconciliation.
+Open Operations > Rollout review to connect the four completed checks.
+
 FOUNDER HUB LOCAL 2.2.1  |  Windows addendum
 
 TEST AN AGENT

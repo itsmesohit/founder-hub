@@ -172,3 +172,23 @@ export function assessment(c:Business,day:string,prior?:Assessment):Assessment{
  return {...common,priority:'No weekly net decline',owner,next:'Check the latest experiment against its original target.',
   incident:open?{...open,state:'Recovered',evidence}:undefined}
 }
+
+// Local owner evidence for a rollout review. This never grants a capability.
+export const rolloutSteps=['Synthetic fixture','Local deliverable','Failure drill','Paused restore'] as const
+export type PilotRecord={
+ business:string,goal:string,measure:string,limit:number,at:number,fallback:string,
+ proofs:{id:string,updated:string}[]
+}
+export function pilotStatus(c:Business,now=Date.now()){
+ const s=studio(c),entry=s.pilot
+ if(c.stage==='Paused'||s.paused)return 'Paused'
+ if(c.tasks.some(t=>t.priority==='Urgent'&&t.status==='Blocked'))return 'Hold · urgent blocker'
+ if(!c.goal.trim()||!c.measure.trim()||!(s.dailyLimit??250))return 'Set an outcome, measure and budget'
+ if(!entry)return 'Awaiting four checks'
+ if(entry.business!==c.id||entry.goal!==c.goal||entry.measure!==c.measure||entry.limit!==(s.dailyLimit??250))return 'Recheck changed scope'
+ if(!Number.isFinite(entry.at)||entry.at>now||now-entry.at>=30*86400000)return 'Renew monthly review'
+ if(entry.proofs.length!==4||new Set(entry.proofs.map(x=>x.id)).size!==4)return 'Choose four distinct checks'
+ const results=entry.proofs.map(x=>c.tasks.find(t=>t.id===x.id&&t.updated===x.updated&&t.status==='Done'&&!t.diagnostic&&!t.internalCycle&&t.evidence.trim()&&Date.parse(t.updated)<=now&&now-Date.parse(t.updated)<30*86400000))
+ if(results.some(t=>!t)||new Set(results.map(t=>t?.evidence.trim())).size!==4)return 'Check stale, repeated or missing evidence'
+ return 'Ready for founder review'
+}

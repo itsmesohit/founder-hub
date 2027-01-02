@@ -2,7 +2,7 @@ import {supportDraft,feedbackGroups,currentFacts,lessons,dailyReport,documentati
 import React,{useState} from 'react'
 import {agents,canDraft,studio} from '@/lib/agents'
 import {comparisonSheet,sourceReview,supportedBrief,intentGroups} from '@/lib/research'
-import {comparison,ranked,marketSignals,pulse,weeklyExperiment,trialStatus,type Assessment,type Comparison,type Trial} from '@/lib/insights'
+import {pilotStatus,rolloutSteps,comparison,ranked,marketSignals,pulse,weeklyExperiment,trialStatus,type Assessment,type Comparison,type Trial} from '@/lib/insights'
 import {today,type Business} from '@/lib/model'
 import {reconciliation} from '@/lib/settlements'
 type Props={items:Business[],query:string,open:(c:Business,id:string)=>void,send:(c:Business,op:string,payload:any)=>Promise<void>}
@@ -272,6 +272,27 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
     {s.book.rows.map(r=><small key={r.ref}>{r.day} · {r.ref} · {r.kind} {r.order} · {r.currency} {(r.amount/100).toFixed(2)}</small>)}
     {s.book.history.map(({at,previous:r},i)=><small key={i}>Replaced {at} · {r.day} · {r.ref} · {r.kind} {r.order} · {r.currency} {(r.amount/100).toFixed(2)}</small>)}
    </details>}
+  </details>
+  <details><summary>Rollout review · {pilotStatus(c)}</summary>
+   <p>Stop owner · Founder. Budget · {s.dailyLimit??250} model attempts per day. Outcome · {c.goal||'Set the company goal'} · {c.measure||'Add a measure'}.</p>
+   <p>Choose four distinct completed tasks with evidence from the last 30 days. Verify the evidence yourself. This record cannot start work or enable a service.</p>
+   <form className="form" key={s.pilot?.at||0} onSubmit={e=>{
+    e.preventDefault()
+    const d=new FormData(e.currentTarget)
+    void run('pilotReview',{tasks:d.getAll('proof'),fallback:d.get('fallback')},'Rollout review saved. No permissions changed.')
+   }}>
+    {rolloutSteps.map((label,i)=><label key={label}>{label}
+     <select required name="proof" defaultValue={s.pilot?.proofs[i]?.id||''}>
+      <option value="">Select completed work</option>
+      {eligibleFacts.map(t=><option key={t.id} value={t.id}>{t.title} · {t.updated.slice(0,10)}</option>)}
+     </select>
+    </label>)}
+    <label>Manual fallback<textarea name="fallback" required minLength={12} maxLength={260} defaultValue={s.pilot?.fallback} placeholder="Who takes over and how to continue if a worker stops"/></label>
+    <button disabled={busy} className="secondary">Record rollout review</button>
+   </form>
+   {s.pilot&&<><small>Recorded {when(s.pilot.at)} · {s.pilot.fallback}</small>
+    {s.pilot.proofs.map(({id},i)=>c.tasks.some(t=>t.id===id)&&<button key={id} className="text" onClick={()=>open(c,id)}>Inspect {rolloutSteps[i]}</button>)}
+    <button disabled={busy} className="text" onClick={()=>run('pilotReview',{withdraw:true},'Record withdrawn.')}>Withdraw review</button></>}
   </details>
   <details><summary>Human team · {c.members.length}</summary>
    <form className="form" onSubmit={async e=>{e.preventDefault();const f=e.currentTarget,d=new FormData(f);if(await run('addContact',{name:d.get('name'),email:d.get('email')},'Local contact saved. Choose them in New task.'))f.reset()}}>

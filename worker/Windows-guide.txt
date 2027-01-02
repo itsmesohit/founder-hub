@@ -1,4 +1,17 @@
-FOUNDER HUB LOCAL 3.0.0  |  Windows operator guide
+FOUNDER HUB LOCAL 3.1.1  |  Windows operator guide
+
+DEVELOPMENT BUILD
+Keep Windows protection enabled. Use a disposable standard account and sample
+records only. Publisher signing and a real device pilot remain pending.
+Before an upgrade, verify an encrypted portable backup on a separate drive.
+An upgrade stops workers. Waiting permissions expire. Reconcile previous
+receipts before creating a new grant. Never replace a newer live database
+with an older snapshot. Restore only into an isolated profile.
+
+Under Operations > Rollout review, link four separate completed tasks with
+evidence for a synthetic check, local result, failure drill and paused restore.
+Set a manual fallback. The founder reviews changed scope, urgent blockers or
+expired evidence before expanding. Recording evidence grants no permission.
 
 OPERATIONS AND PARALLEL WORK
 Keep the app open and the session unlocked. Go to Local workers > Workers.

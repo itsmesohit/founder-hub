@@ -192,6 +192,21 @@ async function check(){
  assert.equal(pending.agent,'Engineer')
  assert.equal((await hub.automaticQueue()).length,1)
  console.log('HANDOFF UI PASS · founder scope, one local code task, project alias and separate reviewer')
+ const proofs=[]
+ for(const label of ['Fixture','Delivery','Failure','Restore']){
+  const id=await post('task',{title:'Rollout '+label,assignee:'Founder'})
+  await post('move',{id,status:'In review',evidence:'Synthetic result for '+label})
+  await post('move',{id,status:'Done'})
+  proofs.push(id)
+ }
+ await go("document.querySelector('.redraw').click()")
+ await wait(()=>go("document.querySelector('.opcard [name=proof]')?.textContent.includes('Rollout Restore')"))
+ await openSummary('Rollout review')
+ await go("(()=>{const f=document.querySelector('.opcard [name=proof]').form; const ids="+JSON.stringify(proofs)+";f.querySelectorAll('[name=proof]').forEach((s,i)=>s.value=ids[i]); f.elements.fallback.value='Finish in disposable offline workspace'; f.requestSubmit()})()")
+ await wait(async()=>!!(await read()).studio.pilot)
+ await wait(()=>go("document.querySelector('.opcard').innerText.includes('Ready for founder review')"))
+ assert.equal((await hub.automaticQueue()).length,1)
+ console.log('ROLLOUT UI PASS · four evidence links, manual fallback and unchanged queue')
  const {ipcMain}=require('electron')
  const channel='studio-'+require('node:crypto').randomUUID()
  const studio=new BrowserWindow({show:false,width:1350,height:850,webPreferences:{preload:path.join(archive,'studio-preload.cjs'),additionalArguments:['--fh-studio='+channel],sandbox:true,nodeIntegration:false,contextIsolation:true,backgroundThrottling:false}})

@@ -1,5 +1,5 @@
 import {importReceipts} from './settlements'
-import {metrics,weeklyExperiment,outcome,marketSignals,ranked,comparison,pulse} from './insights'
+import {pilotStatus,metrics,weeklyExperiment,outcome,marketSignals,ranked,comparison,pulse} from './insights'
 import {factInput} from './intelligence'
 import {mission,belongs,engineeringBasis} from './missions'
 import {createHash} from 'node:crypto'
@@ -209,6 +209,22 @@ export function apply(c:Business,op:string,p:any,a:Actor){
    s.book=importReceipts(input.csv,input.replace,s.metrics||[],s.book,now())
   }catch(e){throw new Problem((e as Error).message)}
   log('Reconciled daily receipts')
+  return c.id
+ }
+ case 'pilotReview':{
+  admin()
+  const s=c.studio??=studio(c)
+  if(p.withdraw===true){
+   delete s.pilot
+   log('Withdrew rollout review')
+   return c.id
+  }
+  const input=z.object({fallback:z.string().trim().min(12).max(260),tasks:z.array(z.string().min(1)).length(4)}).strict().parse(p)
+  const proofs=input.tasks.map(id=>({id,updated:find(id).updated}))
+  s.pilot={business:c.id,goal:c.goal,measure:c.measure,at:Date.now(),limit:s.dailyLimit??250,proofs,fallback:input.fallback}
+  const status=pilotStatus(c)
+  requireIt(status==='Ready for founder review',status)
+  log('Recorded four rollout checks for founder review')
   return c.id
  }
  case 'metrics':{

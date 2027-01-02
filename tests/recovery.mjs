@@ -178,3 +178,31 @@ test('A 3.1.0 queue upgrades under stop and rolls back as inert data with quota 
  hub.close()
  assert.throws(()=>checkSnapshot(file,result.sha256),/Rollback check/)
 })
+test('Four distinct recent results back a local rollout review. Reopening evidence holds renewal and restore needs new checks',async t=>{
+ const base=tmp(t),[c]=await list()
+ const tasks=[]
+ for(const title of ['Fixture','Deliverable','Failure','Restore']){
+  const id=await change(c,'task',{title,assignee:'Founder'})
+  await change(c,'move',{id,status:'In review',evidence:'Checked local output for '+title})
+  await change(c,'move',{id,status:'Done'})
+  tasks.push(id)
+ }
+ const fallback='Stop this company and finish the assignment locally'
+ const refused=async ids=>{
+  const res=await hub.dispatch(new Request('fh://workspace/api/hub',{method:'POST',headers,body:JSON.stringify({op:'pilotReview',business:c.id,rev:c.rev,payload:{tasks:ids,fallback}})}))
+  assert.equal(res.status,400)
+ }
+ await refused([tasks[0],tasks[0],tasks[2],tasks[3]])
+ await change(c,'pilotReview',{tasks,fallback})
+ hub.close();hub.init(base)
+ assert.equal((await list())[0].studio.pilot.fallback,fallback)
+ assert.deepEqual(await hub.automaticQueue(),[])
+ const file=path.join(base,'pilot.fhsafe')
+ await hub.encryptedBackup(file,pass)
+ await change(c,'move',{id:tasks[1],status:'To do'})
+ await refused(tasks)
+ hub.close();hub.init(path.join(base,'pilot-recovery'))
+ const copy=await hub.openBackup(file,pass)
+ await copy.restore()
+ assert((await list()).every(x=>!x.studio.pilot))
+})
