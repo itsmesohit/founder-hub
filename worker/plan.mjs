@@ -65,6 +65,7 @@ export async function runPlan(job,policy,{verify,save,search,read=readApproved,a
     // Invalidate in the same durable checkpoint as the new evidence.
     v.draft='';delete v.draftSites
     row.method=value.engine
+    if(value.seo)row.seo=value.seo
     row.claim=redact(plain).slice(0,400)
     row.failure=''
    }

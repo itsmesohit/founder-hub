@@ -1,3 +1,7 @@
+# Checking a Windows delivery
+
+Use `node buildtools/receipt.mjs release MANIFEST_SHA256 CERTIFICATE_SHA256` on Windows. Obtain both lowercase hex pins independently from the release reviewer. Use the SHA-256 of the signer certificate DER bytes. This checks the pinned manifest, installer bytes, reports, Authenticode trust, timestamp presence and publisher before use. A development installer should fail. Do not install on failure. Revert to the last separately verified distribution. This does not perform upgrade or rollback tests.
+
 # Building the public development edition
 
 ## Recreate the toolchain
@@ -6,7 +10,7 @@ The build used x86-64 Linux with Node 24.24.0, Git, Python 3, 7-Zip, NSIS 3.11 U
 
 1. Install the pinned dependencies with the commands below. For the worker, keep the Windows x64 target even when building on Linux.
 2. Download Electron 45.8.3 for Windows x64 from the official release. Verify the zip against electron/SHASUMS256.txt before extraction to electron/win. Keep the original electron.exe. For the headless test only, place the matching Linux x64 distribution in electron/linux.
-3. Verify the official Node 24.24.0 win-x64/node.exe against node-checks and put it at package/bin/node.exe. Keep the supplied Node license. Install NSIS and put the Linux 7z plus 7z.so under deb/usr/lib/7zip for verify.py.
+3. Verify the official Node 26.15.1 Windows archive and win-x64/node.exe against node-windows-checks and put it at package/bin/node.exe. Use the LICENSE from that verified archive as Node-LICENSE.txt. Windows Node 24.24.0 lacks O_SYNC and cannot persist worker receipts. Keep Linux checks on 24.24.0. Install NSIS and put the Linux 7z plus 7z.so under deb/usr/lib/7zip for verify.py.
 4. Keep the vendor license files in place. Run the commands from this root. The headless test uses a disposable profile, simulated key storage where needed, a loopback model and a headless Linux test process. Its test-only flags must stay out of production.
 
 ~~~sh
@@ -23,3 +27,9 @@ Use the release instructions in README.md. Do not use development builds for liv
 ## Installer evidence
 
 Preserve earlier evidence under separate versioned archival folders. Stage the finished installer in a clean release directory. Run node buildtools/manifest.mjs then node buildtools/receipt.mjs release before packaging the delivery. A conflicting report stops generation. Run node --test tests/provenance.mjs for contradictory QA, mixed verification and changed payload. Publisher and pilot checks remain separate.
+
+For 7-Zip builds exposing Uninstall.exe, run makensis -V2 -DREFERENCE_BUILD setup.nsi first and extract only Uninstall.exe to release/reference from release/reference-setup.exe. Build the candidate separately with makensis -V2 setup.nsi. verify.py compares the two generated uninstallers as well as every other payload. Do not distribute the reference build.
+
+## Windows browser fixture suite
+
+Use FOUNDER_BROWSER_LAB=1 for the combined browser and offline suite. FH_CHROMIUM may point at the trusted system Edge executable for the optional screenshot comparison. Run node --test --test-concurrency=3 tests/*.mjs tests/local.cjs from a disposable workspace. Leave FH_BROWSER_LAB unset for combined runs. The older standalone browser switch remains recognized for compatibility. The worker redacts every FH_ value, including short strings in a developer environment. Use dedicated fixture processes without any live credentials.

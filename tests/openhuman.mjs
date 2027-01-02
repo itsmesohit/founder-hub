@@ -51,11 +51,18 @@ function fixtureProgram(){
 `.replace('DEFINITION',JSON.stringify(def))
 }
 function setup(t){
- const folderPath=folder(t),old=process.cwd(),command=join(folderPath,'openhuman-core')
- process.chdir(folderPath);t.after(()=>process.chdir(old))
+ const old=process.cwd();t.after(()=>process.chdir(old))
+ const folderPath=folder(t),command=join(folderPath,process.platform==='win32'?'openhuman-core.exe':'openhuman-core')
+ process.chdir(folderPath)
  const payload=fixtureProgram()
- writeFileSync(command,payload,{mode:0o700})
- return {...grant,openhuman:{...grant.openhuman,command,sha256:sha(payload)}}
+ if(process.platform==='win32'){
+  // Windows cannot launch the Unix shebang fixture. Package the identical
+  // script as a disposable Node single-executable application.
+  writeFileSync('fixture.cjs',payload.slice(payload.indexOf('\n')+1))
+  writeFileSync('fixture.json',JSON.stringify({main:'fixture.cjs',output:command}))
+  execFileSync(process.execPath,['--build-sea','fixture.json'],{stdio:'pipe',timeout:30000})
+ }else writeFileSync(command,payload,{mode:0o700})
+ return {...grant,openhuman:{...grant.openhuman,command,sha256:sha(readFileSync(command))}}
 }
 test('OpenHuman refuses cross-company, stale, automatic, wrong scope and unsupported work',async()=>{
  const invalid=[{...job(cat),business:'def'},{...job(cat),agent:'Reviewer'},{...job(cat),automatic:true},job({...cat,command:'other'}),job({...cat,confirmed:false}),job({...permit,specialist:'../bad'}),job({...permit,delegate:false}),job({...permit,prompt:'x'.repeat(4001)}),job({...cat,mode:'memory.learn'}),job({...search,region:'IN'},'code')]
@@ -108,7 +115,7 @@ test('No second dispatch after revocation, changed specialist, nested tools or w
  assert.deepEqual(attempts.at(-1),['agent.run_subagent',{agent_id:'advisor',prompt:'Summarize public fixture'}])
 })
 test('Every business, all starter profiles and added subagents have distinct scope and no implied permission',async t=>{
- const d=folder(t);hub.init(d);t.after(()=>hub.close())
+ t.after(()=>hub.close());const d=folder(t);hub.init(d)
  const all=(await(await hub.dispatch(new Request('fh://workspace/api/hub'))).json()).companies
  const ids=new Set()
  assert.equal(all.length,9)
@@ -148,7 +155,7 @@ test('Desktop permission flags allow exactly the reviewed executable and job sta
  }finally{scope.dispose();process.chdir(previous)}
 })
 test('Single grant, no private assignment context, quota accounting, review and no automatic delegates',async t=>{
- const d=folder(t);hub.init(d);t.after(()=>hub.close())
+ t.after(()=>hub.close());const d=folder(t);hub.init(d)
  const get=async()=>(await(await hub.dispatch(new Request('fh://workspace/api/hub'))).json()).companies[0]
  const post=async(op,payload,pass=true)=>{
   const c=await get()
@@ -198,7 +205,19 @@ test('Single grant, no private assignment context, quota accounting, review and 
  const q=await hub.automaticQueue()
  assert.equal(q.length,1);assert(!q[0].research)
 })
-test('WSL launcher rejects an unverified archive, unexpected trees, linked folders and invalid scopes',t=>{
+if(process.platform==='win32')test('Windows WSL launch descriptor fixes the interpreter, scope, distro and archive pin',async()=>{
+ const command=join(process.env.SystemRoot,'System32','wsl.exe')
+ const sha256='4788efd57d66ee43ae398c99875a2c84e006691e9fbefab60e5a22c0fb7fefce'
+ const run=options=>runtime(job(cat),{...grant,openhuman:{...grant.openhuman,command,sha256,distro:'Demo01',...options}})
+ const output=await run({})
+ assert.equal(output.command,command)
+ assert.deepEqual(output.args.slice(0,8),['--distribution','Demo01','--cd','/','--exec','/usr/bin/python3','-I','-c'])
+ assert.equal(output.args[8],readFileSync('worker/openhuman-wsl.py','utf8'))
+ assert.deepEqual(output.args.slice(9,11),['specialist',scopeId('abc','Engineer')])
+ assert.equal(output.env.PATH,undefined)
+ for(const invalid of [{command:'wsl.exe'},{sha256:'0'.repeat(64)},{distro:'-u root'}])await assert.rejects(run(invalid),/Re-register/)
+})
+else test('WSL launcher rejects an unverified archive, unexpected trees, linked folders and invalid scopes',t=>{
  const d=folder(t)
  const code=[
   "import runpy,io,sys,os",

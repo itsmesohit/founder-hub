@@ -56,7 +56,7 @@ function need(){return '<div class="panel"><h2>Check the business profiles</h2><
 function capacityPanel(){
  const x=data.capacity
  if(!x)return ''
- return '<div class="panel"><div class="line"><h2>Adaptive parallel workers</h2>'+label(x.running+' active','ok')+'</div><p class="help">'+x.cores+' CPU threads'+(x.load==null?'':' · '+x.load+'% busy')+' · '+x.free+' of '+x.ram+' GB RAM free · '+(x.disk??'Unknown')+' GB disk free</p><p>Available now · '+x.light+' drafts or '+x.browser+' searches or '+x.heavy+' heavy jobs</p><small>Estimates for a single workload type. The scheduler checks live headroom and shared resources before each launch. Manual operations wait for exclusive access.</small></div>'
+ return '<div class="panel"><div class="line"><h2>Adaptive parallel workers</h2>'+label(x.running+' active','ok')+'</div><p class="help">'+x.cores+' CPU threads'+(x.load==null?'':' · '+x.load+'% busy')+' · '+x.free+' of '+x.ram+' GB RAM free · '+(x.disk??'Unknown')+' GB disk free</p><p>Available now · '+x.light+' drafts or '+x.browser+' searches or '+x.heavy+' heavy jobs</p><p>Session peak · '+x.peaks.jobs+' jobs · CPU '+(x.peaks.cpu??'unknown')+' · Lowest free RAM '+(x.peaks.free?.toFixed(1)??'unknown')+' GB · Lowest free disk '+(x.peaks.disk?.toFixed(1)??'unknown')+' GB</p><small>Estimates for a single workload type. The scheduler checks live headroom and shared resources before each launch. Manual operations wait for exclusive access.</small></div>'
 }
 function workers(){
  const p=current()

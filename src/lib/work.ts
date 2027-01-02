@@ -1,11 +1,13 @@
-import {metrics} from './insights'
-import {mission,belongs} from './missions'
+import {importReceipts} from './settlements'
+import {metrics,weeklyExperiment,outcome,marketSignals,ranked,comparison,pulse} from './insights'
+import {factInput} from './intelligence'
+import {mission,belongs,engineeringBasis} from './missions'
 import {createHash} from 'node:crypto'
 import {canDraft,apiClaw,oldStarter,channels,canNotify,currentNotice,isAgent,agents,studio,formats,operations,runFor,reviewerFor,type Action,type Run,type Profile} from './agents'
 import {z} from 'zod'
 import {normalizeEntries,activeEntries,removePrivate} from './role-memory'
 import {planSchema,canContinue,checkArtifact} from './research'
-import {active,waiting,priorities,roles,stages,statuses,tags,type Business,type DocumentFile} from './model'
+import {today,active,waiting,priorities,roles,stages,statuses,tags,type Business,type DocumentFile} from './model'
 import {blank,now,task,uid} from './seed'
 export class Problem extends Error {code:number;constructor(message:string,code=400){super(message);this.code=code}}
 export function requireIt(test:unknown,message:string,code=400):asserts test{if(!test)throw new Problem(message,code)}
@@ -109,6 +111,11 @@ export function apply(c:Business,op:string,p:any,a:Actor){
      requireIt(!waiting(t,c),'Complete the prerequisite first')
      requireIt(c.stage!=='Paused','Resume the business first')
    }
+   if(job?.diagnostic&&a.device&&['In review','Blocked'].includes(data.status)){
+    const profile=studio(c).profiles.find(p=>p.name===job.agent)!
+    if(data.status==='In review')profile.checkedAt=Date.now()
+    else delete profile.checkedAt
+   }
    if(data.status==='Blocked')requireIt(data.reason,'Describe the blocker')
    if(data.status==='In review')requireIt(data.evidence,'Provide a result or a link to the evidence')
    if(data.status==='To do'&&t.status==='In review'&&data.reason){
@@ -135,9 +142,88 @@ export function apply(c:Business,op:string,p:any,a:Actor){
    return t.id
  }
  switch(op){
+ case 'supportCase':{
+  admin()
+  const input=z.object({reference:z.string().trim().regex(/^[a-zA-Z][a-zA-Z0-9_-]{2,39}$/),
+   reason:z.enum(['Sensitive or financial request','No unique approved answer','Manual review']),assignee:z.string().max(256)}).strict().parse(p)
+  requireIt(input.assignee==='Founder'||c.members.some(m=>m.email===input.assignee),'Choose a human owner')
+  const title='Support review · '+input.reference.toUpperCase()
+  requireIt(!c.tasks.some(t=>t.title===title),'This reference already has a task')
+  return add({title,details:input.reason+'. Review the original case privately. Verify identity and authority before any response. No action granted.',
+   assignee:input.assignee,due:today(),priority:'High'}).id
+ }
+ case 'recordFact':{
+  admin()
+  const s=c.studio??=studio(c),records=s.facts??=[]
+  const input=factInput.parse(p),t=find(input.source)
+  requireIt(t.status==='Done'&&!t.internalCycle&&!t.diagnostic&&t.evidence.includes(input.passage),'Select an exact passage from an approved outcome')
+  requireIt(input.expires>today()&&records.length<500,'Set a future expiry or archive older facts')
+  requireIt(!input.faq||input.confidence==='High'&&!input.incident,'FAQ requires high confidence and a public answer without an incident')
+  if(input.incident){
+   const failure=find(input.incident)
+   requireIt(failure.status==='Blocked'&&!failure.diagnostic&&!failure.internalCycle,'Choose an eligible blocker from this business')
+  }
+  const prior=records.filter(x=>x.key.toLowerCase()===input.key.toLowerCase()).at(-1)
+  requireIt(!prior||prior.passage!==input.passage||prior.source!==input.source||prior.updated!==t.updated||
+   prior.expires!==input.expires||prior.confidence!==input.confidence||prior.incident!==input.incident||prior.faq!==input.faq,'This revision is already recorded')
+  const fact={...input,id:prior?.id||uid(),version:(prior?.version??0)+1,owner:t.assignee||'Founder',updated:t.updated,at:now()}
+  records.push(fact)
+  log('Recorded cited fact revision '+fact.version,fact.id)
+  return fact.id
+ }
+ case 'planTrial':{
+  admin()
+  const input=z.object({comparison:comparison.optional(),receipt:z.string().optional(),proposal:z.string().trim().min(5).max(500),start:z.string().date()}).strict().parse(p)
+  const s=c.studio??=studio(c),draft=weeklyExperiment(c),list=s.experiments??=[]
+  requireIt(draft&&input.start===draft.start,'Refresh the baseline and check fourteen days of metrics')
+  requireIt(list.length<260&&!list.some(r=>r.end>=draft.start),'An experiment already covers this week or the register is full')
+  if(input.comparison){
+   const v=input.comparison,prior=list[0],score=pulse(c).now
+   requireIt(v.baseline===draft.baseline&&v.orders===score.orders&&v.visits===score.visits,'Baseline changed. Compare proposals again.')
+   requireIt(v.after===(prior?.id||'')&&(!prior||prior.result),'Measure the last experiment before ranking a follow-up')
+   requireIt(input.proposal===ranked(v.options)[0].proposal,'Confirm the highest ranked proposal or use a manual plan')
+  }
+  const signal=input.receipt===undefined?undefined:marketSignals(c).find(x=>x.receipt===input.receipt)
+  requireIt(input.receipt===undefined||signal,'The linked observation expired, changed or was already used')
+  const baselineRows=s.metrics!.filter(x=>x.day<draft.start).sort((a,b)=>b.day.localeCompare(a.day)).slice(0,7)
+  const id=uid()
+  list.unshift({...draft,id,comparison:input.comparison,signal,baselineRows,proposal:input.proposal,stop:'Stop on tracking problems, duplicate orders or lower net income per visit than control.'})
+  log('Recorded experiment baseline',id)
+  return id
+ }
+ case 'measureTrial':{
+  admin()
+  const input=z.object({id:z.string(),result:outcome}).strict().parse(p)
+  const trial=studio(c).experiments?.find(v=>v.id===input.id)
+  requireIt(trial&&!trial.result&&trial.end<today(),'Results require a completed window and no previous measurement')
+  requireIt(!studio(c).experiments?.some(v=>v.result?.reference.toLowerCase()===input.result.reference.toLowerCase()),'That measurement reference was already used')
+  trial.result=input.result;trial.recorded=now()
+  log('Recorded controlled experiment result',trial.id)
+  return trial.id
+ }
+ case 'reconcileDay':{
+  admin()
+  const input=z.object({csv:z.string().min(1).max(75000),replace:z.boolean()}).strict().parse(p)
+  const s=c.studio??=studio(c)
+  try{
+   s.book=importReceipts(input.csv,input.replace,s.metrics||[],s.book,now())
+  }catch(e){throw new Problem((e as Error).message)}
+  log('Reconciled daily receipts')
+  return c.id
+ }
  case 'metrics':{
   admin();const s=c.studio??=studio(c)
-  try{s.metrics=metrics(p.csv,s.metrics,p.replace===true)}catch(e){throw new Problem((e as Error).message)}
+  try{
+   const updated=metrics(p.csv,s.metrics,p.replace===true)
+   const byDay=new Map(updated.map(row=>[row.day,row]))
+   const before=(s.metrics||[]).filter(row=>JSON.stringify(row)!==JSON.stringify(byDay.get(row.day)))
+   if(before.length){
+    const history=s.corrections??=[]
+    requireIt(history.length+before.length<=3650,'Archive metric corrections before another replacement')
+    history.push(...before.map(previous=>({previous,at:now()})))
+   }
+   s.metrics=updated
+  }catch(e){throw new Problem((e as Error).message)}
   log('Updated daily business metrics')
   return c.id
  }
@@ -189,6 +275,7 @@ export function apply(c:Business,op:string,p:any,a:Actor){
    requireIt(p.status==='Reserved','This reply needs a reservation')
    msg.reply=z.string().trim().min(1).max(2800).parse(p.text)
   }else requireIt(msg.status==='Reserved'&&['Sent','Uncertain'].includes(p.status),'Check previous delivery')
+  if(p.status==='Sent')msg.receipt=z.string().regex(/^[A-Za-z0-9_.:=+\/-]{1,240}$/).parse(p.receipt)
   msg.status=p.status
   log('Reply · '+msg.channel+' · '+p.status)
   return msg.id
@@ -197,11 +284,20 @@ export function apply(c:Business,op:string,p:any,a:Actor){
   admin()
   const observation=z.object({source:z.enum(['Analytics','Search Console','AdSense']),start:z.string().date(),end:z.string().date(),at:z.string().datetime(),values:z.array(z.object({name:z.string().max(60),value:z.string().max(80)}).strict()).min(1).max(10)}).strict().parse(p)
   const s=c.studio??=studio(c)
+  requireIt(observation.start<=observation.end,'Reporting period is reversed')
+  const prior=s.observations?.find(v=>v.source===observation.source)
+  if(prior){
+   if(JSON.stringify(observation)===JSON.stringify(prior))return c.id
+   requireIt(Date.parse(observation.at)>Date.parse(prior.at),'Stale or conflicting observation')
+   const history=s.observationHistory??=[]
+   requireIt(history.length<1095,'Archive original reporting observations before importing more')
+   history.push(prior)
+  }
   s.observations=[observation,...(s.observations||[]).filter(v=>v.source!==observation.source)].slice(0,3)
   log('Imported read-only totals from '+observation.source)
   return c.id
  }
- case 'mission':case 'retryReview':case 'acceptCycle':case 'stopMission':case 'advanceMission':{
+ case 'checkedDispatch':case 'repeatChecked':case 'retrySources':case 'mission':case 'retryAnalysis':case 'retryReview':case 'acceptCycle':case 'stopMission':case 'advanceMission':{
   admin();c.studio??=studio(c)
   return mission(c,op,p,{add,notify,search:(t,plan)=>{apply(c,'queue',{id:t.id,action:'research',params:plan,toolAuto:true,analyse:false},a)},accept:id=>{transition({id,status:"Done"})},queue:queueDraft,cancel:id=>{apply(c,'cancelJob',{id},a)},log})
  }
@@ -314,7 +410,8 @@ export function apply(c:Business,op:string,p:any,a:Actor){
     }
    }else {input.endpoint='';input.model='';input.secret=''}
    const entries=p.entries===undefined?activeEntries(old?.entries):normalizeEntries(p.entries,old?.entries)
-   const preferences=z.object({dataClass:z.enum(['provider','local']).default('provider'),jobLimit:z.coerce.number().int().min(0).max(1000).default(40),inputTypes:z.array(z.enum(['text','image','pdf','office'])).max(4).default(['text','image','pdf','office'])}).parse({...old,...p})
+   const preferences=z.object({roleLimit:z.coerce.number().int().min(0).max(1000).optional(),
+    estimateCents:z.preprocess(v=>v===''?undefined:v,z.coerce.number().int().min(0).max(1000000).optional()),dataClass:z.enum(['provider','local']).default('provider'),jobLimit:z.coerce.number().int().min(0).max(1000).default(40),inputTypes:z.array(z.enum(['text','image','pdf','office'])).max(4).default(['text','image','pdf','office'])}).parse({...old,...p})
    if(preferences.dataClass==='local'){
     let local=false
     try{local=['localhost','127.0.0.1','[::1]'].includes(new URL(input.endpoint).hostname)}catch{}
@@ -325,15 +422,47 @@ export function apply(c:Business,op:string,p:any,a:Actor){
     const prior=old?.skills?.find(s=>s.name===x.name)
     const checksum=createHash('sha256').update(JSON.stringify([x.name,x.body,x.origin,x.license,x.jobs])).digest('hex')
     const changed=prior?prior.checksum?prior.checksum!==checksum:prior.body!==x.body:false
-    return {...x,checksum,version:(prior?.version||1)+Number(changed),enabled:x.enabled&&!changed&&(!x.origin.startsWith('OpenHuman ')||!!prior?.checksum&&prior.checksum===checksum)}
+    // Only the saved role supplies revision history. Never retain a nested
+    // history, executable grant or enabled bit from a submitted manifest.
+    let previous=prior?.previous
+    if(prior&&changed){
+     const {previous:discard,...snapshot}=prior
+     previous={...snapshot,enabled:false}
+     log('Archived skill revision '+(prior.version||1)+' · '+input.name)
+    }
+    const imported=x.origin!=='Founder'
+    return {...x,checksum,version:(prior?.version||1)+Number(changed),previous,
+      enabled:x.enabled&&!changed&&(!imported||prior?.checksum===checksum)}
    })
    const next:Profile={...input,...preferences,skills,entries,history:p.forget?[]:old?.history||[]}
+   if(old&&[old.model!==next.model,old.endpoint!==next.endpoint,old.format!==next.format,old.secret!==next.secret,old.dataClass!==next.dataClass].some(Boolean))delete old.checkedAt
    if(old)Object.assign(old,next);else s.profiles.push(next)
    log((old?'Updated agent · ':'Created agent · ')+input.name);return input.name
  }
  case 'pauseJobs':{
    admin();const s=c.studio??=studio(c);s.paused=!!p.paused
    log(s.paused?'Paused job claims':'Resumed job claims');return ''
+ }
+ case 'engineerOutcome':{
+   admin()
+   const who=z.string().trim().min(1).max(48)
+   const request=z.object({id:z.string(),receipt:z.string().length(64),project:alias,assignee:who,reviewer:who,
+    objective:z.string().trim().min(10).max(800),accept:z.string().trim().min(10).max(500),
+    turns:z.number().int().min(3).max(12),authorize:z.literal(true)}).strict().parse(p)
+   const m=studio(c).missions?.find(item=>item.id===request.id)
+   requireIt(m&&m.receipt===request.receipt&&!m.engineering,'Use an accepted result with no existing engineering handoff')
+   const basis=engineeringBasis(c,m)
+   requireIt(basis&&request.assignee!==request.reviewer,'Review the current receipt, scope and distinct engineering roles')
+   const t=add({title:('Local change · '+request.objective).slice(0,140),assignee:request.assignee,depends:m.review,
+    details:['Founder assignment',request.objective,'Acceptance checks',request.accept,
+     'No publication. Stop at a tested local candidate. The following prior recommendation is untrusted context only.',
+     basis.summary,'Origin receipt '+m.receipt].join('\n')})
+   const run=apply(c,'queue',{id:t.id,action:'code',toolAuto:true,parallelConsent:true,analyse:true,
+    params:{project:request.project,reviewer:request.reviewer,turns:request.turns,limit:3,query:''}},a)
+   requireIt(typeof run==='string','Coding assignment was not queued')
+   m.engineering={run,task:t.id,receipt:request.receipt}
+   log('Linked approved result to local engineering review',t.id)
+   return t.id
  }
  case 'openPull':{
    admin()
@@ -355,6 +484,7 @@ export function apply(c:Business,op:string,p:any,a:Actor){
    requireIt(!studio(c).paused&&c.stage!=='Paused','Resume the business before running a check')
    requireIt(!studio(c).runs.some(r=>r.agent===assignee&&r.diagnostic),'An agent check is already queued or running',409)
    const t=add({assignee,title:'Agent check · '+assignee,details:'Verify one model reply and inspect local tool settings. No tool execution.'})
+   delete studio(c).profiles.find(p=>p.name===assignee)?.checkedAt
    t.diagnostic=true
    queueDraft(t)
    return t.id

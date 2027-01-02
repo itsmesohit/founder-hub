@@ -4,7 +4,16 @@ import {create,enough} from '../app/continuity.cjs'
 import {lab} from '../app/model-lab.cjs'
 import {mkdtempSync,rmSync,writeFileSync,mkdirSync,readdirSync} from 'node:fs'
 import {tmpdir} from 'node:os'
-import {join} from 'node:path'
+import path,{join} from 'node:path'
+function configureFixture(t,s,target){
+ const configure=()=>s.configure(target,'synthetic passphrase')
+ if(process.platform!=='win32')return configure()
+ assert.throws(configure,/separate drive/)
+ // Simulate the volume identity only. The target and all file operations are real.
+ const parse=path.parse
+ const mock=t.mock.method(path,'parse',p=>p===target?{...parse(p),root:'fixture-volume'}:parse(p))
+ try{configure()}finally{mock.mock.restore()}
+}
 import {build} from '../src/node_modules/esbuild/lib/main.js'
 function root(t){
  const folder=mkdtempSync(join(tmpdir(),'fh-schedule-'))
@@ -18,7 +27,7 @@ test('Simulated week coalesces missed backups, survives restart, keeps monthly d
  const vault={isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v),decryptString:v=>v.toString()}
  const start=()=>create({folder,hub,vault,clock:()=>time,atomic:writeFileSync})
  let tasks=start()
- tasks.configure(target,'synthetic passphrase')
+ configureFixture(t,tasks,target)
  for(let day=0;day<7;day++){
   if(day===1||day===2)continue
   if(day===3)tasks=start()
@@ -84,7 +93,7 @@ test('An active job defers backup without being counted as downtime',async t=>{
  let now=Date.parse('2027-01-01T03:00:00Z'),writes=0
  const s=create({folder,hub:{encryptedBackup:async()=>{writes++},restoreDrill:async()=>{}},
   vault:{isEncryptionAvailable:()=>true,encryptString:v=>Buffer.from(v),decryptString:v=>v.toString()},atomic:writeFileSync,clock:()=>now})
- s.configure(target,'synthetic passphrase')
+ configureFixture(t,s,target)
  for(let i=0;i<18;i++){await s.run(false);now+=60000}
  assert.equal(s.status().lost,0);assert.equal(writes,0)
  await s.run(true);await s.run(true)

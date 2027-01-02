@@ -1,7 +1,7 @@
 import {ask,perform} from '../worker/worker.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {mkdtemp,writeFile,symlink,rm} from 'node:fs/promises'
+import {mkdtemp,writeFile,symlink,link,rm} from 'node:fs/promises'
 import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 const r={name:'Reporter',format:'Chat Completions',endpoint:'https://example.test/model',model:'test',secret:'FH_KEY_TEST',tools:['app','browse','github','aws','draft','send','read','write','inbox']}
@@ -77,7 +77,7 @@ test('Dedicated laptop folder forbids path escape, links and overwriting. Custom
   assert.equal(await act('read',{file:'test.txt'},workspace),'ok')
   await assert.rejects(act('write',{file:'test.txt',text:'no'},workspace))
   await assert.rejects(act('read',{file:'../no.txt'},workspace))
-  await symlink(join(dir,'test.txt'),join(dir,'link.txt'))
+  await (process.platform==='win32'?link:symlink)(join(dir,'test.txt'),join(dir,'link.txt'))
   await assert.rejects(act('read',{file:'link.txt'},workspace))
   const item={...r,endpoint:'module',format:'Custom adapter'}
   const path=join(dir,'adapter.mjs')
@@ -117,10 +117,13 @@ const fakeEngine=(calls,engine='rootless')=>async(bin,args,opts={})=>{
  const result=Buffer.from(args[0]==='info'?engine:args.includes('timeout')?'42':'')
  return {code:0,stderr:'',bytes:args.some(x=>x.includes('scrot '))?Buffer.concat([Buffer.from('89504e470d0a1a0a','hex'),Buffer.alloc(48)]):result}
 }
-test('Real fixed local action runs with no extra inputs. Unapproved program, role or folder changes never execute.',async()=>{
+test('Fixed action enforces platform policy and rejects program, role or folder changes.',async()=>{
  const policy={...sandboxPolicy,routines:{version:{program:process.execPath,args:['--version'],cwd:process.cwd(),agents:['Reporter']}}}
  const j={...base,action:'routine',params:{name:'version'}}
- assert.ok((await perform(j,policy,verify)).includes(process.version))
+ if(process.platform==='win32'){
+  // Windows accepts only the operator-reviewed native helper. Node is not that helper.
+  await assert.rejects(perform(j,policy,verify),/signed native action/)
+ }else assert.ok((await perform(j,policy,verify)).includes(process.version))
  for(const params of [{name:'other'},{name:'version',args:['other']},{name:'version',program:'b'},{name:'version',cwd:'/'},{name:'../other'}]){
   await assert.rejects(routine({...j,params},policy,verify))
  }

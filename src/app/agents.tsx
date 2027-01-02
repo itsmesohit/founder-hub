@@ -69,6 +69,9 @@ export function AgentEditor({c,id,open,busy}:{c:Business,id?:string,open:Open,bu
  <label>Data destination<select name="dataClass" defaultValue={a.dataClass||'provider'}><option value="provider">Selected provider</option><option value="local">Local Ollama only</option></select></label>
  <small>Allowed attachment types. The selected protocol must support them too.</small>
  {['text','image','pdf','office'].map(x=><label key={x} className="tick"><input type="checkbox" name="inputTypes" value={x} defaultChecked={!a.inputTypes||a.inputTypes.includes(x)}/>{x.toUpperCase()}</label>)}
+ <label>Daily requests across this agent’s assignments<input name="roleLimit" min={0} max={1000} type="number" required defaultValue={a.roleLimit??1000}/></label>
+ <label>Estimated cost per analysis in US cents · optional<input name="estimateCents" min={0} max={1000000} type="number" defaultValue={a.estimateCents??''}/></label>
+ <small>{a.checkedAt?'Last model response check · '+new Date(a.checkedAt).toLocaleString():'No current model response check'} · Run Test agent to refresh. This does not verify research access or prices.</small>
  <label>Daily requests for each task<input name="jobLimit" min={0} max={1000} type="number" required defaultValue={a.jobLimit??40}/></label>
  <label>Daily requests across this company<input name="dailyLimit" min={0} max={1000} type="number" required defaultValue={studio(c).dailyLimit??250}/></label>
  <small>Resets daily at 00:00 UTC. Device task ceiling 1,000. Provider limits also apply. No automatic provider switching.</small></details>
@@ -219,6 +222,11 @@ function SkillEditor({initial,company,role}:{initial:import('@/lib/agents').Skil
  {entries.map((a,i)=><div className="plan" key={i}>
  <div className="line"><label className="tick"><input type="checkbox" checked={a.enabled} onChange={e=>patch(i,{enabled:e.target.checked})}/>Enabled</label><button type="button" className="text" onClick={()=>set(entries.filter((_,n)=>n!==i))}>Remove</button></div>
  <small>Version {a.version||1} · {a.origin||'Founder'} · {a.license||'Private'} · {a.checksum?.slice(0,12)||'Save to fingerprint'}</small>
+ {a.previous&&<details><summary>Previous version {a.previous.version||1} · {a.previous.origin||'Founder'}</summary>
+  <pre className="pre">{a.previous.body}</pre>
+  <button type="button" className="secondary" onClick={()=>patch(i,{...a.previous,enabled:false})}>Restore as disabled draft</button>
+  <small>Save, review the restored instructions, then enable separately.</small>
+ </details>}
  <small>Changes disable this skill until reviewed after saving. Allowed work</small>
  <div className="line">{['model','research','code','review','computer'].map(x=><label key={x} className="tick"><input type="checkbox" checked={!a.jobs||a.jobs.includes(x)} onChange={e=>patch(i,{jobs:e.target.checked?[...(a.jobs||[]),x]:(a.jobs||['model','research','code','review','computer']).filter(k=>k!==x)})}/>{x}</label>)}</div>
  <input aria-label="Skill name"  placeholder="Skill name, e.g. release checklist" value={a.name} required maxLength={70} onChange={e=>patch(i,{name:e.target.value})}/>

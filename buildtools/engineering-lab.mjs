@@ -1,6 +1,6 @@
 // Local operator tools. No shell interpolation, push, deployment, network installation or auto-merge.
 import {execFileSync} from 'node:child_process'
-import {mkdtempSync,writeFileSync,readFileSync,existsSync} from 'node:fs'
+import {lstatSync,mkdtempSync,writeFileSync,readFileSync,existsSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import {resolve,join} from 'node:path'
 import {pathToFileURL} from 'node:url'
@@ -36,6 +36,74 @@ export function update(root){
  execFileSync(process.execPath,[npm,'update','--package-lock-only','--offline','--ignore-scripts','--no-fund','--no-audit'],{cwd:result.path,timeout:60000,stdio:'pipe'})
  return result
 }
+// A single direct registry leaf from an independently reviewed local npm v3 lock.
+// Only lock metadata is examined. No package code is installed or executed.
+function lockInput(root){
+ const file=join(root,'package-lock.json'),manifest=join(root,'package.json')
+ assert(lstatSync(file).isFile()&&lstatSync(manifest).isFile(),'Regular project files required')
+ const bytes=readFileSync(file)
+ return {bytes,file,spec:JSON.parse(readFileSync(manifest,'utf8')),lock:JSON.parse(bytes)}
+}
+export function patchLeaf(root,approved){
+ const current=lockInput(root)
+ const {lock,spec}=current
+ assert(!spec.workspaces&&lock.lockfileVersion===3&&lock.packages?.[''],'Use a standalone v3 lockfile')
+ const different=[]
+ for(const [key,entry] of Object.entries(lock.packages)){
+  if(!key||!approved.packages?.[key])continue
+  if(entry.version!==approved.packages[key].version)different.push(key)
+ }
+ assert.equal(different.length,1,'Require a single direct version change')
+ const key=different[0],name=key.slice('node_modules/'.length)
+ assert(/^node_modules\/[a-z0-9][a-z0-9._-]{0,180}$/.test(key),'Use an unscoped direct dependency')
+ const old=lock.packages[key],next=approved.packages[key]
+ const section=Object.hasOwn(spec.dependencies||{},name)?'dependencies':'devDependencies'
+ const range=spec[section]?.[name]
+ assert(typeof range==='string'&&range===lock.packages[''][section]?.[name]&&/^[~^]\d+\.\d+\.\d+$/.test(range),'Expected a direct caret or tilde dependency')
+ assert(['MIT','ISC','BSD-2-Clause','BSD-3-Clause','Apache-2.0'].includes(old.license)&&next.license===old.license,'Unreviewed license or license change')
+ const parse=v=>{
+  assert(typeof v==='string'&&/^(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})\.(0|[1-9]\d{0,6})$/.test(v),'Use stable release numbers')
+  return v.split('.').map(Number)
+ }
+ const [major,minor,patch]=parse(old.version),[a,b,p]=parse(next.version),[x,y,z]=parse(range.slice(1))
+ assert(a===major&&b===minor&&p>patch&&a===x&&b===y&&patch>=z&&!(range[0]==='^'&&!x&&!y),'Only compatible newer patches are supported')
+ for(const entry of [old,next]){
+  assert(!entry.hasInstallScript&&!entry.link&&!entry.inBundle&&!entry.dependencies&&!entry.peerDependencies&&!entry.optionalDependencies&&!entry.bin,'Only plain leaf packages qualify')
+  assert(entry.resolved==='https://registry.npmjs.org/'+name+'/-/'+name+'-'+entry.version+'.tgz'&&/^sha512-[a-zA-Z0-9+/]{86}==$/.test(entry.integrity),'Expected a pinned registry tarball and digest')
+ }
+ assert.notEqual(old.integrity,next.integrity,'Unchanged content digest')
+ for(const [path,entry] of Object.entries(lock.packages))if(path){
+  assert(![entry.dependencies,entry.optionalDependencies,entry.peerDependencies].some(x=>Object.hasOwn(x||{},name)),'Another package depends on this leaf')
+ }
+ const target=structuredClone(lock)
+ Object.assign(target.packages[key],{version:next.version,integrity:next.integrity,resolved:next.resolved})
+ assert.deepEqual(target,approved,'Only version, location and integrity can change')
+ const original=current.bytes.toString('utf8')
+ const indent=original.match(/\n([ \t]+)"/)?.[1]
+ assert(indent&&JSON.stringify(lock,null,indent)===original.trimEnd().replaceAll('\r\n','\n'),'Use a consistently formatted lockfile')
+ const newline=original.includes('\r\n')?'\r\n':'\n'
+ const text=JSON.stringify(target,null,indent).replaceAll('\n',newline)+original.slice(original.trimEnd().length)
+ const result=worktree(root),checkout=lockInput(result.path)
+ assert.equal(digest(checkout.bytes),digest(current.bytes),'Uncommitted lockfile changes')
+ assert.deepEqual(checkout.spec,spec,'Uncommitted package changes')
+ writeFileSync(checkout.file,text)
+ assert.deepEqual(lockInput(result.path).lock,target)
+ return {...result,name,before:old.version,after:next.version,license:next.license,original:digest(current.bytes),candidate:digest(text),
+  remaining:['Verify package bytes and license with the publisher','Run the repository compatibility and regression checks','Independent review before merge']}
+}
+export function undoLeaf(root,receipt){
+ const run=args=>execFileSync('git',['-c','core.hooksPath=/dev/null','-c','core.fsmonitor=false',...args],{cwd:root,timeout:20000,encoding:'utf8'}).trim()
+ assert(typeof receipt.path==='string'&&resolve(receipt.path)===resolve(root),'Wrong review branch path')
+ assert(/^fh\/lab-[a-f0-9-]{36}$/.test(receipt.branch)&&run(['branch','--show-current'])===receipt.branch&&run(['rev-parse','HEAD'])===receipt.head,'Wrong or changed review branch')
+ const current=lockInput(root)
+ assert.equal(digest(current.bytes),receipt.candidate,'Review changed since preparation')
+ assert.equal(run(['diff','--cached','--name-only']),'','Staged changes in review')
+ // Restore only the exact unstaged candidate in the disposable branch.
+ run(['restore','--worktree','--','package-lock.json'])
+ const restored=digest(readFileSync(current.file))
+ assert.equal(restored,receipt.original)
+ return {restored}
+}
 export async function reproduce(plan,baseline,record=false){
  const {chromium}=await import('../worker/node_modules/playwright/index.mjs')
  const u=new URL(plan.url)
@@ -70,8 +138,8 @@ export async function reproduce(plan,baseline,record=false){
 if(process.argv[1]&&import.meta.url===pathToFileURL(process.argv[1]).href){
  const [, ,action,input,base]=process.argv
  const local=()=>readFileSync(input,'utf8')
- const result=action==='worktree'?worktree(input):action==='dependencies'?update(input):action==='diagnose'?investigate(local()):['record','replay'].includes(action)?await reproduce(JSON.parse(local()),base,action==='record'):null
- assert(result,'Choose worktree, dependencies, diagnose, record or replay')
+ const result=action==='patch'?patchLeaf(input,JSON.parse(readFileSync(base,'utf8'))):action==='undo-patch'?undoLeaf(input,JSON.parse(readFileSync(base,'utf8'))):action==='worktree'?worktree(input):action==='dependencies'?update(input):action==='diagnose'?investigate(local()):['record','replay'].includes(action)?await reproduce(JSON.parse(local()),base,action==='record'):null
+ assert(result,'Choose worktree, dependencies, patch, undo-patch, diagnose, record or replay')
  console.log(JSON.stringify(result,null,2))
  if(result.match===false)process.exitCode=1
 }

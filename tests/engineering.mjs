@@ -77,8 +77,14 @@ test('Coding rejects arbitrary commands, unsafe paths, symlinks and role changes
  }
  await assert.rejects(codeJob({...job,id:randomUUID()},c,{verify,ask:turns({op:'shell',text:'exit 1'})}),/supported/)
  await assert.rejects(codeJob({...job,agent:'other'},c,{verify}),/Enable this role/)
- await symlink('../worker.json',join(repo.path,'src','pointer'))
- await git(repo.path,['add','.'])
+ if(process.platform==='win32'){
+  // A tracked symlink has mode 120000 even on Windows checkouts without link privileges.
+  const object=await git(repo.path,['hash-object','-w','--stdin'],{input:'../worker.json'})
+  await git(repo.path,['update-index','--add','--cacheinfo','120000,'+object+',src/pointer'])
+ }else{
+  await symlink('../worker.json',join(repo.path,'src','pointer'))
+  await git(repo.path,['add','.'])
+ }
  await git(repo.path,['-c','user.name=QA','-c','user.email=test@example.test','commit','-m','link'])
  await assert.rejects(codeJob(job,c,{verify}),/symlinks/)
 })
@@ -266,6 +272,12 @@ test('Sample Studio offline round regression fails first, retry and conflict pas
  const review=JSON.parse(await readFile(join(dir,'review.json')))
  assert.equal(review.tree,tree)
  assert.equal(review.checks.length,4)
+ if(process.env.FOUNDER_BROWSER_LAB==='1'||process.env.FH_BROWSER_LAB==='1'){
+  const {roundTrip}=await import('../buildtools/round-trip.mjs')
+  // This lab compiles and runs only the fixed sample generated in this test.
+  await roundTrip(join(root,'dist/save.mjs'))
+  assert.equal((await checkCandidate(c,job.candidate)).tree,tree)
+ }
  await writeFile(join(cwd,patch.path),'// edited')
  await assert.rejects(checkCandidate(c,job.candidate),/Local changes/)
  project.baseSha='2'.repeat(40)
@@ -292,4 +304,49 @@ test('Dropped push or PR response reconciles by exact branch, SHA and GitHub lin
  assert.match(await run(),/Existing draft verified/)
  assert.equal(pushes,1)
  assert.equal(gets,3)
+})
+
+test('A candidate pins the exact review evidence and rejects edited check results before a draft',async t=>{
+ const {c,v,pull}=await candidateJob(t)
+ const {dir,cwd}=await checkCandidate(c,v)
+ const file=join(dir,'review.json'),original=await readFile(file,'utf8'),entry=JSON.parse(original)
+ assert.match(entry.receipt,/^[a-f0-9]{64}$/)
+ assert.ok((await git(cwd,['show','-s','--format=%B',v.sha])).endsWith(entry.receipt))
+ for(const change of [r=>{r.checks[0].digest='another'},r=>{r.affected=['unrelated']},r=>{delete r.receipt}]){
+  const revised=structuredClone(entry)
+  change(revised)
+  await writeFile(file,JSON.stringify(revised))
+  let writes=0
+  await assert.rejects(pullJob(pull,c,{verify,checks:ok,remote:async()=>{writes++},request:async()=>{writes++}}),/Review evidence changed/)
+  assert.equal(writes,0)
+ }
+ await writeFile(file,original)
+ assert.equal((await checkCandidate(c,v)).cwd,cwd)
+})
+
+test('Reciprocal frontend and API policies pin the shared contract and hold both reviews after drift',async t=>{
+ const {c,repo,job,root}=await setup(t)
+ const api=join(root,'api')
+ await git(root,['clone','--no-local',repo.path,api])
+ const commit=async(path,version)=>{
+  await writeFile(join(path,'src/contract.json'),JSON.stringify({version}))
+  await git(path,['add','src/contract.json'])
+  await git(path,['-c','user.email=local@example.invalid','-c','user.name=Local','commit','-m','contract '+version])
+  return git(path,['rev-parse','HEAD'])
+ }
+ const file='src/contract.json'
+ repo.baseSha=await commit(repo.path,1)
+ const peer=c.repositories.api={...repo,repo:'example/api',path:api,baseSha:await commit(api,1)}
+ repo.contract={project:'api',file,peerSha:peer.baseSha}
+ peer.contract={project:'web',file,peerSha:repo.baseSha}
+ const build=async(project,steps=change)=>{
+  const next={...job,id:randomUUID(),params:{...job.params,project}}
+  await codeJob(next,c,{verify,ask:turns(...steps),checks:ok})
+  return next.candidate
+ }
+ const web=await build('web'),service=await build('api')
+ for(const v of [web,service])assert.ok((await checkCandidate(c,v)).tree)
+ await assert.rejects(build('api',[{op:'read',path:file},{op:'replace',path:file,before:'1',after:'2'},{op:'finish'}]),/contract differs/)
+ await commit(api,2)
+ for(const v of [web,service])await assert.rejects(checkCandidate(c,v),/contract base has moved/)
 })

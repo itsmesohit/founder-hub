@@ -12,7 +12,7 @@ import * as attachment from './app/api/attachment/route'
 import {device} from './app/api/worker/route'
 import {prepareCopy} from './transfer'
 import {modelSupportsFiles} from './lib/attachments'
-import {grantInit,pendingHold} from './lib/grants'
+import {grantInit,pendingHold,schemaGrants} from './lib/grants'
 export {usePolicyVersion} from './lib/grants'
 let sqlite:DatabaseSync | undefined
 let generation=0
@@ -33,6 +33,7 @@ export function init(folder:string){
   for(const c of seed())add.run(c.id,JSON.stringify(c))
  }
  d.exec(schema)
+ d.exec('CREATE TABLE IF NOT EXISTS founder_days(day TEXT PRIMARY KEY, at TEXT NOT NULL, summary TEXT NOT NULL)')
  grantInit(d)
  d.exec('COMMIT')
  } catch(e){close();throw e}
@@ -56,6 +57,11 @@ export function dispatch(req:Request){
   try{
    const u=new URL(req.url)
    if(u.protocol!=='fh:'||u.host!=='workspace'||u.username||u.password) return new Response(null,{status:403})
+   if(u.pathname==='/api/briefings'&&req.method==='GET'){
+    if(!(await actor()).owner)return new Response(null,{status:403})
+    const days=database().prepare('SELECT day,at,summary FROM founder_days ORDER BY day DESC LIMIT 31').all()
+    return Response.json(days.map(row=>({...row,summary:JSON.parse(String(row.summary))})),{headers:{'cache-control':'no-store'}})
+   }
    if(u.pathname==='/api/runs'&&req.method==='GET')return logPage(u)
    const route=u.pathname==='/api/hub'?hub:u.pathname==='/api/attachment'?attachment:u.pathname==='/api/admin'?admin:null
    if(!route)return new Response(null,{status:404})
@@ -78,6 +84,65 @@ export const progress=(business:string,run:string,code:string)=>serial(async()=>
 export const automaticPaused=()=>!!database().prepare("SELECT paused FROM run_settings WHERE id=1").get()?.paused
 export const pauseAutomatic=(paused:boolean)=>serial(async()=>database().prepare('UPDATE run_settings SET paused=? WHERE id=1').run(Number(paused)))
 import {due} from './lib/missions'
+import {reconciliation} from './lib/settlements'
+import {assessment,type Assessment} from './lib/insights'
+// One actual snapshot on the first available turn. Missed days remain gaps.
+export function captureBriefing(at=Date.now()){
+ return serial(async()=>{
+  if(automaticPaused())return false
+  const ist=new Date(at+330*60000)
+  if(ist.getUTCHours()*60+ist.getUTCMinutes()<8*60+30)return false
+  const day=ist.toISOString().slice(0,10)
+  const d=database()
+  if(d.prepare('SELECT 1 FROM founder_days WHERE day=?').get(day))return false
+  const owner=await actor()
+  if(!owner.owner)return false
+  const companies=(await all(owner)).companies
+  const monday=new Date(Date.parse(day)-((new Date(day).getUTCDay()+6)%7)*86400000).toISOString().slice(0,10)
+  const weekly=!d.prepare('SELECT 1 FROM founder_days WHERE day>=? AND day<=? LIMIT 1').get(monday,day)
+  const last=d.prepare('SELECT summary FROM founder_days WHERE day<? ORDER BY day DESC LIMIT 1').get(day)
+  const prior:{id:string,assessment?:Assessment}[]=last?JSON.parse(String(last.summary)):[]
+  const summary=companies.map(c=>{
+   const s=studio(c),score=pulse(c,day)
+   const live=c.tasks.filter(t=>!['Done','Cancelled'].includes(t.status))
+   const exceptions=live.filter(t=>!t.assignee||t.status==='Blocked'||t.due&&t.due<day||t.status==='In review'&&!t.internalCycle).map(t=>({
+    id:t.id,owner:!t.assignee||t.status==='In review'?'Founder':t.assignee,
+    reason:!t.assignee?'Assign owner':t.status==='Blocked'?'Clear blocker':t.status==='In review'?'Review outcome':'Overdue',
+    due:t.due||day
+   }))
+   const trials=(s.experiments||[]).filter(t=>!t.result||t.recorded&&Date.parse(t.recorded)>at-7*86400000)
+    .map(t=>({id:t.id,owner:t.owner,end:t.end,outcome:trialStatus(t,day)}))
+   const utc=new Date(at).toISOString().slice(0,10)
+   const carried=s.carry?.day===utc?s.carry.tasks.reduce((sum,r)=>sum+r.used,0):0
+   const used=Number(d.prepare('SELECT sum(attempts) n FROM model_attempts WHERE business=? AND day=?').get(c.id,utc)!.n)+carried
+   const reserved=Number(d.prepare('SELECT count(*) n FROM checked_claims WHERE business=? AND day=? AND reserved=1').get(c.id,utc)!.n)
+   const allowance={utc,used,reserved,remaining:Math.max(0,(s.dailyLimit??250)-used-reserved)}
+   const capacity=weekly?{
+    week:monday,waiting:s.runs.filter(r=>!r.started).length,active:s.runs.filter(r=>r.started).length,
+    limit:s.dailyLimit??250,roles:s.profiles.map(p=>({name:p.name,open:live.filter(t=>t.assignee===p.name).length,
+     blocked:live.filter(t=>t.assignee===p.name&&t.status==='Blocked').length}))
+   }:undefined
+   const goals=(s.missions||[]).map(m=>{
+    const current=[m.source,m.plan,...m.steps.map(t=>t.id),m.review].map(id=>live.find(t=>t.id===id&&t.status!=='In review')).filter(Boolean)
+    return {
+    id:m.id,owner:m.unknown||m.phase==='decision'?'Founder':m.phase==='review'?m.reviewer:current[0]?.assignee||m.manager,
+    reviewAt:new Date(Math.min(m.expires,m.phase==='sleep'?m.next:at+86400000)).toISOString(),
+    phase:m.phase,jobs:m.used,receipt:!!m.receipt,unknown:!!m.unknown,
+    next:m.unknown?'Reconcile interrupted request':m.phase==='decision'?'Review evidence':
+     m.phase==='stopped'?m.issue==='Completed'||m.issue==='Internal review passed'?'Closed':'Inspect blocker':
+     m.phase==='sleep'?'Wait for schedule':'Check next assignment'
+   }})
+   return {id:c.id,name:c.name,assessment:assessment(c,day,prior.find(row=>row.id===c.id)?.assessment),reconciliation:reconciliation(s.metrics,s.book,day).summary,allowance,exceptions,trials,capacity,paused:c.stage==='Paused'||!!s.paused,metrics:score.summary,
+    sources:(s.observations||[]).map(x=>({name:x.source,at:x.at,end:x.end})),goals}
+  })
+  const result=await transaction(async()=>{
+   d.prepare('INSERT INTO founder_days VALUES(?,?,?)').run(day,new Date(at).toISOString(),JSON.stringify(summary))
+   d.prepare('DELETE FROM founder_days WHERE day NOT IN (SELECT day FROM founder_days ORDER BY day DESC LIMIT 31)').run()
+   return Response.json({ok:true})
+  })
+  return result.ok
+ })
+}
 export function advanceMissions(){
  return serial(async()=>{
   if(automaticPaused())return 0
@@ -284,7 +349,7 @@ export const reconcileInterrupted=(id?:string,onlyRun?:string,readHeld?:(busines
 }))
 
 // No write or control endpoints are exported to a separate review process.
-import {pulse} from './lib/insights'
+import {pulse,trialStatus} from './lib/insights'
 type Teammate={user:string,role:'operator'|'reviewer'|'contributor',companies:string[],email?:string}
 type Company=import('./lib/model').Business
 type Assignment=import('./lib/model').Task
@@ -342,8 +407,13 @@ export const receiveFeedback=(business:string,payload:unknown)=>serial(async()=>
   return Response.json({ok:true})
  }catch(e){return bad(e)}
 }))
-export const reviewFeed=()=>serial(async()=>(await all(await actor())).companies.map(c=>({
- id:c.id,name:c.name,items:c.tasks.filter(t=>t.status==='Blocked'||t.status==='In review'&&!t.internalCycle)
+export const reviewFeed=(totals=false)=>serial(async()=>(await all(await actor())).companies.map(c=>({
+ id:c.id,name:c.name,...(totals===true?{overview:{
+  summary:pulse(c).summary,files:c.files.length,members:c.members.length,roles:studio(c).profiles.length,
+  active:(studio(c).missions||[]).filter(m=>m.phase!=='stopped').length,
+  paused:!!studio(c).paused||c.stage==='Paused',
+  experiments:(studio(c).experiments||[]).slice(0,5).map(e=>({end:e.end,result:trialStatus(e)}))
+ }}:{}),items:c.tasks.filter(t=>t.status==='Blocked'||t.status==='In review'&&!t.internalCycle)
   .map(({id,title,status,priority,updated})=>({id,title,status,priority,updated}))
 })))
 export async function restoreDrill(file:string,pass:string){
@@ -351,6 +421,7 @@ export async function restoreDrill(file:string,pass:string){
  const d=new DatabaseSync(':memory:',{allowExtension:false})
  try{
   d.exec('CREATE TABLE portfolio(id TEXT PRIMARY KEY,owner TEXT,revision INTEGER,data TEXT);CREATE TABLE blobs(id TEXT PRIMARY KEY, content BLOB);CREATE TABLE imports(source TEXT PRIMARY KEY,local TEXT)')
+  d.exec(schemaGrants)
   const receipt=await restorePortable(d,snapshot)
   for(const {copy} of snapshot.records){
    if(copy.stage!=='Paused'||!studio(copy).paused||studio(copy).runs.length||copy.members.length||studio(copy).profiles.some(p=>p.secret||p.endpoint||p.tools.length))throw Error('Unsafe restored identity')

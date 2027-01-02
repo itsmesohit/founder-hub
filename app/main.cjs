@@ -61,7 +61,7 @@ async function heartbeat(){
      }catch{stopWarning='Check the local review notes directory.'}
     }
    }
-   const companies=await hub.reviewFeed()
+   const companies=await hub.reviewFeed(fs.readFileSync(feedFlag,'utf8')==='with-totals')
    if(fs.existsSync(feedFlag)&&!exiting)atomic(feedFile,JSON.stringify({at:Date.now(),companies}))
   }catch{stopWarning='Private review snapshot unavailable.'}
  }
@@ -534,6 +534,8 @@ async function inspectQueued(id,run){
 async function autoTurn(){
  if(gate.stopped||host.importing()||hub.automaticPaused()||exiting)return false
  if(seenChange===hub.changes()&&Date.now()<autoNext)return false
+ // A reporting fault must not starve other businesses of their next claim.
+ try{await hub.captureBriefing()}catch{stopWarning='Daily briefing unavailable. Check local storage.'}
  if(await hub.advanceMissions())host.changed()
  seenChange=hub.changes()
  autoNext=Date.now()+12000
@@ -551,7 +553,7 @@ async function autoTurn(){
   const ready=await inspectQueued(id,j.run)
   if(ready!=='automatic'){
    const phase=['missing_key','search_key'].includes(ready)?'missing_key':
-    ['device_limit','business_limit','task_limit','quota'].includes(ready)?'quota':
+    ['device_limit','business_limit','role_limit','task_limit','quota'].includes(ready)?'quota':
     ['authorization','policy','file_type','core','vault'].includes(ready)?'policy':
     ['resources','heavy','leased'].includes(ready)?'resources':ready==='cooldown'?'cooldown':''
    if(phase)await hub.progress(id,j.run,phase)
@@ -634,9 +636,9 @@ async function command(op,p={}){
   available()
   const saved=await hub.chatWrite(id,'replyState',{id:item.id,text,status:'Reserved'})
   ensure(saved.ok,'Check the earlier attempt')
-  let status='Uncertain'
-  try{available();await service.reply(item,text,keys());status='Sent'}catch{}
-  await hub.chatWrite(id,'replyState',{id:item.id,status})
+  let status='Uncertain',receipt
+  try{available();receipt=await service.reply(item,text,keys());status='Sent'}catch{}
+  await hub.chatWrite(id,'replyState',{id:item.id,status,receipt})
   host.changed()
   return status==='Sent'?'Provider accepted the reply':'Check the provider. No automatic retry.'
  }
@@ -668,7 +670,8 @@ async function command(op,p={}){
    fs.rmSync(feedFlag,{force:true});fs.rmSync(feedFile,{force:true});return 'Private snapshots disabled.'
   }
   if(!await confirm('Enable private review snapshots?','Task titles and status for all pending decisions will be written to a local file every minute. No server starts. Optional review-notes files add advisory comments only. Protect both folders.','Enable snapshots'))return
-  atomic(feedFlag,'yes');await heartbeat();return 'Snapshot ready. See the private review guide.'
+  const share=await confirm('Include weekly financial totals in private snapshots?','This adds revenue, expenses, refunds, traffic, experiment status and file, role and team counts to the local snapshot for every business. Only explicitly enrolled reviewers can request these totals. Cancel keeps the original title-only mode.','Include totals')
+  atomic(feedFlag,share?'with-totals':'yes');await heartbeat();return 'Snapshot ready. See the private review guide.'
  }
  if(op==='emergency')return emergency()
  if(op==='unlock'){
@@ -734,7 +737,7 @@ async function command(op,p={}){
   if(op==='modelLab'){
    const model=p.model
    ensure(typeof model==='string'&&/^[a-zA-Z0-9_./:-]{1,150}$/.test(model)&&account.state().left>=10,'Check model ID and remaining allowance.')
-   if(!await confirm('Run up to ten APIClaw requests?',model+' · Ten synthetic tasks including a blue square and a test PDF. Uses your shared plan. Check current fees before continuing. No automatic model change.','Run benchmark'))return
+   if(!await confirm('Run up to ten APIClaw requests?',model+' · Ten synthetic tasks including CSV evidence, a blue square and a test PDF. Uses your shared plan. Check current fees before continuing. No automatic model change.','Run benchmark'))return
    available();idleAll()
    const abort=new AbortController()
    active.set('!test',{abort});busy.add('!test')

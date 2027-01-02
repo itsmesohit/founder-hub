@@ -6,7 +6,7 @@ import {join} from 'node:path'
 import {tmpdir} from 'node:os'
 import {normalizeReport,researchAnswer} from '../worker/report.mjs'
 import {runPlan} from '../worker/plan.mjs'
-import {canonical,permittedIP,publicPage,readApproved} from '../worker/public-page.mjs'
+import {canonical,permittedIP,publicPage,readApproved,pageSignals} from '../worker/public-page.mjs'
 import {research,brave} from '../worker/research.mjs'
 import hub from '../app/local.cjs'
 const actor='Product & Growth'
@@ -160,4 +160,88 @@ test('A crash at the last page checkpoint cannot attach a seven-site draft to te
   ask:async()=>{calls++;return 'Full draft [1] [10]'}})
  assert.match(status,/10 of 10/);assert.equal(calls,1)
  assert.equal(saved.draft,'Full draft [1] [10]')
+})
+
+test('Ten-site review separates syndicated passages, changed figures and missing evidence',async()=>{
+ const {build}=await import('../src/node_modules/esbuild/lib/main.js')
+ const out=await build({entryPoints:['src/lib/research.ts'],platform:'node',bundle:true,format:'cjs',write:false})
+ const mod={}
+ new Function('module',out.outputFiles[0].text)(mod)
+ const rows=origins.map((url,i)=>({id:i+1,url,target:new URL(url).hostname,method:'HTTPS',failure:'',claim:'Site '+String.fromCharCode(65+i)+' daily games'}))
+ rows[0].claim=rows[1].claim='A shared release note about the next puzzle.'
+ rows[2].claim='Daily pack contains 12 puzzles'
+ rows[3].claim='Daily pack contains 16 puzzles'
+ const prior=structuredClone(rows)
+ rows[9].claim='';rows[9].failure='timeout'
+ const partial=mod.exports.sourceReview(rows,prior)
+ assert.equal(partial.length,9)
+ assert.deepEqual(partial[0].duplicates,[2])
+ assert.deepEqual(partial[2].possibleConflicts,[4])
+ rows[9].failure='';rows[9].claim='New daily puzzle release'
+ const restored=mod.exports.sourceReview(rows,prior)
+ assert.equal(restored.length,10)
+ assert.equal(restored[9].change,'Changed passage')
+ assert.equal(restored[9].prior,prior[9].claim)
+ assert.equal(restored[1].change,'Unchanged')
+})
+
+test('Page evidence flags conflicting canonicals, robots, refresh and broken sitemap hints without new requests',async()=>{
+ const url=origins[0]+'/game'
+ const input={canonical:['/wrong'],robots:['follow,NOINDEX'],sitemaps:['http://external.example'],headings:2,refresh:true}
+ assert.deepEqual(pageSignals(url,input),{canonical:'Different',robots:'Noindex',sitemap:'Check URL',headings:2,title:false,refresh:true})
+ assert.equal(pageSignals(url,{canonical:['/game','/game']}).canonical,'Invalid')
+ const fixed={canonical:['/game'],robots:['index'],sitemaps:['/sitemap.xml'],headings:1,title:true}
+ assert.deepEqual(pageSignals(url,fixed),{canonical:'Self',robots:'No noindex observed',sitemap:'Same origin',headings:1,title:true,refresh:false})
+ const {build}=await import('../src/node_modules/esbuild/lib/main.js')
+ const out=await build({entryPoints:['src/lib/research.ts'],platform:'node',bundle:true,format:'cjs',write:false})
+ const mod={};new Function('module',out.outputFiles[0].text)(mod)
+ const p={...params,target:1,region:'IN',queries:['best game','game vs puzzle','how to play','buy puzzles']}
+ let value
+ await runPlan({...job,params:p},policy,{verify,save:async x=>{value=x},search:async()=>[{url,description:'snippet'}],
+  read:async()=>({engine:'Chromium',extract:'A daily game with word puzzles and clues.',seo:pageSignals(url,fixed)})})
+ const artifact=mod.exports.checkArtifact(value,p)
+ assert.equal(artifact.rows[0].seo.canonical,'Self')
+ const groups=mod.exports.intentGroups(p,artifact.rows)
+ assert.deepEqual(groups.map(x=>x.intent),['Comparison','Information','Transaction'])
+ assert.deepEqual(groups[0].ids,[1])
+ assert.equal(groups[0].region,'IN')
+ assert.equal(groups[0].queries.length,2)
+ assert.equal(groups[0].volume,undefined)
+ value.rows[0].method='Snippet'
+ assert.throws(()=>mod.exports.checkArtifact(value,p))
+ if(process.env.FOUNDER_BROWSER_LAB==='1'||process.env.FH_BROWSER_LAB==='1'){
+  const inspect=html=>readApproved({url},origins,{dynamic:false},verify,{load:async()=>Buffer.from(html)})
+  const bad=await inspect('<title></title><link rel="canonical" href="/wrong"><meta name="robots" content="noindex"><h1>One</h1><h1>Two</h1>')
+  assert.equal(bad.seo.robots,'Noindex');assert.equal(bad.seo.headings,2)
+  const good=await inspect('<title>Daily</title><link rel="canonical" href="/game"><link rel="sitemap" href="/sitemap.xml"><h1>Daily games</h1>')
+  assert.deepEqual(good.seo,pageSignals(url,fixed))
+  console.log('PAGE CHECK PASS · isolated Edge inspection before and after correction')
+ }
+})
+
+test('A comparison shows only source excerpts, gaps and dated candidate evidence after a partial retry',async()=>{
+ const {build}=await import('../src/node_modules/esbuild/lib/main.js')
+ const out=await build({entryPoints:['src/lib/research.ts'],platform:'node',bundle:true,format:'cjs',write:false})
+ const mod={}
+ new Function('module',out.outputFiles[0].text)(mod)
+ const {comparisonSheet}=mod.exports
+ let saved
+ const initial=await run({cap:7},{save:v=>{saved=v}})
+ assert.match(initial,/NEEDS_INPUT/)
+ const partial=comparisonSheet(params,saved.rows)
+ assert.equal(partial.count,7);assert.equal(partial.missing,3)
+ assert.ok(partial.sites.every(x=>x.play&&x.row.claim.includes(x.play)&&!x.price&&!x.experience))
+ const fresh=[]
+ await runPlan({...job,prior:saved,params:{...params,resume:true}},policy,{
+  verify,save:v=>{saved=v},search:async()=>assert.fail('Repeated query'),
+  read:async row=>{fresh.push(row.id);return {engine:'HTTPS',extract:'Play the daily grid. Guest scores are local. Premium costs $7.'}}
+ })
+ assert.deepEqual(fresh,[8,9,10])
+ const full=comparisonSheet(params,saved.rows)
+ assert.equal(full.count,10);assert.equal(full.missing,0)
+ const last=full.sites.at(-1)
+ assert.equal(last.price,'Premium costs $7.')
+ assert.equal(last.experience,'Guest scores are local.')
+ assert.equal(last.play,'Play the daily grid.')
+ assert.ok(last.row.url&&last.row.at&&last.duplicates.length===2)
 })

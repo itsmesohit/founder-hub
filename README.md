@@ -6,7 +6,7 @@ Founder Hub is a local Windows desktop workspace for running multiple businesses
 
 ## Start from source on Windows 11 x64
 
-Use a disposable standard Windows account for initial testing. Keep a verified, encrypted backup before upgrading an existing workspace. Use Node.js 24.24.0 x64, npm, Git and a verified Electron 45.8.3 Windows distribution extracted to electron/win. Check its release zip against electron/SHASUMS256.txt. The optional native helper, Docker Desktop, WSL and remote review are separate components.
+Use a disposable standard Windows account for initial testing. Keep a verified, encrypted backup before upgrading an existing workspace. Use Node.js 26.15.1 x64 on Windows (verify against node-windows-checks), npm, Git and a verified Electron 45.8.3 Windows distribution extracted to electron/win. Check its release zip against electron/SHASUMS256.txt. The optional native helper, Docker Desktop, WSL and remote review are separate components.
 
 From the repository root in PowerShell, run these commands in order. Stop if any step fails.
 
@@ -41,7 +41,7 @@ The dashboard is the Electron app. The worker scripts are internal components. T
 | 7. Orchestration | Operations → New managed goal. Select the manager, at least one specialist and a distinct reviewer. Enable handoffs to let a specialist request one additional assignment. A plan can join multiple prerequisites. | A failure diagnosis uses status and error categories. Check uncertain receipts before retrying. There is no unbounded recursive delegation. |
 | 8. Research | Select approved services, public queries, minimum unique sites and HTTPS origins in a multi-search plan. Daily or weekly goals can repeat it. | Coverage, matching passages and term frequencies are indicators. They cannot establish factual truth, demand or keyword volume. Authenticated Agent Reach channels are outside this integration. |
 | 9. Engineering | Local workers → Code review → Open studio. Load a text file in Monaco, try HTML and CSS, export a new file, test the change and request a separate review. | The preview disables JS and networking. Full application tests use an independent local test server. CI and incident diagnostics consume a supplied log. |
-| 10. Computer | In Studio select Agent screen, choose the running isolated desktop, then Take over. Wait for “Under your control” before giving input. Resume explicitly. | A pending action can finish. Closing Studio resumes a held agent. The guest expires. Native Windows automation requires a trusted installed routine. |
+| 10. Computer | In Studio select Agent screen, choose the running isolated desktop, then Take over. Wait for “Under your control” before giving input. Resume explicitly. | A pending action can finish. Closing Studio leaves a takeover held. Reopen Studio, reclaim control and resume explicitly. The guest expires. Native Windows automation requires a trusted installed routine. |
 | 11. Memory | Operations → Knowledge and lessons shows outcomes, failures, skill suggestions, relationships and automatically rebuilt notes. | The local vector index covers up to 180 eligible records per company using normalized terms and a small synonym vocabulary. It does not use a neural embedding model. Role-private entries are excluded. |
 | 12. Intelligence | Import daily figures, examine two complete weeks, import service totals and paste comments into Feedback themes. | Google imports are on demand with operator-supplied tokens. Feedback is a local keyword summary. Service totals stay separate from the accounting ledger. |
 | 13. Communication | Review signed messages, authorize a support draft, then inspect the exact reply in Connections. Generate a seven-day content calendar. Schedule one reviewed post. | Live channels, prices, dedicated Gmail, provider permissions and account receipts need testing. The inbox is for configured contacts. Drafts do not send themselves. |
@@ -147,3 +147,111 @@ node worker/self-check.mjs
 The packaged tests need matching Electron Linux and Windows builds. Run bash check-ui.sh first, then FOUNDER_DESKTOP_CRASH_TEST=1 node --test tests/crash-test.mjs under an isolated non-root Linux test account. These tests terminate disposable app instances and use fake providers. The optional OpenHuman archive test has separate prerequisites. No production accounts are needed.
 
 Read [AGENTS.md](AGENTS.md) and [PROJECT.json](PROJECT.json) first. Edit src/app and src/lib, then rebuild the generated bundles. Desktop process boundaries live in app, execution adapters in worker and offline verification under tests. Preserve the worker allowlist, database transactions, signature checks, permission expiry and the separation between draft evidence and external authority. See the third-party notices alongside the relevant packages.
+
+### Additional scoped controls
+
+In Team & agents, assign a daily limit across all tasks for each role. Requests count when reserved for the model, even when the response is lost. Test agent confirms a model reply. Enter an optional estimated analysis cost in US cents to use price ranking in Operations. Only selected research roles with a check in the last seven days are eligible. Changing provider settings requires a new check. Limits remain authoritative.
+
+For weekly comparisons use checked findings, a fixed specialist, Weekly, a duration of at least eight days and the monitoring confirmation. The next cycle waits seven days after acceptance. Disable checked research to stop all active checked mandates in this company. Past receipts stay visible.
+
+The private review server now offers a web app manifest and a generic offline screen. Use a dedicated HTTPS origin with a trusted server certificate and an individually enrolled client certificate. End device session closes all current sessions for this certificate. Remove enrollment to prevent signing in again. The server does not accept decisions through the phone. Do not use an untrusted TLS bypass in deployment.
+
+### Measuring a weekly experiment
+
+In Operations open Business metrics. Import fourteen days using one currency and the displayed header. Add a refunds column for gross revenue. Record a hypothesis and the following week's dates before collecting data. This stores a plan without changing a website. After the window closes enter the two cohorts, their net amounts and a source reference. Final counts are recorded once. The comparison checks for a 0.5 percentage point increase in orders per visit and flags tracking issues, duplicate orders or lower net per visit. Statistical confidence and causal attribution still require human review.
+
+The daily briefing archive records task exceptions and experiment results. The first briefing of each IST week includes open assignments, blockers and capacity. The portable archive now carries refund corrections, experiment baselines and same-day local request counters. A restored business stays paused. Check usage on the provider account and any separate installations before enabling a restored profile.
+
+### Pilot evidence register
+
+Run node buildtools/pilot-audit.mjs PATH_TO_JSON. See the sample and register functions in tests/pilot-audit.mjs for the format. The measured record requires original, consecutive day reports plus an evidence object. Include source samples, material coverage, high-risk approval references, business comparisons, trust exceptions, engineering checks, the independent reviewer and recovery drill references. Each provider row uses integer minor units. Use disjoint used, reserved, failed and unknown amounts. Repeat the same shared account ceiling, currency and final remaining amount across affected rows. Keep raw private records outside this repository. A clean calculation still needs independent verification.
+
+### Tracing evidence to a decision
+
+Under Operations → Knowledge and lessons, select an approved task and save a passage, confidence and expiry. Reusing the name creates a local revision. Reopening the source removes the fact from current results. Link a blocker to make a reviewed remedy available when searching for similar incidents. History remains visible to the owner.
+
+The Chromium research path records title, heading count, meta robots, meta refresh and canonical and sitemap link hints without another fetch. Inspect the source before interpreting these signals. Search intent groups use query words and the requested country. Page checks cannot establish traffic or indexing. After two accepted monitoring cycles, a cited change without a duplicate or numeric conflict can inform one controlled experiment. This option expires within seven days and requires two complete weeks of internal metrics. Feedback groups use local keyword rules. Always inspect the original lines before prioritizing work.
+
+### Studio and project pairs
+
+Open up to twelve files per Studio window. Switch buffers, inspect Changes, replace the first exact match, undo or redo. Dots indicate edits against the opened text. Export separate copies before closing. Commands run in fresh offline guests only. A disconnected takeover stays held at a checkpoint. Reclaim it from a new Studio before resuming.
+
+For identical shared contracts, configure both local repositories with baseSha and a reciprocal contract object. Set project to the other repository alias, file to the local allowlisted contract file and peerSha to the other pinned base. The coding role needs both project permissions. Both checked-in files and each proposed file must have identical content. A coordinated schema migration needs a separate review. This comparison does not establish runtime compatibility.
+
+### Optional outbound measurement worker
+
+The source tool buildtools/measurement-worker.mjs is separate from the installer. Its one operation compares two aggregate order rates. It has no command, prompt, credential forwarding, deployment or publishing endpoint. Private network access and explicit operator configuration are required. Keep keys, policies, results and job files outside the repository.
+
+1. Provision a private TLS server certificate with its private IPv4 address in the SAN, a client CA and individual device certificates. Use distinct server and device credentials. Protect the service directory with operating system permissions. Do not expose this service on a public interface.
+2. Both JSON configurations use host, port, key, cert and ca. The client uses the server CA and a client identity. The host uses the client CA and a server identity. The host also needs paths in devices, jobs and database. The database must be dedicated to measurement receipts.
+3. In devices map each uppercase colon-separated certificate fingerprint to its companies array, ISO expiry in until, and boolean drain. Set drain to false only for approved devices. In jobs supply a JSON array with permanent unique id, business, operation set to compareRates, and counts in the order control orders, control visits, variant orders, variant visits. Use opaque business IDs and aggregate counts only.
+4. Run `node buildtools/measurement-worker.mjs serve HOST_JSON` on the controller. Each invocation of `node buildtools/measurement-worker.mjs once CLIENT_JSON` on an enrolled worker offers capacity and requests at most one check. The host verifies the result again before recording a receipt. Inspect capacity with `node buildtools/measurement-worker.mjs status HOST_JSON`.
+5. A heartbeat expires after 30 seconds. Drain blocks new claims while allowing scoped checks to finish. Remove the fingerprint for revocation. Unresolved claims remain held across restarts. After investigating an expired claim use `node buildtools/measurement-worker.mjs abandon HOST_JSON JOB_ID` locally to close it without a success receipt. Never recycle that ID.
+
+The loopback test uses disposable credentials and a synthetic company. Separate computers, sustained load, certificate distribution and rotation require a device pilot.
+
+### Compare growth proposals
+
+In Operations, open Business metrics for the selected company. Supply fourteen consecutive daily observations and open Compare two proposals. Estimate the conversion gain in basis points, confidence as a percentage and hours of work for each idea. Record the uncertainties and evidence. Rank options multiplies the gain by the confidence fraction and divides by hours. A tie favors the shorter test.
+
+Review the ranking before saving. Founder Hub checks the counts against the current baseline and requires a result for the previous experiment before saving a ranked follow-up. The manual planning form remains available. Neither form launches a live experiment. Inspect the saved assumptions and the link to the prior measurement under Comparison and rationale.
+
+### Morning briefings and research review
+
+With automatic work enabled, the first turn from 08:30 IST saves the daily snapshot. Starting later that day saves one catch-up report. The live dashboard can change after that snapshot.
+
+A checked finding pairs a quotation with a fixed review topic. Inspect the passage, date and proposal before accepting. A citation receipt does not certify a hypothesis. For a rejected interpretation, Retry analysis and review uses the retained sources and two new model calls. It needs a valid mandate and two available jobs. If an earlier draft has free-form interpretations, use the new review path before acceptance.
+
+### Combining local readings and drafts
+
+Choose Operations → New managed goal → Evidence-based local plan. Supply the metric and target, scope, exclusions and acceptance check. Choose completed records, fourteen days of business metrics, or both. Use the once-only schedule and founder review. The budget includes the manager, each local read, each draft and the reviewer. A correction or date change invalidates a metrics mandate.
+
+The manager can use the selected evidence slots, baseline and trend once each as independent roots. Drafts reference earlier items. A separate reviewer must return an extract from every item. Local reads do not use model quota. No alias enables a browser, command, code push, publication or charge beyond the selected model jobs. A receipt proves matching extracts and requires founder review of their meaning.
+
+Knowledge search recognizes a small local English, Hindi and transliterated vocabulary. This is a lexical index. In a checked public research goal, open Compare sources for dated verbatim excerpts. The optional game discovery outline is a planning template. It does not establish market demand or execute experiments.
+
+### From an accepted result to a local change
+
+For a one-time cited brief or local evidence plan, configure an author with code access and a different reviewer with review access before the goal. Register the same roles and repository in the device policy. After founder acceptance, use Prepare local change from accepted work. Specify the project alias, exact change, checks and turn limit. The recommendation is context for the selected roles. Separate authorization queues one local job. The action stops at a candidate for inspection. Draft publication retains its own approval path.
+
+In Studio → Agent screen the frame age is shown with the agent and control state. The guest must be held and the window focused for input. A single frame permits one input and expires after five seconds. Stop selected guest interrupts only that active worker and requests guest cleanup. Check the local task and reconcile any work already attempted. Emergency stop remains available for the entire device.
+
+### Reviewing on a phone
+
+Enabling the local snapshot asks separately about weekly totals. Decline for the original decision view. Enabling totals writes the financial and activity summary for all businesses to the protected local file. Only a reviewer or operator with the device flag `portfolio: true`, an enrolled certificate, company scope and a successful one-time check sees those numbers. Contributors cannot access them. Notes remain advisory. For a shared or lost device, end the session and remove the enrollment.
+
+### Reconciling receipts
+
+Use Operations → Business metrics first, then Reconcile receipts. Supply a complete set of transactions for each included day. The first column is the local business date. Use unique opaque references and keep the underlying supporting documents private.
+
+~~~csv
+day,currency,type,reference,order,amount
+2026-01-03,INR,sale,s1,o1,100.00
+2026-01-03,INR,refund,r1,o1,10.00
+2026-01-03,INR,bill,b1,,12.00
+2026-01-03,INR,provider,p1,,3.00
+~~~
+
+This example matches gross revenue 100, refunds 10, expenses 15 and one order. A six-column metrics row uses revenue 90 after refunds. Net is 75 in both cases. Each sale counts as one order. Refunds require a recorded sale and cannot cumulatively exceed it. Use oneoff for one-time costs, allocation for a share of a common bill and closed with zero for a day without transactions. Shared costs are manually allocated. The register permits 5,000 current and 5,000 superseded entries per business. It cannot authenticate a statement or recover a missing receipt.
+
+To correct a day, replace its metrics if needed and resubmit the complete receipt set with replacement checked. Review retained revisions in Inspect receipts. A conflict in the baseline period suspends new experiment plans. Each measured trial needs a distinct reference. Unmatched days are excluded from receipt totals.
+
+### Reading the morning assessment
+
+Saved daily briefings compare two consecutive seven-day periods through yesterday. The current dashboard includes today. All fourteen dates must have matching figures and receipts for an income incident. A decline opens a review, with urgent priority for negative net. Further declines retain the incident, a gap keeps it open and a reconciled non-decline records recovery. The comparison cannot establish causality or account for seasonality. Assessments assign follow-up without sending messages or launching changes.
+
+For the pilot audit, record one aggregate per business, provider and account. Tag each sample with an IST calendar date or a timestamp including its timezone. The audit checks the declared window and references. A human still has to authenticate the supporting records.
+
+### Local JavaScript preview
+
+The inline Studio pane still renders without scripts. For a trusted standalone HTML file with inline JavaScript, select Run or reload JS and confirm that buffer. Each Studio gets a temporary loopback port, an in-memory browser session and a separate preview window without a workspace bridge. After an edit, confirm again. Stop JS closes this preview. Closing Studio or reaching the five-minute limit ends the session. Use non-sensitive code you trust. Remote bundles, a backend, package scripts and filesystem imports are outside this preview.
+
+### Reviewing a minimal dependency patch
+
+For a clean standalone npm project, obtain an independently reviewed v3 candidate lockfile. Run `node buildtools/engineering-lab.mjs patch PROJECT CANDIDATE-LOCK.json` and keep the resulting JSON as a receipt outside the project. The command creates a review worktree for one direct, unscoped registry leaf with a caret or tilde range. It checks the version, location, license label, integrity field and unchanged surrounding metadata. It neither downloads the package nor authenticates its contents. Verify the tarball, license and application tests separately.
+
+To undo that exact unstaged candidate, run `node buildtools/engineering-lab.mjs undo-patch REVIEW-WORKTREE RECEIPT.json`. The branch, location, base commit and candidate bytes must match. Changed, staged or committed work needs manual review.
+
+### Support drafts
+
+Under Knowledge and lessons → Company facts, save an approved public passage with the exact question as its name, High confidence, an expiry and the FAQ box selected. Customer support retrieves that passage only while its completed source is current. A question with several possible answers, a protected topic or a missing match goes to human review. A founder can assign the case by opaque reference. Keep customer information in the original system. Topic rules cover common English and Hindi examples and require human judgment. No reply is sent.

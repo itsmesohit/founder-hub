@@ -10,7 +10,7 @@ concurrency:
 jobs:
   offline:
     runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -36,3 +36,41 @@ jobs:
         run: |
           node worker/self-check.mjs
           node --test --test-reporter=spec tests/*.mjs tests/local.cjs
+      - name: Verify Electron and Windows worker runtime inputs
+        id: inputs
+        run: |
+          for platform in win32 linux; do
+            archive=electron-v45.8.3-$platform-x64.zip
+            curl -fsSL --retry 2 "https://github.com/electron/electron/releases/download/v45.8.3/$archive" -o "$archive"
+            grep -F " *$archive" electron/SHASUMS256.txt | sha256sum --check -
+            unzip -q "$archive" -d "electron/${platform%32}"
+          done
+          archive=node-v26.15.1-win-x64.zip
+          curl -fsSL --retry 2 "https://nodejs.org/dist/v26.15.1/$archive" -o "$archive"
+          grep "  $archive$" node-windows-checks | sha256sum --check -
+          mkdir -p package/bin release
+          unzip -p "$archive" '*/node.exe' > package/bin/node.exe
+          unzip -p "$archive" '*/LICENSE' > Node-LICENSE.txt
+          test -s Node-LICENSE.txt
+          grep '  win-x64/node.exe$' node-windows-checks | sed 's|win-x64/|package/bin/|' | sha256sum --check -
+      - name: Build and inspect development installer
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends nsis 7zip libgtk-3-0t64 libnss3 libasound2t64
+          mkdir -p deb/usr/lib
+          ln -s /usr/lib/7zip deb/usr/lib/7zip
+          npm --prefix worker ci --ignore-scripts --no-audit --no-fund --os=win32 --cpu=x64
+          node buildtools/pack.mjs
+          makensis -V2 -DREFERENCE_BUILD setup.nsi
+          /usr/lib/7zip/7z x -orelease/reference release/reference-setup.exe Uninstall.exe
+          makensis -V2 setup.nsi
+          node buildtools/manifest.mjs
+          node buildtools/receipt.mjs release
+          NSISDIR=/usr/share/nsis python3 verify.py release/Founder-Hub-Local-Setup.exe
+          cat release/installer-receipt.json
+      - name: Exercise disposable desktop and forced exits
+        if: ${{ !cancelled() && steps.inputs.outcome == 'success' }}
+        run: |
+          npm --prefix worker ci --ignore-scripts --no-audit --no-fund
+          bash check-ui.sh
+          FOUNDER_DESKTOP_CRASH_TEST=1 node --test tests/crash-test.mjs

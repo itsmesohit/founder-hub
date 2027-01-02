@@ -1,5 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import {controller,overview,contact,once,compareRates,abandon} from '../buildtools/measurement-worker.mjs'
 import {server,portal} from '../buildtools/private-review.mjs'
 import {createHash} from 'node:crypto'
 import {request} from 'node:https'
@@ -14,7 +15,7 @@ test('Private review enforces company, step-up, replay, role and device revocati
  t.after(()=>rmSync(spentDir,{recursive:true,force:true}))
  const devices=structuredClone(people)
  let now=view.at
- const launch=()=>portal({devices:()=>devices,snapshot:()=>view,clock:()=>now,spentDir})
+ const launch=()=>portal({devices:()=>devices,snapshot:()=>({...view,companies:view.companies.map(c=>({...c,overview:{summary:"Private total",experiments:[]}}))}),clock:()=>now,spentDir})
  let review=launch()
  async function visit(peer,url='/',cookie='',post=''){
   const res={statusCode:200,setHeader(k,v){this[k]=v},end(s){this.body=s}}
@@ -27,7 +28,9 @@ test('Private review enforces company, step-up, replay, role and device revocati
  assert.match(a.body,/bizA/);assert.doesNotMatch(a.body,/bizB|Secret/)
  assert.match(b.body,/bizB/);assert.doesNotMatch(b.body,/form|bizA|Secret/)
  const args=['A','/review',cookie,'code=test&nonce='+a.body.match(/name="nonce" type="hidden" value="([^"]+)/)[1]]
- assert.match((await visit(...args)).body,/Secret &#60;label&#62;/)
+ const detail=await visit(...args)
+ assert.match(detail.body,/Secret &#60;label&#62;/)
+ assert.doesNotMatch(detail.body,/Private total|Weekly results/)
  assert.equal((await visit(...args)).statusCode,403)
  assert.equal((await visit('B','/review',cookie)).statusCode,403)
  assert.equal((await visit('A','/approve',cookie,'ok')).statusCode,403)
@@ -49,19 +52,129 @@ test('Private review enforces company, step-up, replay, role and device revocati
 })
 test('Mutual TLS loopback server rejects a missing certificate and immediately revokes an enrolled test device',async t=>{
  const cwd=mkdtempSync(join(tmpdir(),'fh-tls-'))
- t.after(()=>rmSync(cwd,{recursive:true,force:true}))
+ let pool
+ t.after(async()=>{
+  if(pool?.listening)await new Promise(ok=>pool.close(ok))
+  rmSync(cwd,{recursive:true,force:true})
+ })
  const ssl=(...args)=>execFileSync('openssl',args,{cwd,stdio:['ignore','pipe','pipe']}).toString()
  ssl('req','-x509','-newkey','rsa:2048','-nodes','-subj','/CN=localhost','-keyout','key','-out','cert','-days','1','-addext','subjectAltName=IP:127.0.0.1')
  const fingerprint=ssl('x509','-in','cert','-noout','-fingerprint','-sha256').trim().split('=')[1]
  const host='127.0.0.1',cert=join(cwd,'cert'),key=join(cwd,'key'),devices=join(cwd,'devices'),snapshot=join(cwd,'snapshot')
- writeFileSync(devices,JSON.stringify({[fingerprint]:people.A}));writeFileSync(snapshot,JSON.stringify({...view,at:Date.now()}))
- const s=server({host,cert,key,ca:cert,devices,snapshot})
+ const metrics=structuredClone(view)
+ metrics.companies.forEach((c,i)=>c.overview={summary:i?'Forbidden other data':'Revenue INR 560.00',files:3,members:2,roles:4,active:2,paused:false,experiments:[{end:'2026-01-07',result:'Measurement due'}]})
+ writeFileSync(devices,JSON.stringify({[fingerprint]:{...people.A,portfolio:true}}));writeFileSync(snapshot,JSON.stringify({...metrics,at:Date.now()}))
+ const s=server({host,cert,key,ca:cert,devices,snapshot,spentDir:cwd})
  await new Promise(ok=>s.listen(0,host,ok));t.after(()=>s.close())
  const get=auth=>new Promise((ok,fail)=>request({host,port:s.address().port,agent:false,ca:readFileSync(cert),...(auth?{cert:readFileSync(cert),key:readFileSync(key)}:{})},res=>{res.resume();ok(res.statusCode)}).on('error',fail).end())
  await assert.rejects(get(false))
  assert.equal(await get(true),200)
+ if(process.env.FOUNDER_BROWSER_LAB==='1'||process.env.FH_BROWSER_LAB==='1'){
+  const {chromium}=await import('../worker/node_modules/playwright/index.mjs')
+  const browser=await chromium.launch({channel:process.platform==='win32'?'msedge':'chrome',headless:true,chromiumSandbox:true})
+  const origin='https://127.0.0.1:'+s.address().port
+  try{
+   const ctx=await browser.newContext({viewport:{width:360,height:740},ignoreHTTPSErrors:true,
+    clientCertificates:[{origin,certPath:cert,keyPath:key}]})
+   await ctx.route('**/*',route=>new URL(route.request().url()).origin===origin?route.continue():route.abort())
+   const page=await ctx.newPage()
+   page.setDefaultTimeout(6000)
+   await page.goto(origin)
+   await page.getByRole('heading',{name:'bizA'}).waitFor()
+   assert.doesNotMatch(await page.locator('body').innerText(),/bizB|Secret/)
+   assert.doesNotMatch(await page.locator('body').innerText(),/Revenue|Forbidden other data/)
+   await page.locator('[name=code]').fill('test')
+   await page.getByRole('button',{name:'View titles'}).click()
+   await page.getByText('Revenue INR 560.00').waitFor()
+   const detail=await page.locator('body').innerText()
+   assert.match(detail,/2 people · 4 roles · 3 files/)
+   assert.match(detail,/Measurement due/)
+   assert.doesNotMatch(detail,/Forbidden other data|bizB/)
+   assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),360)
+   await page.getByRole('button',{name:'End device session'}).click()
+   await page.getByText('Session closed.',{exact:false}).waitFor()
+   assert.equal((await ctx.cookies()).length,0)
+   console.log('MOBILE UI PASS · 360px, mutual TLS, protected business totals, private scope and logout')
+   // Browser workers require a trusted origin. Serve only the public shell files on ephemeral localhost.
+   const {createServer}=await import('node:http')
+   const assets=portal({devices:()=>people,snapshot:()=>{throw Error('No snapshots in this fixture')}})
+   const shell=createServer((req,res)=>{
+    if(req.url==='/'){
+     res.setHeader('Content-Type','text/html')
+     res.end('<button id="leave" data-ttl="90000"></button><script src="/app.js"></script>')
+    }else if(['/app.js','/worker.js'].includes(req.url)){
+     void assets({socket:{authorized:true,getPeerCertificate:()=>({fingerprint256:'A'}),remoteAddress:host},url:req.url,method:'GET'},res)
+    }else{res.statusCode=404;res.end()}
+   })
+   await new Promise(ok=>shell.listen(0,host,ok))
+   try{
+    const lab=await browser.newContext(),screen=await lab.newPage()
+    screen.setDefaultTimeout(6000)
+    const path='http://127.0.0.1:'+shell.address().port
+    await screen.goto(path)
+    await screen.waitForFunction(()=>!!navigator.serviceWorker.controller)
+    await lab.setOffline(true)
+    await screen.goto(path+'/review')
+    await screen.getByText('Offline.',{exact:false}).waitFor()
+    assert.deepEqual(await screen.evaluate(()=>caches.keys()),[])
+    console.log('OFFLINE UI PASS · isolated loopback shell, no cached pages')
+   }finally{shell.close();shell.closeAllConnections()}
+  }finally{await browser.close()}
+ }
  writeFileSync(devices,'{}')
  assert.equal(await get(true),403)
+ const jobs=join(cwd,'jobs'),database=join(cwd,'checks.sqlite')
+ const config={host,key,cert,ca:cert,devices,jobs,database}
+ const policy={companies:['demo'],until:'2099-01-01',drain:false}
+ const set=value=>writeFileSync(devices,JSON.stringify(value?{[fingerprint]:value}:{}))
+ const task=(id,business='demo')=>({operation:'compareRates',id,business,counts:[8,200,9,200],private:'never transmitted'})
+ writeFileSync(jobs,JSON.stringify([task('unrelated','another'),task('first'),task('second'),task('third')]))
+ let now=Date.now()
+ const start=async()=>{
+  const service=controller(config,()=>now)
+  await new Promise(resolve=>service.listen(0,host,resolve))
+  config.port=service.address().port
+  return service
+ }
+ pool=await start()
+ await assert.rejects(once(config),/denied/)
+ set(policy)
+ const first=await once(config)
+ assert.equal(first.id,'first')
+ assert.equal(overview(config,now).jobs[0].receipt,first.receipt)
+ await new Promise(resolve=>pool.close(resolve))
+ pool=await start()
+ now+=31000
+ assert.equal(overview(config,now).devices[0].state,'stale')
+ await assert.rejects(contact(config,'/claim'),/denied/)
+ await contact(config,'/heartbeat',{cores:4,freeMiB:512})
+ const second=await contact(config,'/claim')
+ assert.equal(second.job.id,'second')
+ assert.equal(second.job.private,undefined)
+ assert.deepEqual(await contact(config,'/claim'),{hold:true})
+ const proof={id:'second',lease:second.lease,result:compareRates(second.job)}
+ await assert.rejects(contact(config,'/finish',{...proof,result:{targetMet:false}}),/denied/)
+ set({...policy,drain:true})
+ assert.equal(overview(config,now).devices[0].state,'draining')
+ await assert.rejects(contact(config,'/claim'),/denied/)
+ assert.ok((await contact(config,'/finish',proof)).receipt)
+ await assert.rejects(contact(config,'/finish',proof),/denied/)
+ set(policy)
+ const third=await contact(config,'/claim')
+ set(null)
+ await assert.rejects(contact(config,'/finish',{id:'third',lease:third.lease,result:compareRates(third.job)}),/denied/)
+ assert.equal(overview(config,now).devices[0].state,'revoked')
+ assert.equal(overview(config,now+61000).jobs.find(j=>j.id==='third').state,'reconcile')
+ assert.equal(overview(config,now).jobs.length,3)
+ assert.throws(()=>abandon(config,'third',now))
+ now+=61000
+ abandon(config,'third',now)
+ assert.equal(overview(config,now).jobs.find(j=>j.id==='third').state,'abandoned')
+ set(policy)
+ assert.deepEqual(await once(config),{idle:true,hold:false})
+ assert.throws(()=>abandon(config,'third',now))
+ console.log('MEASUREMENT PASS · mutual TLS, outbound claim, restart, stale, drain, revocation and no replay')
+
 })
 test('Title requests recheck enrollment and snapshot even during a slow POST and across concurrent requests',async t=>{
  const spentDir=mkdtempSync(join(tmpdir(),'fh-revoke-'))
@@ -122,3 +235,29 @@ test('A stepped-up reviewer may leave one scoped advisory note. Replays cannot a
  assert.equal(file.text,'Please check');assert(!file.action)
 })
 
+
+test('Mobile shell contains no private data, checks enrollment, clears all device sessions and refuses replay',async()=>{
+ const devices=structuredClone(people)
+ const handle=portal({devices:()=>devices,snapshot:()=>view,clock:()=>view.at})
+ async function visit(url,cookie='',nonce=''){
+  const res={statusCode:200,setHeader(k,v){this[k]=v},end(body){this.body=body}}
+  await handle({socket:{authorized:true,getPeerCertificate:()=>({fingerprint256:'A'}),remoteAddress:'127.0.0.1'},url,method:nonce?'POST':'GET',headers:{cookie,'x-review-logout':nonce}},res)
+  return res
+ }
+ const home=await visit('/'),other=await visit('/')
+ const cookie=home['Set-Cookie'].split(';')[0],nonce=home.body.match(/data-nonce="([^"]+)"/)[1]
+ assert.equal(JSON.parse((await visit('/review.webmanifest')).body).display,'standalone')
+ for(const path of ['/review.webmanifest','/mark.svg','/app.js','/review.css','/worker.js']){
+  const res=await visit(path)
+  assert.equal(res.statusCode,200)
+  assert.match(res['Cache-Control'],/no-store/)
+  assert.doesNotMatch(res.body,/bizA|Secret|Reviewer|__Host-fh|localStorage|caches\.|indexedDB/)
+ }
+ assert.equal((await visit('/logout',cookie,'invalid')).statusCode,403)
+ assert.equal((await visit('/review',cookie)).statusCode,200)
+ assert.match((await visit('/logout',cookie,nonce))['Set-Cookie'],/Max-Age=0/)
+ assert.equal((await visit('/review',other['Set-Cookie'])).statusCode,403)
+ assert.equal((await visit('/logout',cookie,nonce)).statusCode,403)
+ delete devices.A
+ assert.equal((await visit('/worker.js')).statusCode,403)
+})

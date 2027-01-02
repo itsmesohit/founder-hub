@@ -40,7 +40,7 @@ export async function device(business:string,op:string,extra:Record<string,unkno
   requireIt(r,'Job unavailable',409)
   const t=c.tasks.find(t=>t.id===r.task),p=agents(c).find(x=>x.name===r.agent)
   requireIt(t&&p&&t.assignee===p.name,'Assignment changed',409)
-  if(op!=='finish'||!blocked)checkGrant(c,r,op==='check'&&extra.reserveModel===true)
+  if(op!=='finish'||!blocked)checkGrant(c,r,op==='check'&&extra.reserveModel===true,op==='finish')
   const checkCode='HUB-'+r.id.replaceAll('-','').slice(0,12)
   if(r.diagnostic)requireIt(t.diagnostic&&r.action==='model'&&r.automatic&&r.device&&!r.analyse&&!t.attachments?.length,'Invalid agent check',409)
   if(op==='next'){

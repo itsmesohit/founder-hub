@@ -174,10 +174,18 @@ test('Crash receipts are small single-link files scoped to an exact job. Never r
 test('Metrics require distinct calendar dates, consistent currency and full weeks. Search excludes expired memory',async()=>{
  const mod=await build({entryPoints:['src/lib/insights.ts'],bundle:true,platform:'node',format:'cjs',write:false})
  const x={};new Function('module',mod.outputFiles[0].text)(x)
- const {metrics,pulse,related}=x.exports
+ const {metrics,pulse,related,weeklyExperiment}=x.exports
  const data=metrics(Array.from({length:14},(_,i)=>'2024-01-'+String(i+1).padStart(2,'0')+',INR,'+(i<7?10:20)+',2.55,4,1').join('\n'))
  const stats=rows=>pulse({name:'Example',tasks:[],studio:{metrics:rows}},'2024-01-14')
  assert.equal(stats(data).change,7000)
+ const corrected=metrics('day,currency,revenue,expense,visits,orders,refunds\n2024-01-14,INR,20,2.55,4,1,3.50',data,true)
+ assert.equal(stats(corrected).change,6650)
+ const sample={name:'Demo',tasks:[],studio:{metrics:corrected,profiles:[{name:'Owner',parent:''}]}}
+ const experiment=weeklyExperiment(sample,'2024-01-14')
+ assert.equal(experiment.owner,'Owner');assert.equal(experiment.baseline,'25.00%')
+ assert.equal(experiment.end,'2024-01-21');assert.match(experiment.stop,/tracking/)
+ assert.equal(weeklyExperiment(sample,'2024-01-15'),null)
+ assert.throws(()=>metrics('day,currency,revenue,expense,visits,orders,refunds\n2024-01-15,INR,10,2,4,1,abc',corrected))
  assert.equal(stats(data).now.rate,'25.00%')
  assert.equal(stats(data.slice(1)).change,null)
  assert.throws(()=>metrics('2024-01-14,INR,10,0,0,0',data))
@@ -325,6 +333,10 @@ test('Business review includes selected reporting totals. Calendar creates seven
  const data={source:'Search Console',values:[{name:'clicks',value:'126'}],at:new Date().toISOString(),start:'2026-10-03',end:'2026-10-07'}
  await assert.rejects(write('observations',data))
  assert((await hub.recordTotals(a.id,data)).ok)
+ const updated={...data,at:new Date(Date.parse(data.at)+1).toISOString(),values:[{name:'clicks',value:'126'}]}
+ assert((await hub.recordTotals(a.id,updated)).ok)
+ await assert.rejects(hub.recordTotals(a.id,data),/Stale/)
+ assert.deepEqual((await list())[0].studio.observationHistory,[data])
  await write('calendar',{theme:'New product',assignee:'Engineer',start:'2027-01-20'})
  assert.equal(new Set((await list())[0].tasks.map(t=>t.due)).size,7)
  assert.deepEqual(await hub.automaticQueue(),[])
@@ -369,6 +381,11 @@ test('Signed incoming requests are deduplicated. Reply reservation prevents repl
  hub.close();hub.init(root)
  await assert.rejects(hub.chatWrite(a.id,'replyState',reserve))
  assert.equal((await hub.conversation(a.id))[0].status,'Reserved')
+ await assert.rejects(hub.chatWrite(a.id,'replyState',{id:msg.id,status:'Sent'}))
+ await hub.chatWrite(a.id,'replyState',{id:msg.id,status:'Sent',receipt:'212'})
+ hub.close();hub.init(root)
+ assert.equal((await hub.conversation(a.id))[0].receipt,'212')
+ await assert.rejects(hub.chatWrite(a.id,'replyState',reserve))
 })
 
 
@@ -431,3 +448,388 @@ try {
 }finally{hub.close();rmSync(root,{recursive:true,force:true})}
 })
 
+
+test('One through four mixed jobs preserve peak samples and release all locks after pressure',()=>{
+ let stats={free:22,ram:32,cores:16,disk:55,load:22}
+ const pool=new Pool(()=>stats)
+ const jobs=['model','research','code','computer'].map((type,i)=>({id:String(i),type,locks:['shared-'+i]}))
+ for(const [i,job] of jobs.entries()){
+  assert.equal(pool.acquire(job),'')
+  assert.equal(pool.snapshot().running,i+1)
+ }
+ assert.equal(pool.acquire({...jobs[2],id:'elsewhere'}),'leased')
+ stats={...stats,free:1,load:99,disk:18}
+ assert.equal(pool.snapshot().heavy,0)
+ for(const job of jobs)pool.release(job.id)
+ stats={...stats,free:28,load:3,disk:60}
+ assert.equal(pool.snapshot().running,0)
+ assert.deepEqual(pool.snapshot().peaks,{jobs:4,cpu:99,free:1,disk:18})
+ assert.equal(pool.acquire(jobs[2]),'');pool.release('2')
+})
+
+test('Nine company briefings survive restarts, catch up once and expose missing days without raw prompts',async t=>{
+ const {root,write}=await fixture(t)
+ await write('mission',{...goal,goal:'Private objective deliberately omitted'})
+ const start=Date.parse('2027-01-02T03:00:00Z'),day=86400000
+ const read=async()=> (await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+ await hub.pauseAutomatic(true);assert.equal(await hub.captureBriefing(start),false)
+ await hub.pauseAutomatic(false)
+ for(let n=0;n<7;n++){
+  if(n===2)continue
+  if(n===3){hub.close();hub.init(root)}
+  assert.deepEqual(await Promise.all([hub.captureBriefing(start+n*day),hub.captureBriefing(start+n*day)]),[true,false])
+ }
+ const days=await read()
+ assert.equal(days.length,6);assert.equal(days[0].day,'2027-01-08')
+ assert.ok(!days.some(x=>x.day==='2027-01-04'))
+ assert.ok(days.every(x=>x.summary.length===9))
+ assert.equal(days[0].summary[0].goals[0].owner,goal.manager)
+ assert.ok(!JSON.stringify(days).includes('Private objective'))
+ for(let n=7;n<39;n++)await hub.captureBriefing(start+n*day)
+ assert.equal((await read()).length,31)
+})
+
+test('Account aliases and shared sessions serialize across companies until the resource is released',()=>{
+ const pool=new Pool(()=>({free:50,ram:64,disk:500,cores:16,load:2}))
+ const item=(id,account,secret)=>request({business:id,agents:[],browserProfiles:{shared:{origin:'https://test.example',account,secret}}},{id,action:'browse',params:{profile:'shared',account:'untrusted'}})
+ const one=item('a','Sample-Account','FH_KEY_BROWSER_FIRST')
+ assert.doesNotMatch(JSON.stringify(one.locks),/sample-account|fh_key/i)
+ assert.equal(pool.acquire(one),'')
+ assert.equal(pool.acquire(item('b','sample-account','FH_KEY_BROWSER_SECOND')),'leased')
+ assert.equal(pool.acquire(item('c','Other-Account','FH_KEY_BROWSER_FIRST')),'leased')
+ assert.equal(pool.acquire(item('d','Other-Account','FH_KEY_BROWSER_SECOND')),'')
+ pool.release('a')
+ assert.equal(pool.acquire(item('b','sample-account','FH_KEY_BROWSER_FIRST')),'')
+ const mail=id=>request({business:id,agents:[],mailbox:{email:'demo@example.org'}},{id,action:'draft',params:{}})
+ assert.equal(pool.acquire(mail('e')),'')
+ assert.equal(pool.acquire(mail('f')),'leased')
+})
+
+test('A controlled week pins a baseline, measures after close, preserves corrections and restores exact refunds',async t=>{
+ const {root,list,write}=await fixture(t)
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-14T06:30:00Z')})
+ const header='day,currency,revenue,expense,visits,orders,refunds\n'
+ const csv=header+Array.from({length:14},(_,i)=>'2026-01-'+String(i+1).padStart(2,'0')+',INR,50,15,100,4,2.01').join('\n')
+ await write('metrics',{csv})
+ const plan={proposal:'A shorter checkout increases successful orders.',start:'2026-01-15'}
+ const id=await write('planTrial',plan)
+ await assert.rejects(write('planTrial',plan),/already covers/)
+ await write('metrics',{csv:header+'2026-01-14,INR,50,15,100,2,4.02',replace:true})
+ const record={id,result:{control:{visits:200,orders:8,net:4500},variant:{visits:200,orders:9,net:4499},incident:false,reference:'lab-record-1'}}
+ await assert.rejects(write('measureTrial',record),/completed window/)
+ t.mock.timers.tick(8*86400000)
+ hub.close();hub.init(root)
+ await write('measureTrial',record)
+ await assert.rejects(write('measureTrial',record),/previous measurement/)
+ await hub.captureBriefing()
+ const [day]=await(await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+ assert.match(day.summary[0].trials[0].outcome,/Stopped .*lower net per visit.*0.500/)
+ const pass='example portable test passphrase only',file=join(root,'controlled.fhsafe')
+ await hub.encryptedBackup(file,pass)
+ await (await hub.openBackup(file,pass)).restore()
+ const companies=await list(),copy=companies[9].studio
+ assert.equal(copy.paused,true)
+ assert.equal(copy.metrics[0].refunds,402)
+ assert.equal(copy.corrections[0].previous.refunds,201)
+ assert.equal(copy.experiments[0].baselineRows[0].refunds,201)
+ assert.deepEqual(copy.experiments,companies[0].studio.experiments)
+})
+test('Weekly review catches up once after a missed Monday, preserving owners without task text',async t=>{
+ const {root,write}=await fixture(t)
+ const id=await write('task',{title:'Sensitive reason never included',assignee:'Engineer',due:'2025-01-01'})
+ await write('move',{id,status:'Blocked',reason:'Do not include this raw text'})
+ const start=Date.parse('2026-01-06T04:00:00Z')
+ for(const n of [0,1,6,7]){
+  await hub.captureBriefing(start+n*86400000)
+  hub.close();hub.init(root)
+ }
+ const days=await(await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+ assert.deepEqual(days.map(d=>d.summary[0].capacity?.week),[undefined,'2026-01-12',undefined,'2026-01-05'])
+ const sample=days[1].summary[0]
+ assert.equal(sample.capacity.roles.find(r=>r.name==='Engineer').blocked,1)
+ assert.equal(sample.exceptions.find(x=>x.id===id).owner,'Engineer')
+ assert.doesNotMatch(JSON.stringify(days),/Sensitive reason|raw text/)
+})
+
+test('Seven simulated IST days keep eight companies running through one outage and recover the ninth exactly once',async t=>{
+ const {root,list}=await fixture(t)
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-01T03:30Z')})
+ const change=async(c,op,payload)=>{
+  const res=await hub.dispatch(new Request('fh://workspace/api/hub',{method:'POST',headers:{'x-founder-hub':'1'},body:JSON.stringify({op,business:c.id,rev:c.rev,payload})}))
+  const data=await res.json()
+  assert.equal(res.status,200,data.error)
+  return data.company
+ }
+ const companies=await list(),scopes=new Map(),claims=new Set()
+ assert.equal(companies.length,9)
+ for(let c of companies){
+  if(c.stage==='Paused')c=await change(c,'editBusiness',{...c,stage:'Pilot'})
+  const key=crypto.randomUUID()
+  scopes.set(c.id,key)
+  await change(c,'mission',{...goal,goal:'Review local status '+key,team:['Engineer'],budget:3,expiresDays:10,repeat:'daily',autopilot:true})
+ }
+ for(let day=0;day<7;day++){
+  if(day)t.mock.timers.tick(86400000)
+  if(day===2||day===3)await change((await list())[0],'pauseJobs',{paused:day===2})
+  if(day===3){hub.close();hub.init(root)}
+  for(let step=0;step<3;step++){
+   await hub.advanceMissions()
+   const queue=await hub.automaticQueue()
+   assert.equal(queue.length,day===2?8:9,'day '+day+' step '+step)
+   for(const {business,run} of queue){
+    assert(!claims.has(run));claims.add(run)
+    const send=async(op,data={})=>{
+     const r=await hub.work(business,op,data,['FH_KEY_APICLAW'],'',run,undefined,run)
+     const body=await r.json()
+     assert.ok(r.ok,body.error)
+     return body
+    }
+    const {job}=await send('next')
+    const key=scopes.get(business)
+    assert.equal(job.agent,['General Manager','Engineer','Reviewer'][step])
+    assert.ok(job.brief.includes(key))
+    for(const [id,k] of scopes)if(id!==business)assert.ok(!job.brief.includes(k))
+    await send('check',{job:run,reserveModel:true})
+    const report=[JSON.stringify([{role:'Engineer',task:'Check scoped outcome',after:0}]),'Scoped result '+key,'PASS\nSimulated local review '+key][step]
+    await send('finish',{job:run,report,blocked:false})
+   }
+  }
+  await hub.advanceMissions()
+  assert.deepEqual(await hub.automaticQueue(),[])
+  assert.equal(await hub.captureBriefing(),true)
+  assert.equal(await hub.captureBriefing(),false)
+ }
+ assert.equal(claims.size,186)
+ const current=await list()
+ for(const [n,c] of current.entries()){
+  const m=c.studio.missions[0]
+  assert.equal(m.phase,'sleep')
+  assert.equal(m.round,n?7:6)
+  assert.equal(c.tasks.filter(t=>t.status==='Done').length,m.round*3)
+ }
+ const days=await(await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+ assert.equal(days.length,7)
+ assert.deepEqual(days[0].summary[1].allowance,{utc:'2026-01-07',used:3,reserved:0,remaining:247})
+ assert.equal(days.find(d=>d.summary[0].paused).summary[0].allowance.used,0)
+ assert.equal(days.filter(d=>d.summary[0].paused).length,1)
+ assert.ok(days.every(d=>d.summary.every(c=>c.goals.every(g=>g.owner&&g.next&&g.reviewAt))))
+})
+
+test('Growth comparisons reject invented baselines and unmeasured dependencies, then replan after a loss',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-14T04:00Z')})
+ const {write,list,root}=await fixture(t)
+ const csv=(day,n)=>Array.from({length:n},(_,i)=>'2026-01-'+String(day+i).padStart(2,'0')+',INR,80,3,100,4').join('\n')
+ await write('metrics',{csv:csv(1,14)})
+ const options=[{proposal:'Restore the full form',effect:70,confidence:40,hours:8,unknown:'Repeat visits'},
+  {proposal:'Use one clear button',effect:50,confidence:60,hours:2,unknown:'Accessibility'}]
+ const comparison={options,baseline:'4.00%',visits:700,orders:28,after:'',reason:'Prior weekly orders show room to improve.'}
+ const plan={proposal:options[1].proposal,comparison,start:'2026-01-15'}
+ await assert.rejects(write('planTrial',{...plan,comparison:{...comparison,orders:90}}),/Baseline changed/)
+ await assert.rejects(write('planTrial',{...plan,proposal:options[0].proposal}),/ranked proposal/)
+ const id=await write('planTrial',plan)
+ t.mock.timers.tick(8*86400000)
+ await write('metrics',{csv:csv(15,8)})
+ const next={...plan,start:'2026-01-23',comparison:{...comparison,after:id}}
+ await assert.rejects(write('planTrial',next),/Measure the last/)
+ const result={control:{visits:100,orders:4,net:5000},variant:{visits:100,orders:3,net:4000},reference:'Test cohort 1',incident:false}
+ await write('measureTrial',{id,result})
+ await assert.rejects(write('planTrial',{...next,comparison}),/Measure the last/)
+ options[1].confidence=5
+ next.proposal=options[0].proposal
+ next.comparison.reason='Lower net income in the previous button test.'
+ const followId=await write('planTrial',next)
+ t.mock.timers.tick(8*86400000)
+ await assert.rejects(write('measureTrial',{id:followId,result:{...result,reference:'  TEST cohort 1 '}}),/reference was already used/)
+ await write('measureTrial',{id:followId,result:{...result,reference:'Test cohort 2'}})
+ hub.close();hub.init(root)
+ const [follow,original]=(await list())[0].studio.experiments
+ assert.equal(follow.comparison.after,original.id)
+ assert.equal(follow.proposal,options[0].proposal)
+ assert.equal(original.comparison.options[1].confidence,60)
+ assert.ok(follow.stop&&follow.owner&&follow.end==='2026-01-29')
+})
+
+test('The 08:30 IST report includes overnight changes and is captured once across restart',async t=>{
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-31T18:31:00Z')})
+ const {root,write}=await fixture(t)
+ const at=s=>Date.parse(s)
+ const read=async()=> (await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+ assert.equal(await hub.captureBriefing(),false)
+ await write('metrics',{csv:'2027-01-01,INR,900,50,100,4'})
+ assert.equal(await hub.captureBriefing(at('2027-01-01T02:59:59Z')),false)
+ assert.equal((await read()).length,0)
+ hub.close();hub.init(root)
+ const morning=at('2027-01-01T03:00:00Z')
+ assert.deepEqual(await Promise.all([hub.captureBriefing(morning),hub.captureBriefing(morning)]),[true,false])
+ const [d]=await read()
+ assert.equal(d.day,'2027-01-01')
+ assert.match(d.summary[0].metrics,/Revenue INR 900.00/)
+ assert.equal(await hub.captureBriefing(at('2027-01-02T10:00:00Z')),true)
+ assert.equal(await hub.captureBriefing(at('2027-01-02T10:01:00Z')),false)
+ assert.equal((await read()).length,2)
+})
+
+const outcomeContract={version:1,kpi:'Orders per visit above 3%',scope:'Only the latest two weeks',exclude:'No outreach or production changes',accept:'Compare both periods and identify a check'}
+async function localPlan(t){
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-14T04:00Z')})
+ const f=await fixture(t)
+ const evidence=await f.write('task',{title:'Measurement policy',assignee:'Founder'})
+ await f.write('move',{id:evidence,status:'In review',evidence:'Count confirmed orders only.'})
+ await f.write('move',{id:evidence,status:'Done'})
+ const csv=Array.from({length:14},(_,i)=>'2026-01-'+String(i+1).padStart(2,'0')+',USD,100,25,100,'+(i<7?2:4)).join('\n')
+ const grant={...goal,budget:14,contract:outcomeContract,inputs:[evidence],includeMetrics:true}
+ await assert.rejects(f.write('mission',grant),/fourteen/)
+ await f.write('metrics',{csv})
+ await assert.rejects(f.write('mission',{...grant,autopilot:true}))
+ const id=await f.write('mission',grant)
+ await hub.advanceMissions()
+ const rows=['baseline','trend','evidence1'].map(tool=>({...step('Calculate '+tool),tool}))
+ for(let i=3;i<12;i++)rows.push({...step('Inspect observation '+i,i),tool:'draft',...(i===3?{also:[1,2]}:{})})
+ return {...f,rows,id,state:async()=>(await f.list())[0].studio.missions[0]}
+}
+test('Twelve local steps bind two periods, authorized evidence, nine drafts and an independent reviewer across restart',async t=>{
+ const {id,root,list,state,rows,write}=await localPlan(t)
+ const planning=await deliver(JSON.stringify(rows))
+ assert.match(planning.brief,/Orders per visit above 3%/)
+ for(let i=3;i<12;i++){
+  await hub.advanceMissions()
+  if(i===4){hub.close();hub.init(root);await hub.advanceMissions()}
+  assert.equal((await hub.automaticQueue()).length,1)
+  const job=await deliver('Observation number '+i+' and limitations for this test')
+  if(i===3){
+   assert.match(job.brief,/2.00% to 4.00%/)
+   assert.match(job.brief,/Count confirmed orders only/)
+  }
+ }
+ await hub.advanceMissions()
+ const before=await state(),c=(await list())[0]
+ const quotes=before.steps.map(s=>c.tasks.find(x=>x.id===s.id).evidence.slice(0,60).trim())
+ const reviewer=await deliver(JSON.stringify({decision:'PASS',summary:'Reviewed both periods and the counting rule.',quotes}))
+ assert.equal(reviewer.agent,goal.reviewer)
+ await hub.advanceMissions()
+ assert.equal((await state()).used,14)
+ assert.ok((await state()).receipt)
+ await write('acceptCycle',{id})
+ assert.equal((await state()).issue,'Completed')
+ assert.equal((await hub.automaticQueue()).length,0)
+})
+for(const bad of ['cycle','shell','duplicate','unapproved','additional field'])test('Mixed plan rejects '+bad+' before child dispatch',async t=>{
+ const {rows,state}=await localPlan(t)
+ if(bad==='cycle')rows[3].after=12
+ if(bad==='shell')rows[3].tool='shell'
+ if(bad==='duplicate')rows[2].tool='trend'
+ if(bad==='unapproved')rows[2].tool='evidence2'
+ if(bad==='additional field')rows[3].path='other'
+ await deliver(JSON.stringify(rows))
+ await hub.advanceMissions()
+ assert.equal((await state()).phase,'stopped');assert.equal((await state()).used,1)
+ assert.equal((await hub.automaticQueue()).length,0)
+})
+test('A corrected metric invalidates pending local assignments',async t=>{
+ const {rows,write,state}=await localPlan(t)
+ await deliver(JSON.stringify(rows));await hub.advanceMissions()
+ const [entry]=await hub.automaticQueue()
+ assert.ok(entry)
+ await write('metrics',{csv:'2026-01-14,USD,12,2,100,1',replace:true})
+ await assert.rejects(invoke(entry,'next'))
+ await hub.advanceMissions()
+ assert.equal((await state()).phase,'stopped')
+})
+
+test('Reconcile refunds and four cost classes, block conflicting trials and restore the corrected book paused',async t=>{
+ const {root,list,write}=await fixture(t)
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-14T06:30:00Z')})
+ const metrics='day,currency,revenue,expense,visits,orders,refunds\n'
+ const dates=Array.from({length:14},(_,i)=>'2026-01-'+String(i+1).padStart(2,'0'))
+ await write('metrics',{csv:metrics+dates.map((d,i)=>d+(i===13?',INR,0,15,100,0,12.01':i===12?',INR,50,0,100,1,0':',INR,0,0,100,0,0')).join('\n')})
+ const header='day,currency,type,reference,order,amount\n'
+ const final=['refund,r1,order1,10','refund,r2,order1,2.01','bill,b1,,3','oneoff,p1,,5','provider,api1,,3','allocation,share1,,4'].map(x=>'2026-01-14,INR,'+x).join('\n')
+ const rows=header+'2026-01-12,INR,closed,empty,,0\n2026-01-13,INR,sale,s1,order1,50\n'+final
+ const submit=(csv,replace=false)=>write('reconcileDay',{csv,replace})
+ for(const [csv,err] of [
+  [rows.replace('share1','b1'),/Duplicate receipt/],[rows.replace('allocation,share1,,4','sale,share1,order1,4'),/Duplicate order/],
+  [rows.replace('2.01','40.01'),/exceeds/],[rows.replace('r2,order1','r2,unknown'),/lacks/],
+  [rows.replace('INR','GBP'),/Mixed/],[rows.replace('2.01','2.011'),/decimal/],
+  [rows.replace('bill,b1,,3','bill,b1,,2'),/Check income/],[rows.replace('bill,b1,,3','bill,b1,customer,3'),/blank/]
+ ])await assert.rejects(submit(csv),err)
+ assert.equal((await list())[0].studio.book,undefined)
+ await submit(rows)
+ await assert.rejects(submit(rows),/Already reconciled/)
+ await write('metrics',{replace:true,csv:metrics+'2026-01-14,INR,0,16,100,0,12.01'})
+ const plan={proposal:'Improve the mobile checkout',start:'2026-01-15'}
+ await assert.rejects(write('planTrial',plan),/Refresh the baseline/)
+ await assert.rejects(submit(header+final,true),/Check income/)
+ await submit(header+final.replace('api1,,3','api1,,4'),true)
+ await write('planTrial',plan)
+ hub.close();hub.init(root)
+ await hub.captureBriefing()
+ const [d]=await(await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+ assert.match(d.summary[0].reconciliation,/3\/7 days reconciled .*Sales INR 50.00 .*Refunds INR 12.01 .*Bills INR 3.00 .*One-off INR 5.00 .*Provider INR 4.00 .*Allocated INR 4.00 .*Net INR 21.99/)
+ assert.doesNotMatch(JSON.stringify(d),/share1|order1|api1/)
+ const original=(await list())[0].studio.book
+ assert.equal(original.rows.length,8)
+ assert.equal(original.history.length,6)
+ assert.equal(original.history.find(h=>h.previous.ref==='api1').previous.amount,300)
+ const file=join(root,'receipt.fhsafe'),pass='test register backup password only'
+ await hub.encryptedBackup(file,pass)
+ await (await hub.openBackup(file,pass)).restore()
+ const copy=(await list())[9].studio
+ assert.equal(copy.paused,true)
+ assert.deepEqual(copy.book,original)
+})
+
+test('A net revenue import deducts refunds once and preserves order identity across dates',async t=>{
+ const {write,list}=await fixture(t)
+ await write('metrics',{csv:'2026-01-10,USD,5,0,5,1\n2026-01-11,USD,5,0,5,1'})
+ const header='day,currency,type,reference,order,amount\n'
+ await write('reconcileDay',{csv:header+'2026-01-10,USD,sale,a,one,10\n2026-01-10,USD,refund,b,one,5',replace:false})
+ await assert.rejects(write('reconcileDay',{csv:header+'2026-01-11,USD,sale,c,one,5',replace:false}),/Duplicate order/)
+ await assert.rejects(write('reconcileDay',{csv:header+'2026-01-11,USD,sale,a,two,5',replace:false}),/Duplicate receipt/)
+ assert.equal((await list())[0].studio.book.rows.length,2)
+})
+
+test('Morning incident follows the same company through decline, restart, a gap and verified recovery',async t=>{
+ const {root,write}=await fixture(t)
+ t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-01-15T06:30:00Z')})
+ const daily='day,currency,revenue,expense,visits,orders,refunds\n'
+ const header='day,currency,type,reference,order,amount\n'
+ const add=async(values,offset)=>{
+  const rows=[],proof=[]
+  values.forEach((amount,i)=>{
+   const day='2026-01-'+String(i+offset).padStart(2,'0')
+   rows.push(day+',INR,'+amount+',3,100,1,0')
+   proof.push(day+',INR,sale,s'+day+',o'+day+','+amount,day+',INR,bill,b'+day+',,3')
+  })
+  await write('metrics',{csv:daily+rows.join('\n')})
+  await write('reconcileDay',{csv:header+proof.join('\n'),replace:false})
+ }
+ const read=async()=>{
+  assert.ok(await hub.captureBriefing())
+  const [d]=await(await hub.dispatch(new Request('fh://workspace/api/briefings'))).json()
+  assert.equal(d.summary[1].assessment.incident,undefined)
+  assert.equal(d.summary[1].assessment.days,0)
+  return d.summary[0].assessment
+ }
+ await add([...Array(7).fill(11),...Array(7).fill(2),1],1)
+ const first=await read()
+ assert.equal(first.version,1);assert.equal(first.through,'2026-01-14')
+ assert.equal(first.incident.severity,'Urgent')
+ assert.match(first.incident.evidence,/INR 56.00 .* INR -7.00/)
+ assert.equal(first.incident.state,'New')
+ assert.ok(first.owner)
+ hub.close();hub.init(root)
+ t.mock.timers.tick(86400000)
+ const next=await read()
+ assert.equal(next.incident.id,first.incident.id)
+ assert.equal(next.incident.state,'Continuing')
+ t.mock.timers.tick(86400000)
+ const missing=await read()
+ assert.equal(missing.incident.state,'Awaiting evidence')
+ assert.equal(missing.matched,13)
+ await add([90,80],16)
+ t.mock.timers.tick(86400000)
+ const resolved=await read()
+ assert.equal(resolved.incident.id,first.incident.id)
+ assert.equal(resolved.incident.state,'Recovered')
+ assert.equal(resolved.matched,14)
+})

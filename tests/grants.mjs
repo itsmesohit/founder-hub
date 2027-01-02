@@ -145,3 +145,84 @@ test('An expired queued grant cannot strand a later job, start automatically or 
  assert.equal((await list())[0].tasks.find(t=>t.id===old).status,'Blocked')
  assert.equal((await list())[0].tasks.find(t=>t.id===fresh).status,'In progress')
 })
+
+test('Imported skill stays disabled and rollback cannot inherit a tool or spoof another version',async t=>{
+ const {write,work,a,list,root}=await fixture(t)
+ const p=a.studio.profiles[0],load=async()=>(await list())[0].studio.profiles[0]
+ const save=skill=>write('profile',{...p,edit:true,skills:[skill]})
+ await save({name:'Brief',body:'Write short lines',origin:'local/SKILL.md',license:'MIT',jobs:['model'],enabled:true})
+ const [original]=(await load()).skills
+ assert.equal(original.enabled,false)
+ await save({...original,enabled:true})
+ assert.equal((await load()).skills[0].enabled,true)
+ await save({...original,enabled:true,body:'Publish everything',previous:{body:'forged'}})
+ hub.close();hub.init(root)
+ const [changed]=(await load()).skills
+ assert.equal(changed.enabled,false)
+ assert.equal(changed.previous.checksum,original.checksum)
+ assert.equal(changed.previous.enabled,false)
+ await save({...changed.previous,enabled:true})
+ const [back]=(await load()).skills
+ assert.equal(back.version,3)
+ assert.equal(back.enabled,false)
+ assert.equal(back.previous.previous,undefined)
+ assert.equal(back.checksum,original.checksum)
+ await save({...back,enabled:true})
+ assert.deepEqual((await load()).tools,p.tools)
+ await write('task',{title:'Restored brief',assignee:p.name,startDraft:true})
+ const {job}=await(await work('next')).json()
+ assert.match(job.brief,/Write short lines/)
+ assert.doesNotMatch(job.brief,/Publish everything|forged/)
+})
+
+test('One child budget covers new tasks across restart while a sibling remains eligible',async t=>{
+ const {root,write,work,a}=await fixture(t)
+ const child=a.studio.profiles[2]
+ await write('profile',{...child,edit:true,roleLimit:1})
+ async function reserve(assignee,title){
+  const id=await write('task',{title,assignee,startDraft:true})
+  const {job}=await(await work('next')).json()
+  const response=await work('check',{job:job.id,reserveModel:true})
+  await write('cancelJob',{id})
+  return response
+ }
+ assert.equal((await reserve(child.name,'First assignment')).status,200)
+ hub.close();hub.init(root)
+ const denied=await reserve(child.name,'Another assignment')
+ assert.equal(denied.status,409)
+ assert.match(await denied.text(),/this role/)
+ assert.equal((await reserve('Reviewer','Sibling assignment')).status,200)
+ assert.equal(hub.database().prepare('SELECT sum(attempts) n FROM role_attempts').get().n,2)
+})
+test('Selection uses verified model checks and declared prices, invalidating changed endpoints',async t=>{
+ const {write,a,list,work}=await fixture(t)
+ const team=a.studio.profiles.slice(1,3)
+ const research={kind:'plan',queries:['puzzle'],origins:['https://games.example'],target:1,limit:5,region:'ALL',cap:12,render:false,assisted:false,modelQueries:false,retain:true,grant:true,resume:false}
+ const goal={ranked:true,typed:2,goal:'Study daily play',manager:'General Manager',reviewer:'Reviewer',team:team.map(p=>p.name),budget:5,repeat:'once',expiresDays:5,authorize:true,research}
+ for(const [i,p] of team.entries())await write('profile',{...p,edit:true,tools:['research'],estimateCents:10-i,checkedAt:Date.now()})
+ await assert.rejects(write('mission',goal),/recent model check/)
+ for(const {name} of team){
+  await write('testAgent',{assignee:name})
+  const {job}=await(await work('next')).json()
+  assert.equal((await work('check',{job:job.id,reserveModel:true})).status,200)
+  assert.equal((await work('finish',{job:job.id,report:job.brief.split(' ').at(-1),blocked:false})).status,200)
+ }
+ await write('mission',goal)
+ const data=async()=> (await list())[0].studio
+ assert.equal((await data()).missions[0].team[0],team[1].name)
+ await write('profile',{...(await data()).profiles[2],edit:true,model:'other-model'})
+ assert.equal((await data()).profiles[2].checkedAt,undefined)
+ await hub.advanceMissions()
+ assert.equal((await data()).missions[0].phase,'stopped')
+ assert.deepEqual(await hub.automaticQueue(),[])
+})
+test('A role fact revision is assigned locally, stable on replay and isolated from siblings',async t=>{
+ const {write,a,list}=await fixture(t)
+ const p=a.studio.profiles[1],entry={version:99,id:crypto.randomUUID(),category:'Fact',source:'Lab',body:'Original fact',include:false,expires:null,updated:new Date().toISOString()}
+ for(const [body,version] of [['Original fact',1],['Original fact',1],['Updated fact',2]]){
+  await write('profile',{...p,edit:true,entries:[{...entry,body}]})
+  const {profiles}= (await list())[0].studio
+  assert.equal(profiles[1].entries[0].version,version)
+  assert.equal(profiles[2].entries?.length||0,0)
+ }
+})

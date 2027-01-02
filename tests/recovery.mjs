@@ -109,3 +109,38 @@ test('Sample Studio, Example Shop and Demo Press each survive a deliverable, blo
   assert.equal(c.studio.runs.length,0)
  }
 })
+
+test('Portable recovery carries consumed task, role, business and device allowances without granting access or charging twice',async t=>{
+ const root=tmp(t),file=path.join(root,'allowance.fhsafe')
+ let [c]=await list()
+ const profile=c.studio.profiles[2]
+ await change(c,'profile',{...profile,edit:true,roleLimit:1,jobLimit:1,dailyLimit:4})
+ await change(c,'task',{title:'Only budgeted call',assignee:profile.name,startDraft:true})
+ const {job}=await(await hub.work(c.id,'next',{},['FH_KEY_APICLAW'])).json()
+ assert.equal((await hub.work(c.id,'check',{job:job.id,reserveModel:true})).status,200)
+ assert.equal((await hub.work(c.id,'finish',{job:job.id,report:'Example',blocked:false})).status,200)
+ await hub.encryptedBackup(file,pass)
+ await hub.restoreDrill(file,pass)
+ const used=()=>hub.database().prepare('SELECT SUM(attempts) n FROM model_attempts').get().n
+ await(await hub.openBackup(file,pass)).restore()
+ assert.equal(used(),1)
+ hub.close();hub.init(path.join(root,'new-device'))
+ await(await hub.openBackup(file,pass)).restore()
+ assert.equal(used(),1)
+ c=(await list())[9]
+ assert(c.studio.paused)
+ assert.equal(c.studio.dailyLimit,4)
+ assert.equal(c.studio.carry.tasks.find(x=>x.id===job.task).used,1)
+ assert.equal(c.studio.carry.roles.find(x=>x.name===profile.name).used,1)
+ assert.equal(c.studio.profiles[2].roleLimit,1)
+ assert.equal(c.studio.profiles[2].secret,'')
+ await change(c,'editBusiness',{...c,stage:'Pilot'})
+ await change(c,'pauseJobs',{paused:false})
+ await change(c,'profile',{...profile,edit:true})
+ await change(c,'task',{title:'Attempt after restore',assignee:profile.name,startDraft:true})
+ const {job:next}=await(await hub.work(c.id,'next',{},['FH_KEY_APICLAW'])).json()
+ const denied=await hub.work(c.id,'check',{job:next.id,reserveModel:true})
+ assert.equal(denied.status,409)
+ assert.match(await denied.text(),/this role/)
+ assert.equal(used(),1)
+})
