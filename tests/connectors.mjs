@@ -86,3 +86,61 @@ test('Private team server uses device authentication, single use changes, local-
  assert.equal((await visit()).code,403)
 })
 
+
+test('Google desktop consent uses one-time loopback state and PKCE. Scheduled reads renew once and stop after revocation',async()=>{
+ const {createHash}=await import('node:crypto')
+ for(const [source,resource,scope,report] of [
+  ['Analytics','222','analytics.readonly',{rows:[{metricValues:[1,2,3,4,5].map(value=>({value}))}]}],
+  ['Search Console','sc-domain:example.invalid','webmasters.readonly',{rows:[{clicks:3,impressions:50,ctr:0.06,position:1}]}],
+  ['AdSense','pub-123456789123','adsense.readonly',{totals:{cells:[2,4,5].map(value=>({value}))}}]
+ ]){
+  let permit=true,challenge,requests=0,saved,record,tokenCalls=0
+  const guard=()=>assert(permit)
+  const open=async link=>{
+   const u=new URL(link),q=u.searchParams
+   assert.equal(u.origin,'https://accounts.google.com')
+   assert.equal(q.get('scope'),'https://www.googleapis.com/auth/'+scope)
+   assert.equal(q.get('code_challenge_method'),'S256')
+   challenge=q.get('code_challenge')
+   const back=q.get('redirect_uri')
+   assert.equal(new URL(back).hostname,'127.0.0.1')
+   assert.equal((await fetch(back+'?code=a&state=wrong')).status,403)
+   assert.equal((await fetch(back+'?code=test&state='+q.get('state'))).status,200)
+  }
+  const request=async(url,o)=>{
+   requests++
+   assert.equal(o.redirect,'error')
+   if(url==='https://oauth2.googleapis.com/token'){
+    tokenCalls++
+    if(o.body.get('grant_type')==='authorization_code'){
+     assert.equal(createHash('sha256').update(o.body.get('code_verifier')).digest('base64url'),challenge)
+     assert.equal(o.body.get('code'),'test')
+    }else assert.equal(o.body.get('refresh_token'),'renew')
+    return Response.json({access_token:'read',refresh_token:'renew',token_type:'Bearer',scope:'https://www.googleapis.com/auth/'+scope})
+   }
+   assert.equal(o.headers.Authorization,'Bearer read')
+   return Response.json(report)
+  }
+  const signal=new AbortController().signal
+  const grant=await analytics.connect({business:'sample',client:{client_id:'test.apps.googleusercontent.com',client_secret:'test'},source,resource,guard,request,signal,open})
+  const now=Date.parse('2026-06-07T19:00:00Z')
+  const run=g=>analytics.sync({grant:g,guard,request,signal,save:x=>saved=x,record:async x=>{record=x},now})
+  assert(await run(grant));assert.equal(tokenCalls,2)
+  assert.equal(record.source,source);assert.equal(record.end,'2026-06-05')
+  assert(!JSON.stringify(record).includes('renew'))
+  assert.equal(await run(saved),false);assert.equal(requests,3)
+  assert(!analytics.ready({...grant,expires:now},now))
+  assert(!analytics.ready({...grant,state:'Check interrupted read'},now+86400000))
+  permit=false;await assert.rejects(run(grant));assert.equal(requests,3)
+ }
+})
+test('A Google grant cannot silently expand scope, fall back to another account, or auto-retry a failure',async()=>{
+ const grant={business:'sample',client:{client_id:'test.apps.googleusercontent.com',client_secret:'test'},source:'Analytics',resource:'222',refresh:'test',state:'Ready',expires:Date.now()+86400000}
+ let calls=0,g
+ const options={grant,guard(){},request:async()=>{calls++;return Response.json({access_token:'read',token_type:'Bearer',scope:'wrong'})},
+  record:async()=>assert.fail('No report'),save:v=>g=v,signal:new AbortController().signal}
+ await assert.rejects(analytics.sync(options),/different permissions/)
+ assert.match(g.state,/failed/)
+ assert.equal(await analytics.sync({...options,grant:g}),false)
+ assert.equal(calls,1)
+})

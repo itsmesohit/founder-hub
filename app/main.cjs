@@ -11,7 +11,8 @@ const {install,hub,focus}=require('./host.cjs')
 const {KEY,MODEL,openAccount,checkScope}=require('./apiclaw.cjs')
 let teamServer
 const hooks=new Map()
-const stopListeners=()=>{teamServer?.close();teamServer?.closeAllConnections();teamServer=null;for(const s of hooks.values()){s.close();s.closeAllConnections()}hooks.clear()}
+const reportWork=new Map()
+const stopListeners=()=>{for(const controller of reportWork.values())controller.abort();teamServer?.close();teamServer?.closeAllConnections();teamServer=null;for(const s of hooks.values()){s.close();s.closeAllConnections()}hooks.clear()}
 let account
 let draftSession=null,draftMessage=''
 function endDrafts(message=''){
@@ -72,8 +73,65 @@ async function heartbeat(){
    try{safety.sweepScratch(directory(id),id)}catch{stopWarning='Check local temporary folders. Cleanup was incomplete.'}
   }
  }
+ if(idle&&diskFree()>=1)void reportTick().catch(()=>{stopWarning='Check scheduled imports under Connections.'})
  try{await maintenance.run(idle&&diskFree()>=1)}
  catch{stopWarning='Check available space and status storage.'}
+}
+const google=require('./google-read.cjs')
+function reportFile(id,source){
+ ensure(google.sources.includes(source),'Unknown report')
+ return path.join(directory(id),'google-'+google.sources.indexOf(source)+'.bin')
+}
+function readReport(id,source){
+ const file=reportFile(id,source)
+ if(!fs.existsSync(file))return
+ ensure(safeStorage.isEncryptionAvailable(),'Private storage unavailable.')
+ const g=JSON.parse(safeStorage.decryptString(fs.readFileSync(file)))
+ ensure(g.business===id&&g.source===source,'Google connection does not match this business.')
+ return g
+}
+function saveReport(g){
+ ensure(safeStorage.isEncryptionAvailable(),'Private storage unavailable.')
+ atomic(reportFile(g.business,g.source),safeStorage.encryptString(JSON.stringify(g)))
+}
+function reportStatus(id){
+ return google.sources.flatMap(source=>{
+  try{
+   const g=readReport(id,source)
+   return g?[{source,resource:g.resource,last:g.last,state:g.expires>Date.now()?g.state:'Expired',expires:g.expires}]:[]
+  }catch{return [{source,state:'Unlock the vault or disconnect'}]}
+ })
+}
+function reportGuard(id,controller){
+ available();controller.signal.throwIfAborted()
+ const s=stateFor(id)
+ ensure(!exiting&&!host.importing()&&known.has(id)&&!s.held&&!s.stagePaused,'Check the business and paused jobs.')
+}
+async function reportTick(){
+ if(reportWork.size||hub.automaticPaused()||locked||gate.stopped||exiting||host.importing())return
+ for(const id of known.keys()){
+  const s=stateFor(id)
+  if(s.held||s.stagePaused)continue
+  for(const source of google.sources){
+   let grant
+   try{grant=readReport(id,source)}catch{stopWarning='Unlock or disconnect unavailable Google reports.';continue}
+   if(!google.ready(grant,Date.now()))continue
+   const controller=new AbortController(),key=reportFile(id,source)
+   const guard=()=>{
+    reportGuard(id,controller)
+    ensure(!hub.automaticPaused()&&grant.expires>Date.now()&&readReport(id,source)?.id===grant.id,'Google grant changed.')
+   }
+   reportWork.set(key,controller)
+   try{
+    await google.sync({grant,guard,save:saveReport,record:async data=>{
+     guard()
+     ensure((await hub.recordTotals(id,data)).ok,'Check the daily report.')
+     host.changed()
+    },signal:controller.signal})
+   }finally{reportWork.delete(key)}
+   return
+  }
+ }
 }
 const devices=new Map(),busy=new Set()
 const capacity=require('./capacity.cjs')
@@ -210,7 +268,7 @@ function list(){
    let keys=[],locked=false
    try{keys=Object.keys(getKeys(dir))}catch{locked=true}
    const st=stateFor(c.business)
-   profiles.push({...publicState(c),researchOrigins:c.researchOrigins||[],keys,locked,status:{...st}})
+   profiles.push({...publicState(c),reports:reportStatus(c.business),researchOrigins:c.researchOrigins||[],keys,locked,status:{...st}})
   }catch{issues.push(ent.name)}
  }
  const order=[...known.keys()];profiles.sort((a,b)=>order.indexOf(a.business)-order.indexOf(b.business));return {profiles,issues,stopped:gate.stopped,stopWarning,emergencyPending,autoPaused:hub.automaticPaused(),drafts:!!draftSession,draftMessage,claw:account.state(),free:Math.round(os.freemem()/1073741824*10)/10,total:Math.round(os.totalmem()/1073741824),running:busy.size,capacity:pool.snapshot(),build:versionNumber,freeDisk:diskFree(),protection:safeStorage.isEncryptionAvailable()}
@@ -643,6 +701,32 @@ async function command(op,p={}){
   await hub.chatWrite(id,'replyState',{id:item.id,status,receipt})
   host.changed()
   return status==='Sent'?'Provider accepted the reply':'Check the provider. No automatic retry.'
+ }
+ if(op==='googleLink'||op==='googleForget'){
+  const {source,resource}=p,key=reportFile(id,source)
+  ensure(known.has(id),'Choose a business.')
+  if(op==='googleForget'){
+   if(!await confirm('Remove '+source+' for '+known.get(id)+'?','Stop this schedule and delete its local grant. You can also revoke access in your Google account.','Disconnect'))return 'Cancelled'
+   reportWork.get(key)?.abort()
+   fs.rmSync(key,{force:true})
+   return 'Removed the local grant.'
+  }
+  google.validateResource(source,resource)
+  ensure(!reportWork.has(key)&&safeStorage.isEncryptionAvailable(),'Wait for the current read or unlock the Windows vault.')
+  const controller=new AbortController(),guard=()=>reportGuard(id,controller)
+  reportWork.set(key,controller)
+  try{
+   guard()
+   if(!await confirm('Connect '+source+' for '+known.get(id)+'?',resource+'\nSelect your Google Desktop client JSON, then grant read-only access in the browser. Save an encrypted refresh token on this PC. Read one day of totals daily for 30 days, with a three-day reporting delay. Provider quotas or charges may apply. Replaces this service’s previous schedule.','Choose client file'))return 'Cancelled'
+   const result=await dialog.showOpenDialog(win,{title:'Desktop OAuth client JSON',properties:['openFile'],filters:[{name:'Google client',extensions:['json']}]})
+   if(result.canceled)return 'Cancelled'
+   const file=result.filePaths[0],st=fs.lstatSync(file)
+   ensure(st.isFile()&&st.size<16384,'Choose a small desktop client file.')
+   const client=JSON.parse(fs.readFileSync(file,'utf8')).installed
+   const grant=await google.connect({client,source,resource,business:id,open:url=>shell.openExternal(url),signal:controller.signal,guard})
+   guard();saveReport(grant)
+   return 'Consent saved. The first successful import will appear under Operations.'
+  }finally{reportWork.delete(key)}
  }
  if(op==='totals'){
   available()
