@@ -207,13 +207,13 @@ test('Four distinct recent results back a local rollout review. Reopening eviden
  assert((await list()).every(x=>!x.studio.pilot))
 })
 
-// Run only with an independently reviewed and locally built 3.1.0 app directory.
+// Run only with an independently reviewed and locally built 3.1.0 or 3.1.1 app directory.
 // All database writes use a throwaway profile, never the previous installation.
-if(process.env.FOUNDER_PREVIOUS_APP)test('Real 3.1.0 store and reader preserve files across a 3.1.1 upgrade and a paused rollback',async t=>{
+if(process.env.FOUNDER_PREVIOUS_APP)test('Prior release and current reader preserve files across upgrade and paused rollback',async t=>{
  const app=process.env.FOUNDER_PREVIOUS_APP
  assert(path.isAbsolute(app))
  const previous=require(path.join(app,'package.json')).version
- assert.equal(previous,'3.1.0')
+ assert(['3.1.0','3.1.1'].includes(previous))
  const old=require(path.join(app,'local.cjs'))
  const legacy=require(path.join(app,'upgrade.cjs'))
  const current=require('../app/upgrade.cjs')

@@ -52,3 +52,16 @@ test('Multi-engine plan proof never authenticates a specific provider or offers 
  assert.equal(status.account,'Serper')
  assert.equal(status.auth,'Verify individual sources')
 })
+test('A successful keyless plan records a result without claiming a Brave check or an authenticated account',()=>{
+ const facts=evidence(),c={business:'test',agents:[role]}
+ const read=()=>facts.rows(c,role,[],{},null,'version',false).find(x=>x.action==='research')
+ assert.equal(read().setup,false)
+ assert.match(read().next,/keyless/)
+ facts.note(c,role.name,'research','version',true,'plan')
+ const row=read()
+ assert.equal(row.brave,false)
+ assert.equal(row.status,'Operation returned')
+ assert.equal(row.auth,'Verify individual sources')
+ facts.note(c,role.name,'research','version',false,'plan')
+ assert.equal(read().setup,false)
+})

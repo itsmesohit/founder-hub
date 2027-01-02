@@ -833,3 +833,27 @@ test('Morning incident follows the same company through decline, restart, a gap 
  assert.equal(resolved.incident.state,'Recovered')
  assert.equal(resolved.matched,14)
 })
+
+test('Readiness distinguishes memory, disk, CPU, reservations and locks without leaking job information',async()=>{
+ const {minimum,isHold}=await import('../app/capacity.cjs').then(x=>x.default)
+ const m={ram:16,free:12,cores:16,load:20,disk:60}
+ const pool=new Pool(()=>m)
+ const one={id:'a',type:'code',locks:['repo:private']}
+ const two={id:'b',type:'code',locks:[]}
+ for(const [type,free,disk,expected] of [['model',1,80,'light_ram'],['model',2,0,'light_disk'],['research',3,40,'heavy_ram'],['Ollama',5,19,'heavy_disk'],['code',6,null,'sample_unavailable']]){
+  assert.equal(minimum(type,free,disk),expected)
+  assert(isHold(expected))
+ }
+ assert.equal(pool.acquire(one),'')
+ for(const [change,code] of [[{load:90},'cpu_load'],[{cores:4},'cpu_slots'],[{free:6},'ram_slots'],[{disk:NaN},'sample_unavailable']]){
+  assert.equal(pool.canStart(two,{...m,...change}),code)
+  assert(isHold(code))
+ }
+ const jobs=[one,two,{...two,id:'c'}]
+ assert.equal(pool.canStart({...two,id:'d'},{...m,ram:64,free:56,disk:20},jobs),'disk_slots')
+ assert.equal(pool.canStart({...two,locks:one.locks}),'leased')
+ assert.equal(pool.jobs.size,1)
+ pool.release(one.id)
+ assert.equal(pool.canStart(two),'')
+ assert.equal(isHold(''),false)
+})

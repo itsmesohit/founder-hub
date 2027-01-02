@@ -1,4 +1,4 @@
-FOUNDER HUB LOCAL 3.1.1  |  Windows operator guide
+FOUNDER HUB LOCAL 3.1.2  |  Windows operator guide
 
 DEVELOPMENT BUILD
 Keep Windows protection enabled. Use a disposable standard account and sample
@@ -20,6 +20,10 @@ use CPU, available memory, free disk, role limits, daily usage and locks.
 Mixed workloads share the same pool. One heavy job needs at least 4 GB
 free RAM and 20 GB free disk. Individual reservations can require more.
 A large count is an estimate, never a promise. A wait preserves queued work.
+Use Check readiness to distinguish RAM, disk, CPU load and reservations.
+An account or repository lock needs the prior job to finish. Never start
+another copy of a task to clear a hold. A missing search key is specific
+to the selected provider. A SearXNG-only plan needs the local service.
 
 In Run agent, select Write and test code or Isolated computer. Check the
 exact job, local permissions, CPU and Docker capacity, then enable automatic
@@ -307,7 +311,7 @@ On upgrade, a private local/rollback subfolder stores a checked SQLite
 snapshot with automatic drafts paused. It is readable by anyone with
 filesystem access to it. Protect the entire local folder. Never upload it.
 This snapshot is for compatible schema recovery by the operator. It keeps
-old tasks and permissions. It is separate from the encrypted portable file.
+old business records. Pending runs, grants and leases are removed. It is separate from the encrypted portable file.
 See BUILD.md for the rollback drill. Never overwrite the only copy of your
 profile. Keep API usage counters, repo files and external records intact.
 

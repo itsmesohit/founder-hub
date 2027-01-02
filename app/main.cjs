@@ -3,7 +3,7 @@ const {app,BrowserWindow,dialog,shell,Menu,safeStorage,ipcMain,Notification}=req
 const fs=require('node:fs'), path=require('node:path'), os=require('node:os')
 const {execFile}=require('node:child_process')
 const {pathToFileURL}=require('node:url')
-const {accessReport,idRx,idFor,codeRx,InputError,ensure,policy,importPolicy,publicState,keyOK,safeEnv,bridgeOK,launchWorker}=require('./core.cjs')
+const {missingCredential,accessReport,idRx,idFor,codeRx,InputError,ensure,policy,importPolicy,publicState,keyOK,safeEnv,bridgeOK,launchWorker}=require('./core.cjs')
 const asset=path.join(__dirname,'logo.png'),page=pathToFileURL(path.join(__dirname,'index.html')).href
 const dist=app.isPackaged?process.resourcesPath:path.dirname(__dirname)
 const worker=path.join(dist,'worker'),node=app.isPackaged?path.join(dist,'runtime','node.exe'):(process.env.FH_DEV_NODE||'node')
@@ -498,8 +498,7 @@ function connectionHold(id,secrets,search){
   const local=secrets.filter(x=>x&&x!==KEY)
   if(search||local.length){
    const keys=getKeys(directory(id))
-   if(search&&!keys.FH_KEY_SEARCH)return 'search_key'
-   if(local.some(x=>!keys[x]))return 'missing_key'
+   return missingCredential(keys,local,search)
   }
   return ''
  }catch{return 'vault'}
@@ -527,7 +526,8 @@ async function inspectQueued(id,run){
    if(hold)return hold
   }
   const action=state.action==='model'&&role.format==='Ollama'?'Ollama':state.action
-  if(!continuity.enough(os.freemem(),diskFree(),action))return continuity.isHeavy(action)?'heavy':'resources'
+  const minimum=capacity.minimum(action,os.freemem()/1073741824,diskFree())
+  if(minimum)return minimum
   return state.automatic?'automatic':'manual'
  }catch{return 'policy'}
 }
@@ -552,10 +552,10 @@ async function autoTurn(){
   const id=j.business
   const ready=await inspectQueued(id,j.run)
   if(ready!=='automatic'){
-   const phase=['missing_key','search_key'].includes(ready)?'missing_key':
+   const phase=['missing_key','search_key','tavily_key','serper_key','reach_key'].includes(ready)?'missing_key':
     ['device_limit','business_limit','role_limit','task_limit','quota'].includes(ready)?'quota':
     ['authorization','policy','file_type','core','vault'].includes(ready)?'policy':
-    ['resources','heavy','leased'].includes(ready)?'resources':ready==='cooldown'?'cooldown':''
+    capacity.isHold(ready)?'resources':ready==='cooldown'?'cooldown':''
    if(phase)await hub.progress(id,j.run,phase)
    continue
   }

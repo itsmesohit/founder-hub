@@ -12,15 +12,15 @@ InstallDir "$LOCALAPPDATA\Programs\Founder Hub Local"
 RequestExecutionLevel user
 SetCompressor /SOLID zlib
 CRCCheck force
-VIProductVersion "3.1.1.0"
+VIProductVersion "3.1.2.0"
 VIAddVersionKey "ProductName" "Founder Hub Local"
 VIAddVersionKey "FileDescription" "Founder Hub Local Setup"
-VIAddVersionKey "FileVersion" "3.1.1"
+VIAddVersionKey "FileVersion" "3.1.2"
 VIAddVersionKey "LegalCopyright" "Founder Hub Local"
 !define MUI_ICON "app/desktop.ico"
 !define MUI_UNICON "app/desktop.ico"
 !define MUI_ABORTWARNING
-!define MUI_WELCOMEPAGE_TITLE "Install Founder Hub Local 3.1.1"
+!define MUI_WELCOMEPAGE_TITLE "Install Founder Hub Local 3.1.2"
 !define MUI_WELCOMEPAGE_TEXT "Your private dashboard, APIClaw connection and code reviews on Windows.$\r$\n$\r$\nThe app installs for your account and includes its own Node runtime. Allow 1.5 GB of free space. No sign-in, Node installation or pairing key is needed for local work. Online services are optional.$\r$\n$\r$\nClose any running copy of Founder Hub Local first. Development build. Back up first. Upgrades start with workers stopped."
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Founder Hub Local.exe"
 !define MUI_FINISHPAGE_SHOWREADME "$INSTDIR\resources\worker\Windows-guide.txt"
@@ -57,7 +57,7 @@ Section "Founder Hub Local"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FounderHubLocal" "DisplayName" "Founder Hub Local"
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FounderHubLocal" "UninstallString" '"$INSTDIR\Uninstall.exe"'
  WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FounderHubLocal" "DisplayIcon" "$INSTDIR\Founder Hub Local.exe"
- WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FounderHubLocal" "DisplayVersion" "3.1.1"
+ WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FounderHubLocal" "DisplayVersion" "3.1.2"
  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FounderHubLocal" "NoModify" 1
  WriteRegDWORD HKCU "Software\Microsoft\Windows\CurrentVersion\Uninstall\FounderHubLocal" "NoRepair" 1
 SectionEnd

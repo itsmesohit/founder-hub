@@ -66,7 +66,8 @@ function evidence(clock=Date.now){
    const allowed=entitled&&!paused
    const local=['openhuman','routine','read','write','computer','browse','mcp','app','code'].includes(action)
    const sharedModel=action==='model'&&role.secret==='FH_KEY_APICLAW'
-   const setup=!!configured[action]
+   const localPlan=action==='research'&&fact?.route==='plan'&&!searchKeys.length
+   const setup=!!configured[action]||!!(localPlan&&fact.ok)
    const required=({code:['git','docker'],pull:['git','docker'],browse:['edge'],computer:['docker']})[action]||[]
    const installed=system?(['ipc',...required].every(k=>system[k])?'Ready':'Check system'):'Run checks'
    const account=action==='model'?sharedModel?'Shared APIClaw':role.format+' · '+role.model:
@@ -76,7 +77,7 @@ function evidence(clock=Date.now){
    const outcome=fact?.ok&&setup
    const status=failedShared?'Provider error':!fact?'No evidence':outcome?'Operation returned':'Unconfirmed'
    const auth=action==='research'&&fact?.route==='plan'?'Verify individual sources':local?'Not inferred':!setup?'Missing setup':failedShared?'Recheck key':outcome&&(!['model','review'].includes(action)||role.secret)?'Request accepted':'Unverified'
-   const next=paused?'Worker starts are paused.':!allowed?'Off for this role. Enable only for an approved task.':!setup?'Check the credential and resource settings. '+hint:hint
+   const next=paused?'Worker starts are paused.':!allowed?'Off for this role. Enable only for an approved task.':action==='research'&&!searchKeys.length?'For keyless search, choose a SearXNG plan and check the local service. Direct search needs Brave.':!setup?'Check the credential and resource settings. '+hint:hint
    return {brave:action==='research'&&has('FH_KEY_SEARCH'),action,name,installed,setup,allowed,auth,account,status,at:fact?.at||0,next}
   })
  }
