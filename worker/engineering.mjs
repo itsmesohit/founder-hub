@@ -414,6 +414,7 @@ export async function pullJob(job,c,{verify,checks=testTree,remote=remoteHead,re
  await checkCandidate(c,v,job.agent,'pull')
  await verify()
  insist(await remote(cwd,v.repo,v.base,auth)===v.baseSha,'GitHub base has moved. Refresh the source and create a new candidate.')
+ await verify()
  const tip=await remote(cwd,v.repo,branch,auth)
  if(tip){
   insist(tip===v.sha,'Existing branch has an unexpected revision. Nothing changed.')
@@ -436,9 +437,12 @@ export async function pullJob(job,c,{verify,checks=testTree,remote=remoteHead,re
  try{
   await verify()
   await checkCandidate(c,v,job.agent,'pull')
+  await verify()
   await remote(cwd,v.repo,branch,auth,v.sha)
   await verify()
-  insist(await remote(cwd,v.repo,branch,auth)===v.sha&&await remote(cwd,v.repo,v.base,auth)===v.baseSha,'Unexpected remote revision.')
+  insist(await remote(cwd,v.repo,branch,auth)===v.sha,'Unexpected remote revision.')
+  await verify()
+  insist(await remote(cwd,v.repo,v.base,auth)===v.baseSha,'Unexpected remote base.')
   await verify()
   const res=await request('https://api.github.com/repos/'+v.repo+'/pulls',{
    method:'POST',redirect:'error',signal:AbortSignal.timeout(25000),

@@ -151,7 +151,7 @@ async function gmail(op,p,c,verify,job){
  })
  return receipt.visibility+' · '+receipt.id+' · '+p.to+' · '+files.length+' attachments'
 }
-async function workflow(action,p,c,verify){
+async function workflow(action,p,c,verify,job){
  const w=own(c.workflows,p.target)
  check(w&&w.action===action&&/^[\w.-]+\/[\w.-]+$/.test(w.repo)&&/^[\w.-]+\.ya?ml$/.test(w.file)&&w.ref,'Choose a configured workflow and ref')
  check(p.inputs&&Object.keys(p.inputs).every(key=>w.inputs.includes(key)&&typeof p.inputs[key]==='string'),'Unexpected workflow input')
@@ -167,22 +167,29 @@ async function workflow(action,p,c,verify){
   check(rev.sha===w.commit,'Deployment revision moved. Review again.')
  }
  await verify()
- const r=await http(base+'workflows/'+w.file+'/dispatches',{ref:w.ref,inputs:p.inputs},h)
+ // Persist intent before dispatch. A timeout is not permission to send again.
+ const identity=['workflow',w.repo,w.file,w.ref,w.commit,job.task||job.id,Object.entries(p.inputs).sort(([a],[b])=>a.localeCompare(b))]
+ const accepted=await once(c.business,identity,verify,async()=>{
+  const response=await http(base+'workflows/'+w.file+'/dispatches',{ref:w.ref,inputs:p.inputs,return_run_details:true},h)
+  check(Number.isSafeInteger(response.workflow_run_id)&&response.workflow_run_id>0,'Missing run identity')
+  return {id:response.workflow_run_id,visibility:'Dispatched'}
+ })
+ const r={workflow_run_id:accepted.id}
  const receipt='GitHub accepted '+w.repo+' / '+w.file+' at '+w.ref+'. '
- if(!r.workflow_run_id)return receipt+'No run ID returned. Confirm status before approval.'
  const link='https://github.com/'+w.repo+'/actions/runs/'+r.workflow_run_id
  for(let i=0;i<24;i++){
   if(i)await sleep(10000)
   let status
   await verify()
-  try{status=await http(base+'runs/'+r.workflow_run_id,undefined,h)}catch{return receipt+link+' · status unavailable'}
+  try{status=await http(base+'runs/'+r.workflow_run_id,undefined,h)}catch{throw new Declined(receipt+link+' · status unavailable. Reconcile before any retry.')}
+  check(status.id===accepted.id&&status.path==='.github/workflows/'+w.file&&status.event==='workflow_dispatch','Wrong run identity. Inspect '+link)
   if(action==='aws')check(status.head_sha===w.commit&&status.path==='.github/workflows/'+w.file&&status.event==='workflow_dispatch','Run identity changed. Inspect the deployment before retrying.')
   if(status.status==='completed'){
    check(status.conclusion==='success','Workflow did not succeed. Review '+link)
    return receipt+'Workflow succeeded. Verify the target environment. '+link
   }
  }
- return receipt+'Still pending. Check before approval. '+link
+ throw new Declined(receipt+'Still pending. Check before approval. '+link)
 }
 const browserEnv=()=>Object.fromEntries(Object.entries(process.env).filter(([key])=>/^(PATH|HOME|LANG|DISPLAY|USER|XAUTHORITY|TMPDIR|SystemRoot|TEMP|TMP|LOCALAPPDATA|WAYLAND_DISPLAY|XDG_RUNTIME_DIR|APPDATA|USERPROFILE|SystemRoot|WINDIR|SystemDrive|COMSPEC|PATHEXT|TEMP|TMP|LOCALAPPDATA|ProgramFiles|ProgramFiles\(x86\))$/i.test(key)))
 import {guarded,session,BrowserPause} from './guarded-browser.mjs'
@@ -243,7 +250,7 @@ export async function perform(job,c,verify){
   try{output=await mcpJob(job,c,verify)}catch(e){if(e instanceof IntegrationError)throw new Declined(e.message);throw e}
  }else if(action==='browse')output=await browse(p,c,verify,job.agent)
  else if(['inbox','draft','send'].includes(action))output=await gmail(action,p,c,verify,job)
- else if(['github','aws'].includes(action))output=await workflow(action,p,c,verify)
+ else if(['github','aws'].includes(action))output=await workflow(action,p,c,verify,job)
  else if(['read','write'].includes(action)){
   check(c.workspace&&/^[a-zA-Z0-9][\w -]{0,95}\.(txt|md|csv|json)$/i.test(p.file)&&typeof p.file==='string','Use one plain filename in the dedicated workspace')
   const folder=await realpath(c.workspace)

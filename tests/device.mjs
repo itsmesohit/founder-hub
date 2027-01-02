@@ -39,7 +39,8 @@ test('Gmail, GitHub, AWS and app connector payloads obey local restrictions with
  t.mock.method(globalThis,'fetch',async(url,init)=>{
   if(url.endsWith('/profile'))return Response.json({emailAddress:mailbox.email})
   requests.push({url,body:init.body&&JSON.parse(init.body)})
-  return Response.json(url.endsWith('commits/main')?{sha:'a'.repeat(40)}:url.endsWith('dispatches')?{workflow_run_id:1}:url.includes('actions/runs/')?{head_sha:'a'.repeat(40),path:'.github/workflows/deploy-ecs.yml',event:'workflow_dispatch',status:'completed',conclusion:'success'}:{id:'dummy'})
+  const file=requests.findLast(x=>x.url.endsWith('/dispatches'))?.url.split('/').at(-2)
+  return Response.json(url.endsWith('commits/main')?{sha:'a'.repeat(40)}:url.endsWith('dispatches')?{workflow_run_id:1}:url.includes('actions/runs/')?{id:1,head_sha:'a'.repeat(40),path:'.github/workflows/'+file,event:'workflow_dispatch',status:'completed',conclusion:'success'}:{id:'dummy'})
  })
  const p={to:'test@example.org',subject:'Test',text:'fixture'}
  await assert.rejects(act('send',p,{mailTo:[]}))
@@ -173,4 +174,30 @@ test('Agent turn limit, cancellation and guest failure do not silently complete 
  await assert.rejects(computer(job,sandboxPolicy,{ask,run:fakeEngine(dropped),verify:async()=>{if(++checks>2)throw Error('stopped')}}),/stopped/)
  assert.equal(dropped.at(-1).args[0],'rm')
  assert.ok(!dropped.some(c=>c.args.includes('/bin/bash')))
+})
+test('Workflow status cannot turn a lost reply, missing run or mismatched run into success or repeat the dispatch',async t=>{
+ const home=process.cwd(),dir=await mkdtemp(join(tmpdir(),'fh-release-fixture-'))
+ process.chdir(dir)
+ t.after(async()=>{process.chdir(home);await rm(dir,{recursive:true,force:true})})
+ const old=process.env.FH_KEY_GITHUB
+ process.env.FH_KEY_GITHUB='fixture-only'
+ t.after(()=>{if(old===undefined)delete process.env.FH_KEY_GITHUB;else process.env.FH_KEY_GITHUB=old})
+ let sends=0
+ t.mock.method(globalThis,'fetch',async (url,options)=>{
+  if(url.endsWith('/dispatches')){
+   sends++
+   assert(JSON.parse(options.body).return_run_details)
+   if(sends===1)throw Error('Lost reply')
+   if(sends===2)return new Response(null,{status:204})
+   return Response.json({workflow_run_id:21})
+  }
+  return Response.json({id:22,event:'workflow_dispatch',path:'.github/workflows/check.yml',status:'completed',conclusion:'success'})
+ })
+ const workflows={ci:{action:'github',repo:'example/test',ref:'main',file:'check.yml',inputs:['sample']}}
+ for(const sample of ['a','b','c']){
+  const run=()=>act('github',{target:'ci',inputs:{sample}},{workflows})
+  await assert.rejects(run(),/unconfirmed|Wrong run identity/)
+  await assert.rejects(run(),/receipt/)
+ }
+ assert.equal(sends,3)
 })
