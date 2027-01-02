@@ -144,3 +144,31 @@ test('A Google grant cannot silently expand scope, fall back to another account,
  assert.equal(await analytics.sync({...options,grant:g}),false)
  assert.equal(calls,1)
 })
+
+test('Background push uses a signed empty request and forgets revoked devices without contacting a real service',async t=>{
+ const {generateKeyPairSync,verify}=await import('node:crypto')
+ const {notifier}=await import('../app/team.cjs')
+ const cwd=mkdtempSync(join(tmpdir(),'notify-'))
+ t.after(()=>rmSync(cwd,{recursive:true,force:true}))
+ const key=join(cwd,'fixture.pem')
+ const pair=generateKeyPairSync('ec',{namedCurve:'P-256'})
+ writeFileSync(key,pair.privateKey.export({type:'pkcs8',format:'pem'}))
+ let enrolled={push:true,until:'2099-01-01',companies:['a']},data=[],sent=0
+ const provider=async(url,opts)=>{
+  assert.equal(opts.body,undefined);assert.equal(opts.redirect,'error')
+  assert(!JSON.stringify(opts.headers).includes('Secret'))
+  const jwt=opts.headers.Authorization.split('t=')[1].split(',')[0].split('.')
+  assert(verify('sha256',Buffer.from(jwt[0]+'.'+jwt[1]),{key:pair.publicKey,dsaEncoding:'ieee-p1363'},Buffer.from(jwt[2],'base64url')))
+  assert.equal(JSON.parse(Buffer.from(jwt[1],'base64url')).aud,new URL(url).origin)
+  sent++;return new Response(null,{status:201})
+ }
+ const n=notifier({key,contact:'mailto:team@example.invalid'},{ready:()=>true,view:async()=>data},()=>enrolled,provider)
+ assert.throws(()=>n.register('a',enrolled,'https://127.0.0.1/untrusted',[]))
+ n.register('a',enrolled,'https://fcm.googleapis.com/fcm/send/example-only',data)
+ await n.tick();assert.equal(sent,0)
+ data=[{id:'a',tasks:[{id:'Secret',status:'Blocked',comments:[]}]}]
+ await Promise.all([n.tick(),n.tick()]);assert.equal(sent,1);assert(n.has('a'))
+ await n.tick();assert.equal(sent,1)
+ enrolled=undefined;data=[];await n.tick();assert(!n.has('a'));assert.equal(sent,1)
+ n.close()
+})

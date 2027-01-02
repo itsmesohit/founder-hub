@@ -3,7 +3,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {join} from 'node:path'
 import {mkdirSync,existsSync} from 'node:fs'
 import {seed} from './lib/seed'
-import {vector} from './lib/intelligence'
+import {vector,supportDraft} from './lib/intelligence'
 import {schema,trimRuns,logPage,trackRuns,step as recordStep} from './lib/runlog'
 import {automaticLane,localConfig,studio,pendingRun} from './lib/agents'
 import {all,actor,bad,trimActivity} from './lib/store'
@@ -434,7 +434,10 @@ export const teamChange=(u:Teammate,p:any)=>serial(async()=>transaction(async()=
 }))
 export const conversation=(business:string)=>serial(async()=>{
  const c=await read(await actor(),business)
- return (c.studio?.inbox||[]).map(m=>({...m,draft:c.tasks.find(t=>t.id===m.task)?.evidence?.slice(0,2800)}))
+ return (c.studio?.inbox||[]).map(m=>{
+  const faq=!m.task&&!m.status?supportDraft(c,m.text).source:undefined
+  return {...m,faq:faq?.version,draft:faq?.passage||c.tasks.find(t=>t.id===m.task)?.evidence?.slice(0,2800)}
+ })
 })
 export const chatWrite=(business:string,op:'incoming'|'replyState',payload:{id:string})=>serial(async()=>transaction(async()=>{
  const owner=await actor(),c=await read(owner,business)

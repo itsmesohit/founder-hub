@@ -660,7 +660,7 @@ async function command(op,p={}){
   if(choice.canceled)return 'Cancelled'
   const file=choice.filePaths[0]
   const cfg=JSON.parse(fs.readFileSync(file,'utf8'))
-  if(!await confirm('Open the private team dashboard?',String(cfg.host)+':'+cfg.port+'\nEnrolled devices can read assigned company task details and results. Operators can assign work, accept human results and pause new jobs. Only use a protected device file and private network.','Start team dashboard'))return 'Cancelled'
+  if(!await confirm('Open the private team dashboard?',String(cfg.host)+':'+cfg.port+(cfg.webPush?'\nOpted-in enrolled devices may send generic background alerts through their browser push provider. Provider terms apply.':'')+'\nEnrolled devices can read assigned company task details and results. Operators can assign work, accept human results and pause new jobs. Only use a protected device file and private network.','Start team dashboard'))return 'Cancelled'
   available()
   const s=require('./team.cjs').team(cfg,{ready:()=>teamServer===s&&!locked&&!gate.stopped&&!exiting&&!host.importing(),view:hub.teamView,change:async(u,p)=>{const v=await hub.teamChange(u,p);if(v.ok)host.changed();return v}})
   await new Promise((ok,fail)=>s.once('error',fail).listen(cfg.port,cfg.host,ok))

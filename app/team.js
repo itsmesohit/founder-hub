@@ -11,13 +11,33 @@ async function refresh(){
  try{
   const r=await fetch('/api',{headers:{'x-team':'1'}})
   if(!r.ok)throw Error()
-  const {view,role,token}=await r.json()
+  const {view,role,token,pushKey,subscribed}=await r.json()
   if(document.hidden)return
   valid=Date.now()+110000
   const signature=view.map(c=>c.id+':'+c.rev).join(',')
   if(alerts&&last&&signature!==last)(await worker)?.showNotification('Founder Hub',{body:'The team workspace changed. Review updates.'})
   last=signature;root.replaceChildren()
   msg.textContent=role+' · Updated '+new Date().toLocaleTimeString()
+  if(worker&&pushKey&&view.length&&'PushManager' in window){
+   action(root,subscribed?'Disable background alerts':'Enable background alerts',async()=>{
+    if(busy)return
+    busy=true
+    try{
+     const reg=await navigator.serviceWorker.ready
+     let sub=await reg.pushManager.getSubscription()
+     if(!subscribed){
+      if(!confirm('Use this browser’s push service for generic alerts until the private portal stops? No task text will be sent.'))return
+      const key=Uint8Array.from(atob(pushKey.replace(/-/g,'+').replace(/_/g,'/')+'='),c=>c.charCodeAt(0))
+      sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:key})
+     }
+     const response=await fetch('/api',{method:'POST',headers:{'x-team':token,'Content-Type':'application/json'},
+      body:JSON.stringify({business:view[0].id,op:'push',endpoint:subscribed?null:sub.endpoint})})
+     if(!response.ok)throw Error()
+     if(subscribed)await sub?.unsubscribe()
+     busy=false;await refresh()
+    }catch{msg.textContent='Background alerts unavailable. Check browser permissions, enrollment and the portal.'}finally{busy=false}
+   })
+  }
   for(const c of view){
    const box=add(root,'article')
    add(box,'h2',c.name);add(box,'p',c.summary);add(box,'small',c.status)

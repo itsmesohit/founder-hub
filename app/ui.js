@@ -194,7 +194,7 @@ document.addEventListener('click',async e=>{
   if(op==='reply')return toast(await call('reply',{id,item:d.item,text:b.parentElement.querySelector('textarea').value}))
   if(op==='inbox'){
    const r=await call('inbox',{id})
-   $('#chatInbox').innerHTML='<p>'+esc(r.port?'Listening on '+r.port:'Listener off')+'</p>'+r.items.map(m=>'<div class="panel"><b>'+esc(m.channel)+' · '+esc(m.recipient)+'</b><p>'+esc(m.text)+'</p>'+(m.status?'<p>'+esc(m.status)+' · '+esc(m.reply)+'</p>':'<textarea maxlength="2800">'+esc(m.draft||'')+'</textarea>'+button('reply','Review and send','mail','',false,'data-item="'+esc(m.id)+'"'))+'</div>').join('')
+   $('#chatInbox').innerHTML='<p>'+esc(r.port?'Listening on '+r.port:'Listener off')+'</p>'+r.items.map(m=>'<div class="panel"><b>'+esc(m.channel)+' · '+esc(m.recipient)+'</b><p>'+esc(m.text)+'</p>'+(m.faq?'<small>Suggested from approved FAQ v'+esc(m.faq)+' · review before sending</small>':'')+(m.status?'<p>'+esc(m.status)+' · '+esc(m.reply)+'</p>':'<textarea maxlength="2800">'+esc(m.draft||'')+'</textarea>'+button('reply','Review and send','mail','',false,'data-item="'+esc(m.id)+'"'))+'</div>').join('')
    return
   }
   if(op==='googleLink'||op==='googleForget'){
