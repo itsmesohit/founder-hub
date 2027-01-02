@@ -205,3 +205,26 @@ test('Support drafts quote only a current opted-in public answer. Unknown, ambig
  await submit('move',{id:source,status:'To do'})
  assert.ok(supportDraft((await list())[0],fact.key).reason)
 })
+
+test('Owner can search older semantic vectors, including long evidence, with eviction on edit and no cross-company results',async t=>{
+ const root=mkdtempSync(join(tmpdir(),'archive-test-'))
+ t.after(()=>{hub.close();rmSync(root,{recursive:true,force:true})})
+ hub.init(root)
+ const list=async()=> (await(await hub.dispatch(new Request('fh://workspace/api/hub'))).json()).companies
+ const [a,b]=await list(),db=()=>hub.database()
+ const archive={...a,tasks:Array.from({length:240},(_,i)=>({id:'t'+i,title:'Old entry',status:'Done',assignee:'Founder',priority:'Medium',details:'',due:'',evidence:i?'routine':'paper '.repeat(600)+' business revenue',reason:'',updated:new Date(i*1000).toISOString()}))}
+ archive.tasks[7].evidence='confidentialAlpha';archive.tasks[7].internalCycle=true
+ db().prepare('UPDATE portfolio SET data=? WHERE id=?').run(JSON.stringify(archive),a.id)
+ const lookup=(c,query='कमाई',headers={'x-founder-hub':'1'})=>hub.dispatch(new Request('fh://workspace/api/knowledge',{method:'POST',headers,body:JSON.stringify({query,business:c.id,rev:c.rev})}))
+ assert.equal((await lookup(a,'revenue',{})).status,403)
+ const result=await (await lookup(a)).json()
+ assert.equal(result.total,239);assert.equal(result.results[0].id,'t0');assert(result.results[0].offset>1400)
+ assert.deepEqual((await (await lookup(b)).json()).results,[])
+ assert.deepEqual((await (await lookup(a,'confidentialAlpha')).json()).results,[])
+ hub.close();hub.init(root)
+ assert.equal((await (await lookup(a)).json()).results[0].id,'t0')
+ assert(db().prepare('SELECT count(*) AS n FROM knowledge_vectors WHERE business=?').get(a.id).n>239)
+ db().prepare('UPDATE portfolio SET data=? WHERE id=?').run(JSON.stringify(a),a.id)
+ assert.equal(db().prepare('SELECT count(*) AS n FROM knowledge_vectors WHERE business=?').get(a.id).n,0)
+ assert.deepEqual((await (await lookup(a)).json()).results,[])
+})

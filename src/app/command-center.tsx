@@ -135,6 +135,7 @@ function Company({c,open,send}:{c:Business}&Pick<Props,'open'|'send'>){
   <details><summary>Knowledge and lessons</summary>
     <label>Find related work<input type="search" value={term} onChange={e=>search(e.target.value)} placeholder="Traffic, failed tests, costs…"/></label>
     {findRelated(c,term).slice(0,6).map(r=><button className="taskRow" key={r.task!.id} onClick={()=>open(c,r.task!.id)}>{r.task!.title} · {r.label}</button>)}
+    <ArchiveSearch key={c.id+'-'+c.rev} c={c} term={term} open={open}/>
     {lessons(c,term).map(f=><button key={f.id} className="taskRow" onClick={()=>open(c,f.source)}>Prior remedy · {f.passage} · Check applicability</button>)}
     <details><summary>Company facts · {currentFacts(c).length} current</summary>
      <p>Only cited passages from approved work qualify. Saving the same name adds a revision. Previous versions stay in the local history. Facts do not grant permissions.</p>
@@ -484,4 +485,27 @@ export function PassageChecks({research}:{research:import('@/lib/research').Rese
   {check.gaps.map(q=><p key={q}>No inspected page for “{q}”</p>)}
   {check.issues.map(s=><p key={s.id}>SEO · [{s.id}] {s.target} · {s.fixes.join(' · ')}</p>)}
  </details>
+}
+
+function ArchiveSearch({c,term,open}:{c:Business,term:string,open:Props['open']}){
+ const [hits,setHits]=useState<{term:string,total:number,results:{id:string,offset:number}[]}>()
+ const [state,setState]=useState('')
+ async function search(){
+  setState('Searching…')
+  try{
+   const response=await fetch('/api/knowledge',{method:'POST',headers:{'x-founder-hub':'1','content-type':'application/json'},body:JSON.stringify({query:term,rev:c.rev,business:c.id})})
+   if(!response.ok)throw Error()
+   setHits({...await response.json(),term});setState('')
+  }catch{setState('Refresh the company and try again. Use up to 240 characters.')}
+ }
+ return <div><button type="button" className="secondary" disabled={!term.trim()||state==='Searching…'} onClick={search}>Search full history</button>
+  <small role="status">{state}</small>
+  {!state&&hits?.term===term&&<section>
+   <small>{hits.results.length} matches across {hits.total} completed or blocked tasks · local words and related concepts</small>
+   {hits.results.map(row=>{
+    const t=c.tasks.find(v=>v.id===row.id)
+    return t&&<button type="button" className="taskRow" key={row.id} onClick={()=>open(c,t.id)}><span>{t.title}<small>{(t.status==='Done'?t.evidence:t.reason).slice(row.offset,row.offset+240)}</small></span></button>
+   })}
+  </section>}
+ </div>
 }

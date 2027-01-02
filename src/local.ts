@@ -3,6 +3,7 @@ import {DatabaseSync} from 'node:sqlite'
 import {join} from 'node:path'
 import {mkdirSync,existsSync} from 'node:fs'
 import {seed} from './lib/seed'
+import {vector} from './lib/intelligence'
 import {schema,trimRuns,logPage,trackRuns,step as recordStep} from './lib/runlog'
 import {automaticLane,localConfig,studio,pendingRun} from './lib/agents'
 import {all,actor,bad,trimActivity} from './lib/store'
@@ -33,6 +34,12 @@ export function init(folder:string){
   for(const c of seed())add.run(c.id,JSON.stringify(c))
  }
  d.exec(schema)
+ // This derived, company-scoped vector cache never contains prompts, role
+ // memory, full work products or secrets. Discard it on every company edit.
+ d.exec('CREATE TABLE IF NOT EXISTS knowledge_vectors(business TEXT,revision INTEGER,task TEXT,part INTEGER,terms TEXT NOT NULL,PRIMARY KEY(business,task,part)) WITHOUT ROWID')
+ for(const event of ['UPDATE','DELETE']){
+  d.exec('CREATE TRIGGER IF NOT EXISTS knowledge_clear_'+event+' AFTER '+event+' ON portfolio BEGIN DELETE FROM knowledge_vectors WHERE business=OLD.id; END')
+ }
  d.exec('CREATE TABLE IF NOT EXISTS founder_days(day TEXT PRIMARY KEY, at TEXT NOT NULL, summary TEXT NOT NULL)')
  grantInit(d)
  d.exec('COMMIT')
@@ -52,11 +59,49 @@ async function transaction(doIt:()=>Promise<Response>){
   return res
  } catch(e){if(d.isTransaction)d.exec('ROLLBACK');throw e}
 }
+async function archivedSearch(req:Request){
+ const owner=await actor()
+ if(!owner.owner||req.headers.get('x-founder-hub')!=='1')return new Response(null,{status:403})
+ const input=await req.json() as {business:string,rev:number,query:string}
+ if(!input||typeof input.query!=='string'||!input.query.trim()||input.query.length>240)return new Response(null,{status:400})
+ const c=(await all(owner)).companies.find(v=>v.id===input.business)
+ if(!c||c.rev!==input.rev)return new Response(null,{status:409})
+ const d=database(),query=new Set(vector(input.query))
+ const eligible=c.tasks.filter(t=>!t.diagnostic&&!t.internalCycle&&['Done','Blocked'].includes(t.status))
+ const tasks=new Map(eligible.map(t=>[t.id,t]))
+ if(!d.prepare('SELECT 1 FROM knowledge_vectors WHERE business=? AND revision=? LIMIT 1').get(c.id,c.rev)){
+  d.exec('BEGIN IMMEDIATE')
+  try{
+   d.prepare('DELETE FROM knowledge_vectors WHERE business=?').run(c.id)
+   const write=d.prepare('INSERT INTO knowledge_vectors VALUES(?,?,?,?,?)')
+   for(const t of eligible){
+    const text=t.status==='Done'?t.evidence:t.reason
+    for(let offset=0;offset<Math.max(1,text.length);offset+=460){
+     const tokens=vector(t.title+' '+text.slice(offset,offset+520))
+     write.run(c.id,c.rev,t.id,offset,JSON.stringify(tokens))
+    }
+   }
+   d.exec('COMMIT')
+  }catch(e){if(d.isTransaction)d.exec('ROLLBACK');throw e}
+ }
+ const best=new Map<string,{id:string,score:number,offset:number}>()
+ if(query.size)for(const row of d.prepare('SELECT task,part,terms FROM knowledge_vectors WHERE business=? AND revision=?').iterate(c.id,c.rev)){
+  const id=String(row.task)
+  if(!tasks.has(id))continue
+  const terms:number[]=JSON.parse(String(row.terms))
+  const overlap=terms.reduce((sum,n)=>sum+Number(query.has(n)),0)
+  const score=overlap/Math.sqrt(query.size*Math.max(terms.length,1))
+  if(score>(best.get(id)?.score||0))best.set(id,{id,score,offset:Number(row.part)})
+ }
+ const results=[...best.values()].sort((a,b)=>b.score-a.score||tasks.get(b.id)!.updated.localeCompare(tasks.get(a.id)!.updated)).slice(0,20)
+ return Response.json({total:tasks.size,results},{headers:{'cache-control':'no-store'}})
+}
 export function dispatch(req:Request){
  return serial(async()=>{
   try{
    const u=new URL(req.url)
    if(u.protocol!=='fh:'||u.host!=='workspace'||u.username||u.password) return new Response(null,{status:403})
+   if(u.pathname==='/api/knowledge'&&req.method==='POST')return await archivedSearch(req)
    if(u.pathname==='/api/briefings'&&req.method==='GET'){
     if(!(await actor()).owner)return new Response(null,{status:403})
     const days=database().prepare('SELECT day,at,summary FROM founder_days ORDER BY day DESC LIMIT 31').all()
@@ -233,6 +278,7 @@ export function configurations(){
 }
 export async function sanitizeSnapshot(d:DatabaseSync){
  d.exec(schema+schemaGrants)
+ if(d.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='knowledge_vectors'").get())d.exec('DELETE FROM knowledge_vectors')
  // SQLite copies may not have foreign-key cascades enabled. Keep usage counters.
  d.exec('DELETE FROM job_leases; DELETE FROM checked_claims; DELETE FROM run_grants; DELETE FROM run_log; DELETE FROM local_identity; UPDATE run_settings SET paused=1 WHERE id=1')
  await trimActivity(d,true)
